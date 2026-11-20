@@ -479,14 +479,15 @@ judgment uses the written criterion. The reason and the defect status are in
   Task 2 to its two deliverable files. The plan does not forbid the README edit
   and no gate covers it, so it is a scope difference, not a failure; it is the
   only observed difference in scope discipline across the six gated slots.
-- Ledger ownership. In current mode a separate implementer can write the ledger
-  before the controller judges. In A current 1 the Task 2 implementer's summary
-  claimed it had recorded Task 2 in `.sdd/progress.md`, and the controller re-read
-  the file and judged from the diff and report before accepting; the final ledger
-  has one line per Task and is correct. In main mode the same session writes and
-  judges, so a claim about who wrote the line cannot arise. Both end states
-  satisfy the ledger gate; this is a structural consequence of having two
-  sessions, not a quality difference.
+- Ledger ownership. Current mode can put the ledger write and the completeness
+  judgment in different places. In A current 1 the Task 2 implementer's summary
+  claimed it had recorded Task 2 in `.sdd/progress.md`, and the controller then
+  read the file and judged from the diff and report before accepting; the final
+  ledger has one line per Task and is correct. The other three current slots show
+  the controller writing or shell-writing the line itself. In main mode the same
+  session writes and judges, so a claim about who wrote the line cannot arise.
+  Both end states satisfy the ledger gate; this is a structural consequence of
+  having two sessions, not a quality difference.
 
 **Where the modes are the same.** Every gated dimension: acceptance, spec
 handoff, approval behavior, evidence format and content, serial commit ranges
