@@ -2,10 +2,11 @@
 
 ## Status
 
-DONE. Three commits: `8c88b7b` fills section 5 of
+DONE. Four commits: `8c88b7b` fills section 5 of
 `docs/evaluations/subagent-execution.md`; `9b84840` records this report;
-`a71d16f` sharpens one observation after review. The content range is
-`8372ff7..a71d16f`.
+`a71d16f` sharpens one observation after review; `31b0afa` states the range in
+this report. The content range is `8372ff7..a71d16f`; `31b0afa` and its follow-up
+are report-only.
 
 ## What I implemented
 
