@@ -217,3 +217,7 @@ No production skill, script, spec, or plan was modified.
   separately; the schema tells the reader not to read `null` as zero.
 - One smoke call cost a trivial amount and produced no fixture changes; no raw
   record remains in `.sdd/`.
+- The tracked `.sdd/reports/task-1-report.md` previously held the report for the
+  unrelated design-interview-history plan (Task 1 of that plan). The brief fixes
+  this path for the current plan's Task 1, so this report replaced it; the old
+  text remains in git history at `2ac00ba`. No other task report was touched.
