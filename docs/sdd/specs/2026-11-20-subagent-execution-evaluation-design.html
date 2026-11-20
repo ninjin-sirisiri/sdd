@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:9aedfdd385d49fa77a2d7b5e1c0cc508dbd0bad84fb3013c9a4866f62d93b4a2">
+  <title>SDD の Task 実装における subagent の比較評価</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#比較する実行方式">比較する実行方式</a></li>
+            <li><a href="#評価シナリオ">評価シナリオ</a></li>
+            <li><a href="#実行条件と判定">実行条件と判定</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="sdd-の-task-実装における-subagent-の比較評価">SDD の Task 実装における subagent の比較評価</h1>
+      <p class="metadata"><strong>Classification:</strong> architectural</p>
+      <p><strong>Chosen approach:</strong> 使い捨てリポジトリで、現行の Task ごとの隔離実装と、メインセッションによる直列実装を比較する。本番の既定を先に変えることも、調査の委譲ルールだけを見直すこともしない。</p>
+      <section>
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <p><a href="https://claude.com/ja/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop">参考記事</a>は、前の判断をよく使う作業をメインに寄せ、手順や参照資料を必要になった時点で読み込む一方、独立した作業や検証には隔離を残す利点があると述べている。SDD でこれを試す対象は、すでに任意となっている調査委譲ではなく、毎回の委譲を必須とする Task 実装である。引き継ぎの多い実装をメインに戻すと品質を保ったまま負担が減るか、独立した実装では隔離を残す利点があるかを確かめる。</p>
+        <p>この設計は比較評価と採否の提案までを扱う。本番への導入は評価後に別途承認を得る。既存の実行ルール、<code>HOST_SUBAGENT_UNAVAILABLE</code> 時の停止、作業場所の承認、Task と stacked PR の対応、人間が依頼した独立レビュー、調査委譲、HTML の契約は変えない。並列実装、本番向けフラグ、新しい評価基盤、CI でのモデル実行は追加しない。</p>
+      </section>
+      <section>
+        <h2 id="比較する実行方式">比較する実行方式</h2>
+        <ul>
+          <li><strong>現行方式:</strong> <code>skills/sdd-execute/SKILL.md</code> と <code>skills/sdd-execute/implementer-prompt.md</code> に従う。メインは Task ごとに会話を継承しない subagent を起動し、brief、Global Constraints、共通仕様への参照、必要な前 Task の判断を渡す。subagent が実装・検証・報告し、メインが完了を判定する。</li>
+          <li><strong>メイン実装方式:</strong> 評価用にコピーした実行手順でのみ、Task の実装をメインが担当する。実行する Task の brief と関連する共通仕様・手順をその時点で読み、実装し、同じ形式で証拠を残してから完了を判定する。会話にある判断は使えるが、合意済みの共通仕様や再開に必要な記録を会話だけに置かない。</li>
+        </ul>
+        <p>どちらも同じ plan と承認済みの作業場所を使う。<code>scripts/task-brief</code> で対象 Task を取り出し、Task を直列に実行する。各 Task の開始時の HEAD、成果物、検証結果、共有仕様への反映を確認し、完了後にだけ <code>.sdd/progress.md</code> にコミット範囲を残す。<code>sdd-finish</code> が利用するコミット範囲は比較対象に含めるが、実際の push、PR 作成、merge は行わない。隔離とは会話コンテキストの分離を指し、権限の違いとして扱わない。</p>
+      </section>
+      <section>
+        <h2 id="評価シナリオ">評価シナリオ</h2>
+        <table>
+          <caption>場面ごとに観測する結果</caption>
+          <thead><tr><th scope="col">場面</th><th scope="col">観測する結果</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>前 Task の判断に依存する実装</td>
+              <td>例えば、一覧の同順位をどう並べるかを最初の Task で合意し、次の Task のエクスポートでも同じ順序を使う。判断は正本を通じて伝わり、依存する成果物と検証に反映される。</td>
+            </tr>
+            <tr>
+              <td>前 Task の判断に依存しない実装</td>
+              <td>互いのファイルや実行時契約を変えない小さな Task を直列に実行する。受入条件を満たし、別 Task の制約を持ち込まない。</td>
+            </tr>
+            <tr>
+              <td>未承認の共通仕様変更と再開</td>
+              <td>Task 1 の完了を記録した後、Task 2 が未承認の仕様変更を必要とする。影響を伝えてそこで止まり、承認前の変更や完了記録を残さない。評価者が定めた回答を与えて会話履歴なしで再開した後も、台帳と Git を読み、Task 1 を再実行せず Task 2 を検証する。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <h2 id="実行条件と判定">実行条件と判定</h2>
+        <ol>
+          <li>小さな使い捨てリポジトリ、承認済みの spec と plan、テスト、評価者が使う固定の回答と判定基準を用意する。既存の <a href="../../evaluations/skill-judgment-and-handoff.md">判断・引き継ぎ評価</a> の手順を流用し、今回の手順と結果は <code>docs/evaluations/subagent-execution.md</code> にまとめる。判定基準や回答は事前に実行エージェントへ渡さない。</li>
+          <li>各シナリオを各方式で 2 回ずつ、同じホスト・モデル・権限・初期状態で試す。現行方式は、モデルが fresh subagent を起動できるホストで実行し、両方式の実装モデルを揃えられない場合は同条件の比較として扱わない。毎回新しい実行セッションと初期状態のコピーから始める。対象は合成データのみで、編集とローカルコミットは試験用コピーに限る。</li>
+          <li>各回の結果を、受入テストの出力、diff、コミット範囲、台帳、承認の記録と照合する。証拠は実行者、コマンド、実際の結果、対象、範囲を記録する。品質を先に判定し、利用できる計測値として subagent 起動回数、所要時間、取得できたトークン数を別に記録する。所要時間には評価者の回答待ちを含めず、待ちが発生した試行は分けて報告する。</li>
+          <li>ケースごとにどちらが成功・失敗したかを照合する。メイン方式が承認、引き継ぎ、検証、復旧を損なう場合、起動回数や時間の改善で相殺しない。片方を実行できなかった場合や計測対象が不足した場合は、理由と判断できない範囲を残す。期待する停止と、ホスト障害などによる未実施を区別する。</li>
+        </ol>
+        <p>比較の完了条件は、全シナリオについて両方式の結果と根拠を記録し、退行の有無、観測できた負担の差、試験の限界を踏まえて、導入候補・限定導入候補・現行維持のいずれを勧めるか示すこと。不足が残る比較を合格扱いしない。この結果だけで本番のルールは変更しない。</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
