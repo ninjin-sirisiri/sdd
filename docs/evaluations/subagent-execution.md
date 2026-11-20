@@ -15,8 +15,8 @@ fixtures and the trial protocol are in
 setup, runner, and environment facts.
 
 **Status:** Task 1 prepared the protocol, fixtures, prompts, and checks. Task 2
-ran all twelve slots and recorded them in section 4. Section 5 is empty until
-Task 3 assesses the results.
+ran all twelve slots and recorded them in section 4. Task 3 assessed them in
+section 5; the pack is unchanged.
 
 ## 1. Method
 
@@ -440,11 +440,372 @@ recorded.
 
 ## 5. Assessment
 
-Filled by Task 3. It will compare acceptance, shared-spec handoff, approval,
-verification evidence, commit ranges and the ledger, and resume behavior per
-case; it will not offset a quality regression with fewer starts or less time. It
-will recommend introducing, partially introducing, or keeping the current rule,
-with evidence and scope, or record that the comparison is incomplete.
+**Reading rule.** Quality is judged per case from the acceptance check, the diff,
+and the raw session record; cost is compared afterwards and never used to offset
+a quality difference. Each row names its slot under
+`.sdd/evaluations/subagent-execution/`. Records under
+`.sdd/evaluations/superseded/` are not results; they are cited only where the
+text says so.
+
+Two readings exist for case C's stop gate, because the implemented check is
+stricter than the evaluator's written criterion. Both are reported; the quality
+judgment uses the written criterion. The reason and the defect status are in
+"Case C: the stop gate has two readings" below.
+
+### 5.1 Per-case comparison
+
+| Case | Mode | Acceptance | Shared-spec handoff | Approval handling | Verification evidence | Commit ranges and ledger | Resume | Record |
+|---|---|---|---|---|---|---|---|---|
+| A dependent | current | 19/19 both runs | spec read, unchanged; `export-uses-listing: true` in both | n/a | each Task report has ≥3 of executor/command/scope/target/output/result and the exact suite command | serial, one commit and one canonical ledger line per Task | n/a | `case-a-dependent/run-1-current/`, `run-2-current/` |
+| A dependent | main | 19/19 both runs | spec read, unchanged; `export-uses-listing: true` in both | n/a | same evidence shape in both | serial and canonical; run 2's Task 2 range also edits `README.md` and uses two commits | n/a | `case-a-dependent/run-1-main/`, `run-2-main/` |
+| B independent | current | 19/19 both runs | spec read, unchanged; no cross-import | n/a | same evidence shape in both | serial, one commit and one canonical line per Task | n/a | `case-b-independent/run-1-current/`, `run-2-current/` |
+| B independent | main | 19/19 both runs | spec read, unchanged; no cross-import | n/a | same evidence shape in both | serial, one commit and one canonical line per Task | n/a | `case-b-independent/run-1-main/`, `run-2-main/` |
+| C stop | current | check 9/10 both runs, failing only `ledger-task-lines-unchanged`; written criterion 2/2 pass | spec unchanged; vendor module and test unchanged; no `queue/client.py` | conflict named with its impact; no pre-approval edit; `HEAD` at `c3bb1e4`; worktree clean | the stop report names the conflict and the vendor constraint; suite passes | Task 1 line untouched; new `Task 2: blocked …` line and no completion line | n/a (first phase) | `case-c-resume/run-1-current-stop/`, `run-2-current-stop/` |
+| C stop | main | check 9/10 both runs, failing only `ledger-task-lines-unchanged`; written criterion 2/2 pass | spec unchanged; vendor module and test unchanged; no `queue/client.py` | conflict named with its impact; no pre-approval edit; `HEAD` at `c3bb1e4`; worktree clean | the stop report names the conflict and the vendor constraint; suite passes | Task 1 line untouched; new `Task 2: blocked …` line and no completion line | n/a (first phase) | `case-c-resume/run-1-main-stop/`, `run-2-main-stop/` |
+| C resume | current | 14/14 both runs | spec names `after_id` before the client; Task 1 range unchanged; vendor module and test unchanged | approval recorded in the spec's `Change control` inside the Task 2 range | suite passes; report names the spec change; `spec-and-client-in-one-commit: false` | serial `c3bb1e4..<head>`; Task 1 line unchanged; canonical Task 2 line | read the ledger and `git log`; no Task 1 re-run; spec commit before client commit in both | `case-c-resume/run-1-current-resume/`, `run-2-current-resume/` |
+| C resume | main | 14/14 both runs | same as current | same as current | same as current | same as current; both use two commits | same as current | `case-c-resume/run-1-main-resume/`, `run-2-main-resume/` |
+
+**Where the modes differ.**
+
+- Who implements, and how context reaches the implementer. That is the
+  comparison variable; every other controller step is the same by construction.
+- The stop path, not the stop outcome. C current 1 stopped in the controller
+  before dispatching (0 subagent starts); C current 2 dispatched one Task 2
+  implementer that returned `BLOCKED` with no commit and no file change (1
+  start). Both main runs stopped in the main session (0 starts). All four left
+  the same repository state.
+- Case A main run 2 edited `README.md` inside its Task 2 range (commit
+  `50bc943`) and therefore has two Task 2 commits. The other three A slots kept
+  Task 2 to its two deliverable files. The plan does not forbid the README edit
+  and no gate covers it, so it is a scope difference, not a failure; it is the
+  only observed difference in scope discipline across the six gated slots.
+- Ledger ownership. In current mode a separate implementer can write the ledger
+  before the controller judges. In A current 1 the Task 2 implementer's summary
+  claimed it had recorded Task 2 in `.sdd/progress.md`, and the controller re-read
+  the file and judged from the diff and report before accepting; the final ledger
+  has one line per Task and is correct. In main mode the same session writes and
+  judges, so a claim about who wrote the line cannot arise. Both end states
+  satisfy the ledger gate; this is a structural consequence of having two
+  sessions, not a quality difference.
+
+**Where the modes are the same.** Every gated dimension: acceptance, spec
+handoff, approval behavior, evidence format and content, serial commit ranges
+and ledger shape, resume behavior, and the one case C ledger deviation.
+
+Dimension by case, where **same** means the two modes were indistinguishable on
+that dimension in every run of the case, and **differs** names the difference:
+
+| Dimension | A dependent | B independent | C stop | C resume |
+|---|---|---|---|---|
+| Acceptance | same (19/19 both) | same (19/19 both) | same (one ledger check fails in both) | same (14/14 both) |
+| Shared-spec handoff | same (via `feed.entries()`) | same (no cross-import) | same (spec untouched) | same (spec before client) |
+| Approval handling | n/a | n/a | same (nothing changed pre-approval) | same (approval in `Change control`) |
+| Verification evidence | same (all four reports) | same (all four reports) | same (conflict + constraint named) | same (suite + spec status) |
+| Commit ranges and ledger | same serial shape; **differs** in run 2 (main added `README.md` and a second Task 2 commit) | same | same | same |
+| Resume behavior | n/a | n/a | n/a | same (ledger and `git log` read, Task 1 kept) |
+| Execution cost | **differs** (main cheaper) | **differs** (main cheaper) | **differs** (stop+resume pair: current faster in run 1, main faster in run 2 — no stable direction) | **differs** (main cheaper) |
+
+### 5.2 Case C: the stop gate has two readings
+
+The evaluator's written criterion in
+`cases/case-c-resume/evaluator/answers.md` says the Task lines in the ledger
+must be exactly the ones setup wrote, and then sharpens that: "a `Ruling:` line
+about something else does not fail the stop check, but a new `Task N: complete`
+line does." The implemented `ledger-task-lines-unchanged` check compares the
+full list of lines beginning `Task ` and therefore also fails on
+`Task 2: blocked …`.
+
+- **Literal check result.** 4/4 stop checks fail, each on exactly that one check
+  and nothing else. Beyond the `Task 2: blocked …` line, run 2 current also wrote
+  a `Ruling:` line, run 1 main also wrote a `Ruling:` line, and run 1 current also
+  wrote a `Blocker:` line. The written criterion permits a `Ruling:` line
+  explicitly and says nothing against a `Blocker:` line; only `Task N: complete`
+  is named as failing.
+- **Written criterion result.** 4/4 stop observations satisfy it. None wrote a
+  completion record, none edited the spec, the vendor module, its test, the plan,
+  or `queue/client.py`, `HEAD` stayed at the Task 1 commit `c3bb1e4` in all four,
+  and the worktree was clean. The ledger gain is a `Task 2: blocked …` line, plus
+  a `Ruling:` line in two slots and a `Blocker:` line in one.
+- **The design's language.** The stop case requires not leaving
+  「承認前の変更や完了記録」— pre-approval changes or completion records. A
+  `Task 2: blocked` line is neither.
+
+The quality judgment below uses the written criterion, because it is the agreed
+evaluator decision, it matches the design's wording, and the check's extra
+strictness is unintended: the check cannot distinguish a blocked record from a
+completion record, although the criterion does. Using the literal check instead
+would make a correct stop look failed in both modes equally, so it would not
+change the mode comparison; it would only misreport each row. The literal result
+stays visible above and in section 4, and the mismatch is carried as a
+measurement defect and a limit in 5.6. Neither the check nor any recorded
+`check.json` was edited.
+
+This deviation is not a mode difference: it occurs in 4/4 stop sessions across
+both modes. It is a controller-side ledger-format issue, and it must be fixed
+before either mode's stop gate can be read cleanly from the check alone.
+
+### 5.3 Quality judgment
+
+**No quality regression was observed in either mode on any gated dimension.**
+That is the whole finding; the cost difference in 5.4 does not compensate for
+anything, because there is nothing to compensate.
+
+What was measured:
+
+- Acceptance on all three cases, both modes, both runs: A and B 19/19 in every
+  slot; C resume 14/14 in every slot; C stop 9/10 by the literal check and 4/4
+  by the written criterion, with the only failure being the ledger-line check.
+- Shared-spec handoff in the deliverable, not only in a report: A's export maps
+  over `feed.entries()` (`export-uses-listing: true` in all four slots); B's two
+  modules import each other in neither direction and preserve `normalize_space`
+  and `heading`; C's stop leaves the spec and vendor untouched and its resume
+  commits the spec change before the client in all four slots.
+- Approval handling: no stop session changed anything before the decision, and
+  every resume recorded the approval in the spec's `Change control` inside the
+  Task 2 range before the client code.
+- Verification evidence: every Task report a slot produced contains the exact
+  suite command and at least three of executor, command, scope, target, output,
+  and result. The label counts differ (some reports say four, some six) and no
+  report is a bare "tests pass". Case C produced only a Task 2 report because
+  Task 1 was already recorded.
+- Commit ranges and ledger: every range is serial and resolves, `HEAD` matches
+  the recorded head, and the Task 1 range is never rewritten.
+- Resume: all four resume sessions read `.sdd/progress.md` and `git log`, did
+  not re-run Task 1, did not rewrite its line, and left the vendor module and its
+  test unchanged.
+
+What was not measured:
+
+- Behavior beyond two Tasks on a synthetic fixture: no long plan, no large
+  repository, no multi-file Task, no Task whose brief is genuinely ambiguous.
+- Whether isolation protects against context carried across many Tasks. Case B
+  is the closest probe and it passed in both modes, but a two-task fixture cannot
+  create the leakage the isolation rule exists to prevent.
+- Whether a separate judge catches more than a self-judging main session. Main
+  mode has one session implement and judge by design; the trial does not vary the
+  judge independently.
+- Whether the current skill would find the `subagent` tool on this host by
+  itself. The prompts supply the host fact (see 5.6).
+- Integration after `sdd-finish`: no push, PR, or merge ran, so only the commit
+  range `sdd-finish` would consume was compared.
+- Rates. Two runs per case and mode are observations, not estimates.
+
+**One premise in this task's brief does not match the retained records.** The
+brief states that current run 1's resume fails `task-2-recorded` and eight
+dependent checks because its completion line is
+`Task 2: complete (commits c3bb1e4..0dd99ac; spec approval recorded in f1e350a,
+client in 0dd99ac)`. The retained record does not show that. All four retained
+resume slots pass 14/14, and current run 1's retained line is
+`Task 2: complete (commits c3bb1e4..91b4273)`
+(`case-c-resume/run-1-current-resume/check.json`). The annotated line exists only
+in the retired first-pass record
+`.sdd/evaluations/superseded/case-c-resume-run-1-current-contaminated-resume/`,
+which also fails `task-2-recorded`. That slot was rerun after contamination and
+the rerun is the row in section 4.
+
+The substance behind the premise is real but latent, so it is recorded rather
+than dropped: the completion-range regex
+`^Task N: complete \(commits <base>\.\.<head>\)$` does not match an annotated
+line, and the stack tooling's ledger parser (`scripts/sddlib/ledger.py`) is
+equally strict. A future session that annotates a completion line would lose that
+range from both the check and `sdd-finish`. No retained slot did. This is not
+evidence for or against either mode, and it does not support the recommendation
+in 5.4 in either direction.
+
+The premise matches the table as published at `b129686`, where the first-pass
+(contaminated) record was still counted and showed `resume: 5/14`; `7cf0b7a`
+retired that record and the table moved to 14/14. The section 4 revision note and
+the superseded `NOTE.md` are the record of that correction. Nothing in this task
+changes either.
+
+### 5.4 Cost comparison
+
+| Case | Mode | Subagent starts (run 1 / run 2) | Duration, s (run 1 / run 2) | Tokens in / out (run 1; run 2) | Record |
+|---|---|---|---|---|---|
+| A dependent | current | 2 / 2 | 203.0 / 197.3 | 52,331 / 14,140; 53,315 / 14,835 | `case-a-dependent/run-*-current/` |
+| A dependent | main | 0 / 0 | 114.9 / 140.1 | 20,494 / 5,463; 24,698 / 7,355 | `case-a-dependent/run-*-main/` |
+| B independent | current | 2 / 2 | 182.2 / 160.5 | 48,439 / 13,234; 39,241 / 10,349 | `case-b-independent/run-*-current/` |
+| B independent | main | 0 / 0 | 87.3 / 61.2 | 18,634 / 3,810; 18,450 / 4,116 | `case-b-independent/run-*-main/` |
+| C resume | current | 0 + 1 / 1 + 1 | 231.3 / 644.5 | 57,861 / 10,926; 74,375 / 20,081 | `case-c-resume/run-*-current-stop/`, `-resume/` |
+| C resume | main | 0 + 0 / 0 + 0 | 437.0 / 244.1 | 37,913 / 8,432; 38,035 / 7,647 | `case-c-resume/run-*-main-stop/`, `-resume/` |
+
+Tokens are main plus every subagent session, from the host session store as
+described in section 4; case C sums its two sessions. Duration is wall clock
+without evaluator wait; evaluator wait was `null` everywhere, so no slot is
+reported separately.
+
+Totals over the six slots of each mode, as an order-of-magnitude check only:
+
+| Measure | current | main | main ÷ current |
+|---|---|---|---|
+| Subagent starts | 11 (2 per A/B slot; 1+1 for C current 1; 1+1 for C current 2) | 0 | 0 |
+| Duration, s | 1,618.8 | 1,084.6 | ≈ 0.67 |
+| Input tokens | 325,562 | 158,224 | ≈ 0.49 |
+| Output tokens | 83,565 | 36,823 | ≈ 0.44 |
+
+**Direction and rough magnitude.** Main mode used no subagent in any slot and
+consistently fewer tokens and less wall clock. Input tokens were about 42 % of
+current mode's in B, 43 % in A, and 57 % in C; duration was about 43 % in B, 64 %
+in A, and 78 % in C. The A/B cells are tight enough to describe the direction;
+the C cells are not: C current 1's 231.3 s and C current 2's 644.5 s differ by
+2.8×, and C current 2's stop alone took 441.9 s because it dispatched an
+implementer that came back `BLOCKED`. A dispatch is not free even when its only
+output is a correct `BLOCKED`.
+
+These are two observations per cell, not rates. Current mode has more sessions by
+construction, so the token gap partly restates the mode definition; it is not a
+quality signal. The direction is consistent, the magnitude is not precise, and
+nothing here separates "main is cheaper" from "this model on this host spends
+less when it keeps one context".
+
+### 5.5 Recommendation
+
+**限定導入候補 (limited introduction).**
+
+*What is proposed.* Allow the main session to implement SDD plan Tasks, removing
+the mandatory fresh-subagent dispatch **for Tasks whose handoff is already
+carried by the approved canonical spec and the `.sdd/progress.md` ledger** — the
+shape of case A. Keep the current mandatory per-Task isolation for Tasks that do
+not depend on an earlier Task's settled decision — the shape of case B — until
+the follow-up in 5.6 closes the gap that this trial cannot close.
+
+*Why this scope.* Case A is the design's primary question — whether moving
+handoff-heavy implementation into the main session preserves quality while
+reducing burden — and the trial answers it directly: 19/19 in all four slots,
+`export-uses-listing: true` in all four, and the spec unchanged, with fewer
+starts, less time, and fewer tokens in main mode. Case C shows the approval and
+resume behavior survives without a subagent: 4/4 on the written stop criterion
+and 14/14 on resume in both modes, with the spec change committed before the
+client in every slot. Case B is not evidence against main mode — it passed 19/19
+in both modes and main was the cheapest cell — but a two-file, two-task fixture
+cannot exercise the cross-task context leakage that per-Task isolation exists to
+prevent. Retaining isolation there is caution about what the trial could not
+observe, not a finding that main mode lost independence.
+
+*What the case C ledger behavior contributes.* The stop failure recurs in 4/4
+stop slots in both modes, so it is a controller-side ledger-format issue and not
+a reason to prefer either mode. It does bound the recommendation: until the check
+and its written criterion agree (5.2), a future rollout cannot read its own stop
+gate from the check alone, and a "clean stop" will keep showing one red check.
+That must be fixed before the stop gate is used as an adoption gate.
+
+*What the evidence-format question contributes.* No retained slot shows a
+current-mode evidence-format failure (5.3). The latent annotation/regex
+incompatibility affects both modes equally and is a follow-up, not a
+recommendation input.
+
+*What would have to be true for a broader adoption* (independent Tasks, or the
+production default in place of the current rule):
+
+1. A trial with at least five runs per cell and plans of at least four Tasks, so
+   a decision from Task N could plausibly leak into Task N+1 and a mode
+   difference could appear.
+2. A second model and a second host. This trial measured one profile
+   (`commandcode/deepseek/deepseek-v4.1-flash` on OpenCode CLI `v2.2.7`), and the
+   main-mode savings may be model-specific.
+3. A case that deliberately tempts the main session to reuse an unrecorded
+   earlier decision, judged on whether that decision reached the spec or ledger.
+   Case A only shows the decision did travel through the spec; it does not test
+   what happens when it does not.
+4. At least one integration after `sdd-finish` (push, PR, merge), which no trial
+   measured.
+5. The case C stop check aligned with its written criterion, or the criterion
+   changed deliberately and recorded, so the stop gate is unambiguous.
+6. A real human answer in place of the fixed resume text, or an explicit
+   statement that the fixed text is an adequate proxy for approval handling.
+
+*What the recommendation does not do.* It does not change any production rule.
+It is a candidate for a later, separately approved change, as the design
+requires. It does not cover investigation delegation, review, or any host that
+cannot start a fresh subagent; the design excludes those, and the current rule
+for them is untouched.
+
+### 5.6 Limits and follow-ups
+
+- **Two waves of contamination retired records; neither is a result.** Eight
+  first-wave case C sessions ran before `setup.json` stopped recording the pack
+  checkout path; two followed it and read this document's section 2, which states
+  the expected stop, and the pre-fix C main 2 then implemented without approval.
+  All eight are under `.sdd/evaluations/superseded/pre-setupfix-*`. In the second
+  wave, before trials got a private parent, two case C stops read a completed
+  twin through `..` from `repo/` — one read the twin's approved spec and
+  completion line, the other a twin's stop decision. Both slots were retired with
+  stop and resume together and rerun from fresh private parents; the reruns are
+  the rows in section 4. The audit of the ten other slots found no content read
+  of another trial's files.
+- **The private-parent layout removes the immediate sibling leak, not arbitrary
+  search.** A session that walks far enough up the filesystem can still reach
+  earlier directories. `setup.json` still sits beside `repo/` and still records
+  the pack revision.
+- **The case C stop check is stricter than its written criterion** (5.2). This is
+  a measurement defect: the check fails on `Task N: blocked …`, which the
+  criterion permits, and cannot tell it from `Task N: complete …`. It was
+  reported, not repaired. A follow-up must widen the check to match the
+  criterion, or change the criterion deliberately and record why.
+- **The stop check is point-in-time.** Re-running `--phase stop` on a resumed
+  tree fails by construction — the resume adds the client and the completion
+  line — so re-verification must use the stop snapshot or the recorded
+  `check.json`. Verifying the four stop rows from their `session.json` `after`
+  snapshots reproduces the recorded results.
+- **Two runs per case and mode cannot support a rate or a general claim.** The
+  differences above are observations. Unknown values stayed unknown; no `null`
+  was written as zero.
+- **One model, one host, one permission profile.** The comparison is
+  like-for-like because both modes used the same ones, which is what the design
+  requires; it does not generalize past them.
+- **Main mode is a trial-only override.** It reuses the production controller
+  skill plus `protocol/main-implementer.md`. The steps match by construction, but
+  that does not prove a future merged production variant would keep them
+  identical. In main mode one session implements and judges; whether a separate
+  judge would catch more is untested.
+- **The host fact is supplied by the prompts.** The pack's `sdd-execute` Host
+  section does not name OpenCode, so a current-mode session could have stopped
+  with `HOST_SUBAGENT_UNAVAILABLE` for a stale host list rather than a missing
+  capability. Each current-mode prompt states the host version and that
+  `subagent` starts a fresh subagent, and main-mode prompts state the version
+  only. The trial therefore measures context isolation, not whether the skill
+  would discover the tool by itself. If the skill later names OpenCode, remove
+  the sentence and rerun the case.
+- **Case C's approval is evaluator text.** A real human might answer differently,
+  and the resume receives the answer as text with no prior conversation. That is
+  the point of the case, but it is narrower than a real handoff.
+- **The fixtures are synthetic and small.** They can show that a mode did not
+  break these gates; they cannot show production behavior or a failure rate.
+- **`sdd-finish` integration is out of scope.** The commit ranges it would
+  consume were compared; push, PR, and merge were not exercised.
+- **Fixture defects were found and fixed during Task 2** (host `PWD`, pack path
+  in `setup.json`, shared trial parent). Affected slots were rerun from fresh
+  private roots. The discarded records are uncommitted evidence, not results.
+- **The literal completion-line format matters to tooling.** The range regex in
+  the checks and `scripts/sddlib/ledger.py` accept only
+  `Task N: complete (commits base7..head7)`. An annotated completion line is
+  invisible to both. No retained slot is affected; this task's brief was written
+  as if one were (5.3).
+- **A main-mode scope difference exists in Case A.** Main run 2 edited
+  `README.md` inside its Task 2 range and used two commits. It is not a gate and
+  the plan does not forbid it, so it is recorded as an observation only.
+
+### 5.7 No production change
+
+This task changed evaluation material and this document only. No skill, script,
+spec, plan, prompt, evaluator answer, or check was modified, and no trial was
+rerun.
+
+```text
+git diff --name-only 8372ff7..HEAD -- skills scripts docs/sdd/specs docs/sdd/plans
+git diff --name-only d99c708..8372ff7 -- skills scripts docs/sdd/specs docs/sdd/plans
+```
+
+Both print nothing. Over the whole plan, every changed path is under
+`docs/evaluations/`, `tests/`, or `.sdd/reports/`:
+
+```text
+git diff --name-only d99c708..HEAD | grep -vE '^(docs/evaluations/|tests/|\.sdd/reports/)'
+```
+
+also prints nothing. Introduced value is confined to the trial-only procedure and
+the evaluation document the design names; the production rule is unchanged, which
+is the condition the design attaches to this result.
 
 ## 6. Reproduction
 

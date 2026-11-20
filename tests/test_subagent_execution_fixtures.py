@@ -296,14 +296,16 @@ def test_protocol_keeps_the_controller_conditions() -> None:
     assert protocol.count("###") == 3
 
 
-def test_document_has_empty_result_sections() -> None:
+def test_document_records_results_and_assessment() -> None:
     document = (ROOT / "docs" / "evaluations" / "subagent-execution.md").read_text(
         encoding="utf-8"
     )
     assert "## 4. Result table" in document
     assert "Filled by Task 2" in document
     assert "## 5. Assessment" in document
-    assert "Filled by Task 3" in document
+    # Task 3 fills the assessment; it must no longer be a placeholder.
+    assert "Filled by Task 3" not in document
+    assert "limited introduction" in document
     for case in CASE_NAMES:
         assert f"`{case}`" in document
     assert "| Condition | Current mode | Main mode | Same? |" in document
