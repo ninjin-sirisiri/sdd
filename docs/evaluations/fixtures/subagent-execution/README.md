@@ -134,6 +134,13 @@ observation and its reply is not carried into the second.
 - `run-trial.py` creates a temporary `XDG_CONFIG_HOME` that contains only the
   provider configuration, so the user's global `skills.paths` and plugins are
   not loaded. The prompt names the fixture's skill file directly.
+- `run-trial.py` sets `PWD` to `<trial>/repo` for the host process. OpenCode
+  resolves its project directory from `PWD`; `subprocess.run(cwd=...)` alone
+  would leave the caller's checkout as the project and the session would start
+  outside the trial.
+- `setup.json` records the pack revision, subject, and digests, but not the
+  pack checkout path: a session can read `../setup.json`, and the source
+  checkout holds the evaluator-only criteria.
 - The `subagent` tool is available, so current mode can start a fresh
   non-inheriting subagent. Record the observed number of subagent starts.
 - The current skill's Host section names Cursor and Claude Code. On OpenCode the

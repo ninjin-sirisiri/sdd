@@ -267,7 +267,9 @@ def main(argv: list[str] | None = None) -> int:
         "plan": plan,
         "workspace": "in-place",
         "pack": {
-            "root": str(pack_root),
+            # The source checkout is not recorded: a trial session can read
+            # setup.json through `../setup.json`, and the pack root holds the
+            # evaluator-only criteria this evaluation keeps out of the trial.
             "revision": full,
             "revision_requested": args.pack_revision,
             "subject": subject,

@@ -230,6 +230,10 @@ def main(argv: list[str] | None = None) -> int:
         env = dict(os.environ)
         env["XDG_CONFIG_HOME"] = str(config_home)
         env.pop("OPENCODE_CONFIG", None)
+        # The host resolves its project directory from PWD, which
+        # subprocess.run(cwd=...) does not update. Set it to the trial repo so
+        # the session cannot start in the caller's checkout.
+        env["PWD"] = str(repo)
 
         before = {
             "status": git(repo, "status", "--porcelain"),

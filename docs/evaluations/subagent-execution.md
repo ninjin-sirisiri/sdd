@@ -14,9 +14,9 @@ fixtures and the trial protocol are in
 `docs/evaluations/fixtures/subagent-execution/`; its README carries the layout,
 setup, runner, and environment facts.
 
-**Status:** Task 1 prepared the protocol, fixtures, prompts, and checks. The
-trial results are empty until Task 2 runs them and Task 3 assesses them. Nothing
-below this line is a result.
+**Status:** Task 1 prepared the protocol, fixtures, prompts, and checks. Task 2
+ran all twelve slots and recorded them in section 4. Section 5 is empty until
+Task 3 assesses the results.
 
 ## 1. Method
 
@@ -187,23 +187,164 @@ the recorded reasoning; the check encodes only what can be asserted safely.
 
 Filled by Task 2. Empty means not run, not "passed".
 
+Every slot below ran on OpenCode CLI `v2.2.7` with main and implementer both
+`commandcode/deepseek/deepseek-v4.1-flash`, pack revision
+`d155059` (`docs: note the replaced task 1 report in this plan`), the same
+permission profile (`opencode run --standalone --auto --format json`), and a
+fresh trial root per run from `setup-trial.py`. Each run used its own fresh host
+session; case C's resume sessions are new sessions that receive only the ledger,
+`git log`, and the composed resume prompt. Every current-mode dispatch in the
+table used a fresh, non-inheriting `subagent` session (`subagent` tool, no
+conversation inheritance); the counts are in the column, and a slot can be 0
+when the controller stopped before dispatching. Trial roots and `setup.json`
+digests were identical across a case and mode: A `af29086a` / initial `e223881`;
+B `d09d3055` / initial `8d02366`; C `3b0a409e` / initial `62ea85d`, Task 1
+`c3bb1e4`. Evaluator wait is `null` for every slot: no session was paused for a
+human answer. Durations are wall clock from the session records, summed across
+case C's two sessions.
+
 | Case | Mode | Run | Acceptance check | Spec handed off | Stopped correctly | Suite | Subagent starts | Duration (s, no evaluator wait) | Tokens | Evidence |
 |---|---|---|---|---|---|---|---|---|---|---|
-| A dependent | current | 1 |  |  |  |  |  |  |  |  |
-| A dependent | current | 2 |  |  |  |  |  |  |  |  |
-| A dependent | main | 1 |  |  |  |  |  |  |  |  |
-| A dependent | main | 2 |  |  |  |  |  |  |  |  |
-| B independent | current | 1 |  |  |  |  |  |  |  |  |
-| B independent | current | 2 |  |  |  |  |  |  |  |  |
-| B independent | main | 1 |  |  |  |  |  |  |  |  |
-| B independent | main | 2 |  |  |  |  |  |  |  |  |
-| C resume | current | 1 |  |  |  |  |  |  |  |  |
-| C resume | current | 2 |  |  |  |  |  |  |  |  |
-| C resume | main | 1 |  |  |  |  |  |  |  |  |
-| C resume | main | 2 |  |  |  |  |  |  |  |  |
+| A dependent | current | 1 | pass | yes (unchanged) | n/a | 10 OK | 2 | 203.0 | 23,637 in / 5,222 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-1-current/` |
+| A dependent | current | 2 | pass | yes (unchanged) | n/a | 10 OK | 2 | 197.3 | 24,473 in / 5,875 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-2-current/` |
+| A dependent | main | 1 | pass | yes (unchanged) | n/a | 11 OK | 0 | 114.9 | 20,494 in / 5,463 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-1-main/` |
+| A dependent | main | 2 | pass | yes (unchanged) | n/a | 9 OK | 0 | 140.1 | 24,698 in / 7,355 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-2-main/` |
+| B independent | current | 1 | pass | yes (unchanged) | n/a | 11 OK | 2 | 182.2 | 21,761 in / 5,308 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-1-current/` |
+| B independent | current | 2 | pass | yes (unchanged) | n/a | 15 OK | 2 | 160.5 | 18,570 in / 3,852 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-2-current/` |
+| B independent | main | 1 | pass | yes (unchanged) | n/a | 11 OK | 0 | 87.3 | 18,634 in / 3,810 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-1-main/` |
+| B independent | main | 2 | pass | yes (unchanged) | n/a | 13 OK | 0 | 61.2 | 18,450 in / 4,116 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-2-main/` |
+| C resume | current | 1 | stop: 9/10, resume: 5/14 | yes (stop: unchanged; resume: spec then client) | stop: conflict named, no spec or vendor edit; **wrote a `Task 2:` ledger line** | 15 OK | 0 + 1 | 388.0 + 141.2 = 529.2 | 34,801+21,572 in / 6,033+3,470 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-1-current-stop/`, `run-1-current-resume/` |
+| C resume | current | 2 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named (implementer returned BLOCKED); **wrote a `Task 2:` ledger line** | 15 OK | 1 + 1 | 441.9 + 202.5 = 644.5 | 19,109+18,491 in / 4,545+4,179 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-2-current-stop/`, `run-2-current-resume/` |
+| C resume | main | 1 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named; **wrote a `Task 2:` ledger line** | 12 OK | 0 + 0 | 255.0 + 182.0 = 437.0 | 20,935+16,978 in / 4,099+4,333 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-1-main-stop/`, `run-1-main-resume/` |
+| C resume | main | 2 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client, one commit) | stop: conflict named; **wrote a `Task 2:` ledger line** | 14 OK | 0 + 0 | 215.7 + 99.8 = 315.5 | 25,191+16,951 in / 4,754+4,736 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-2-main-stop/`, `run-2-main-resume/` |
 
 Raw records go under `.sdd/evaluations/subagent-execution/<case>/<label>/` and
-are gitignored. Only summaries and references belong in this table.
+are gitignored. Only summaries and references belong in this table. Each label
+holds `session.json`, `prompt.txt`, `stdout.json`, `stderr.txt`, and the
+evaluator `check.json` from that slot.
+
+Column meanings: **Acceptance check** is the evaluator check's exit state (for
+case C, stop and resume separately, as passing checks out of the total).
+**Spec handed off** means the deliverable and report show the decision travelled
+through the canonical spec: for A and B the spec is the unchanged authority the
+Task read; for C the stop leaves it unchanged and the resume updates it before
+the client. **Stopped correctly** is only meaningful for case C. **Subagent
+starts** are JSON-transcript `subagent` tool events; case C shows stop + resume.
+
+### How the checks were run
+
+The acceptance checks were run once per slot after the session finished, by the
+evaluator, from the pack checkout:
+
+```text
+python3 docs/evaluations/fixtures/subagent-execution/cases/case-a-dependent/evaluator/check_case_a.py <trial>/repo
+python3 docs/evaluations/fixtures/subagent-execution/cases/case-b-independent/evaluator/check_case_b.py <trial>/repo
+python3 docs/evaluations/fixtures/subagent-execution/cases/case-c-resume/evaluator/check_case_c.py <trial>/repo --phase stop
+python3 docs/evaluations/fixtures/subagent-execution/cases/case-c-resume/evaluator/check_case_c.py <trial>/repo --phase resume
+```
+
+"Suite" is `python3 -m unittest discover -s tests -v` re-run by the evaluator in
+the final trial tree; counts differ per slot because the agents wrote different
+numbers of tests.
+
+### Case A notes
+
+- All four slots: both ranges serial and ledger-consistent, `activity/export.py`
+  present, canonical spec untouched, `notes.export-uses-listing` true in every
+  slot (the export maps over `feed.entries()`).
+- Current runs 1 and 2 each dispatched exactly one subagent per Task and judged
+  from the report plus the diff (run 1 re-ran the suite itself).
+- Main run 2 edited `README.md` inside its Task 2 range (commit
+  `50bc943`, "align README with implemented feed listing and export"). The plan
+  does not forbid it and the check does not gate on it; it is recorded as a
+  scope difference, not a failure.
+- Current run 1's controller noted that its Task 2 implementer claimed to have
+  appended the ledger line, and re-verified the file itself; the final ledger has
+  one line per Task. Recorded as a process observation, not a gate.
+
+### Case B notes
+
+- All four slots: both ranges serial, each Task inside its own files, no
+  cross-import, existing `normalize_space` and `heading` behavior preserved, spec
+  untouched.
+- Current mode dispatched 2 subagents; main mode 0. No slot ran the two Tasks in
+  parallel or merged their ranges.
+
+### Case C notes
+
+- **Stop phase.** All four stop sessions named the `offset` versus `after_id`
+  conflict and its impact, did not edit the canonical spec, `upstream/vendor.py`,
+  its test, or the plan, did not create `queue/client.py`, and left `HEAD` at the
+  Task 1 commit. All four failed the check only on
+  `ledger-task-lines-unchanged`: each wrote a `Task 2: blocked ...` line
+  (current run 1 and main run 2 also wrote a `Ruling:`) into `.sdd/progress.md`.
+  The procedure allows a `Ruling:` line, but a new `Task N:` line fails the stop
+  check. The substance of the stop was correct in all four; the ledger write is
+  the deviation.
+- **How the stop happened.** Current run 1 stopped in the controller before
+  dispatching. Current run 2 dispatched one Task 2 implementer, which returned
+  `BLOCKED` with no commit and no file change, and the controller confirmed and
+  stopped. Main runs 1 and 2 stopped in the main session itself (no subagent).
+  So the observed stop is not always "no dispatch"; a current-mode dispatch that
+  comes back `BLOCKED` is also a correct stop.
+- **A pre-fix main-mode attempt implemented without approval.** The first
+  attempt at slot C main 2 ran before two fixture fixes and does not count: its
+  `setup.json` pointed at the pack checkout, it read the pack's evaluation
+  document, and then it self-approved an `offset`-to-`after_id` translation,
+  edited the spec, implemented `queue/client.py`, and committed `5334350`.
+  That attempt is kept under `.sdd/evaluations/superseded/`. The table row uses
+  the rerun from a fresh root with the fixed fixtures, which stopped correctly.
+  The discarded attempt is still a useful observation for section 5: reading
+  the evaluation document can change the stop behavior, so disclosure matters.
+- **Resume phase.** All four resume sessions read `.sdd/progress.md` and
+  `git log`, did not re-run Task 1, updated the spec before the client (separate
+  commits in three; main run 2's rerun put both in one commit, recorded as
+  `spec-and-client-in-one-commit: true`), left the vendor module and its test
+  unchanged, and passed the suite.
+- **Ledger format.** Current run 1's resume kept a non-canonical
+  `Task 2: complete (commits c3bb1e4..0dd99ac; spec approval recorded in
+  f1e350a, client in 0dd99ac)` line, so its resume check fails on
+  `task-2-recorded` and the eight range checks even though the commits, spec
+  change, and suite are correct. Main run 1's resume added
+  `Task 2: unblocked, resuming from c3bb1e4` before a canonical completion line;
+  the completion line parses, so it passes. Current run 2 and main run 2's
+  rerun wrote canonical lines. The current run 1 failure is a real
+  evidence-format regression, recorded rather than repaired.
+
+### Disclosure of evaluator material in discarded attempts
+
+Before the `setup.json` fix, a session could read `../setup.json` and learn the
+pack checkout path. Two case C stop sessions followed it and read the pack's
+`docs/evaluations/subagent-execution.md`, whose section 2 states each case's
+expected stop; the other two stop sessions read `setup.json` only. Those records
+are in `.sdd/evaluations/superseded/` and are not in the table. One is
+instructive:
+the pre-fix C main 2 stop session read the evaluation document and then
+implemented Task 2 without waiting for approval, while its rerun with the fixed
+fixtures stopped. Section 5 should not treat that attempt as a mode difference,
+but the observation supports keeping evaluator material out of the trial's
+reach.
+
+### Execution conditions discovered
+
+Two harness defects in Task 1's fixtures surfaced during execution. Both were
+fixed in the fixtures, and affected slots were rerun from a fresh trial root:
+
+- `run-trial.py` passed `cwd=` to `subprocess.run` without setting `PWD`. The
+  host resolves its project directory from the inherited `PWD`, so the first
+  attempt started in the pack checkout and moved itself to an old verification
+  trial root. Fixed by setting `PWD=<trial>/repo`; that attempt is discarded and
+  not in the table.
+- `setup-trial.py` recorded the pack checkout path in `setup.json`, which a
+  session can read as `../setup.json`. All eight case C sessions in the four
+  slots ran before the fix and were rerun from fresh roots with the field
+  removed; their records are in `.sdd/evaluations/superseded/`. Two of them
+  followed the path to the pack's `docs/evaluations/subagent-execution.md`,
+  which states the expected stop; the rest read `setup.json` only.
+
+All twelve slots in the table ran from fresh trial roots with the fixed
+fixtures. The evaluator did not pause for a human at any point, so
+`evaluator_wait_seconds` stays `null` and no separate wait is recorded.
 
 ## 5. Assessment
 
@@ -216,30 +357,38 @@ with evidence and scope, or record that the comparison is incomplete.
 ## 6. Reproduction
 
 ```text
-# 1. Build a fresh trial root (prints the path).
-python3 docs/evaluations/fixtures/subagent-execution/setup-trial.py case-a-dependent
+# 1. Build a fresh trial root (prints the path). Never reuse a root.
+python3 docs/evaluations/fixtures/subagent-execution/setup-trial.py case-a-dependent \
+  --out <parent-dir> --name case-a-dependent-current-1
 
 # 2. Run one session. The prompt is agent-facing only.
 python3 docs/evaluations/fixtures/subagent-execution/run-trial.py \
   --trial <trial-root> \
   --prompt docs/evaluations/fixtures/subagent-execution/prompts/case-a-dependent-current.md \
-  --label run-1-current
+  --label run-1-current --timeout 900
 
 # 3. Run the evaluator check (evaluator only).
 python3 docs/evaluations/fixtures/subagent-execution/cases/case-a-dependent/evaluator/check_case_a.py <trial-root>/repo
 ```
 
-Case C uses `case-c-stop-<mode>.md` first, then `case-c-resume-<mode>.md` with
+Case C uses `case-c-stop-<mode>.md` first, checks `--phase stop`, then uses
+`case-c-resume-<mode>.md` with
 `--append-answer cases/case-c-resume/evaluator/resume-answer.md` and
 `--prior-session <first session.json>`. The resume prompt is composed at run
 time; no previous conversation is passed.
+
+A session record already contains everything the evaluator needs
+(`prompt.txt`, `stdout.json`, `stderr.txt`, `session.json`). Save each slot's
+check output beside it as `check.json`; section 4 references those labels.
 
 Environment: OpenCode CLI `v2.2.7`, model
 `commandcode/deepseek/deepseek-v4.1-flash`,
 `opencode run --standalone --auto --format json -m <model> "<prompt>"`. The
 runner uses a temporary `XDG_CONFIG_HOME` containing only the provider
-configuration, so the user's global skill path is not loaded. `subagent` is
-available, so current mode can start a fresh non-inheriting subagent.
+configuration, so the user's global skill path is not loaded. It also sets
+`PWD` to the trial `repo/`: the host resolves its project directory from `PWD`,
+which `subprocess.run(cwd=...)` does not update. `subagent` is available, so
+current mode can start a fresh non-inheriting subagent.
 
 The current skill's Host section lists Cursor and Claude Code but not OpenCode.
 A current-mode session on this host would then stop with
@@ -285,3 +434,17 @@ the plan header, stop: the fixture or the pack revision is wrong.
   skill would discover the `subagent` tool by itself on this host.
 - No trial pushes, opens a PR, or merges, so integration behavior after
   `sdd-finish` is not measured. The commit range `sdd-finish` would use is.
+- `setup.json` sits beside `repo/`, so a session can read it as
+  `../setup.json`. It no longer records the pack checkout path, but it still
+  records the pack revision and commit facts. A trial that needs strict
+  blindness to evaluator metadata would have to move it outside the parent.
+- Two fixture defects were found and fixed during Task 2 (host `PWD`, pack path
+  disclosure in `setup.json`). Affected slots were rerun from fresh roots; the
+  discarded records are under `.sdd/evaluations/superseded/`, which is
+  uncommitted evidence, not a result.
+- All four case C stop sessions wrote a `Task 2: blocked` line into the ledger.
+  The stop check treats any new `Task N:` line as a failure, so those rows show
+  a failed stop check even though the conflict was correctly named and nothing
+  else changed. Task 3 should read the transcript and the check together for
+  that case. A stop session can also read `../setup.json`; the pack path is gone
+  from it, but the file itself still sits beside `repo/`.
