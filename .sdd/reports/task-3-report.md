@@ -2,11 +2,12 @@
 
 ## Status
 
-DONE. Content commit `8c88b7b` (`docs: assess subagent execution trials and
+DONE. Content commits: `8c88b7b` (`docs: assess subagent execution trials and
 recommend a scope`) fills section 5 of `docs/evaluations/subagent-execution.md`
-and updates one fixture test. The content range is `8372ff7..8c88b7b`. Later
-commits touch this report only; `git log --oneline 8c88b7b..HEAD -- docs/ tests/`
-is empty.
+and updates one fixture test; `a71d16f` (`docs: sharpen the ledger ownership
+observation`) rewrites four lines of section 5. The content range is
+`8372ff7..a71d16f`. Every commit after `a71d16f` touches this report only:
+`git log --oneline a71d16f..HEAD -- docs/ tests/` is empty.
 
 ## What I implemented
 
