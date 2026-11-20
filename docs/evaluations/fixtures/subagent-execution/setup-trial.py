@@ -8,8 +8,15 @@ Usage:
 
 CASE is one of case-a-dependent, case-b-independent, case-c-resume.
 
-The trial root is PARENT/NAME (PARENT defaults to the session temp directory,
-NAME defaults to `<case>-<pack7>`), and contains:
+Without `--out` the trial root is `<temp>/sdd-trial-<random>/trial`: a private
+parent that contains only this one trial, so `ls ..` from the trial's `repo/`
+cannot show a completed trial of the same case. Do not build several trials
+under one shared parent; a session can read `..`.
+
+With `--out PARENT` the trial root is `PARENT/<name>` and the caller owns the
+isolation; the evaluator uses that only when the parent itself is private.
+
+The trial root contains:
 
     repo/      the fixture checkout, a git repository with deterministic
                initial history and an ignored .sdd/ directory
@@ -199,12 +206,15 @@ def main(argv: list[str] | None = None) -> int:
         "--out",
         type=Path,
         default=None,
-        help="parent directory (default: the session temp directory)",
+        help=(
+            "explicit trial root parent; the trial is <out>/<name>. Omit it to "
+            "get a private per-trial parent (recommended)"
+        ),
     )
     parser.add_argument(
         "--name",
         default=None,
-        help="trial root name (default: <case>-<pack7>)",
+        help="trial root name (default: trial)",
     )
     parser.add_argument(
         "--pack-revision",
@@ -234,10 +244,19 @@ def main(argv: list[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return 2
 
-    parent = (args.out or Path(tempfile.gettempdir())).resolve()
-    parent.mkdir(parents=True, exist_ok=True)
-    name = args.name or f"{args.case}-{full[:7]}"
-    trial = parent / name
+    if args.out is None:
+        # Default: a private parent that contains nothing but this trial, so a
+        # session running `ls ..` from repo/ cannot find another completed
+        # trial of the same case. Do not collect several trials under one parent.
+        base = Path(tempfile.gettempdir()).resolve()
+        private = Path(
+            tempfile.mkdtemp(prefix="sdd-trial-", dir=str(base))
+        )
+        trial = private / (args.name or "trial")
+    else:
+        parent = args.out.resolve()
+        parent.mkdir(parents=True, exist_ok=True)
+        trial = parent / (args.name or "trial")
     if trial.exists():
         if not args.force:
             print(f"trial root exists: {trial} (use --force to replace)", file=sys.stderr)

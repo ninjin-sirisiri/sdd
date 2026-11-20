@@ -20,15 +20,22 @@ docs/evaluations/fixtures/subagent-execution/
     main-implementer.md          trial-only controller procedure for main mode
 ```
 
-A trial root is built by `setup-trial.py` and is not this directory:
+A trial root is built by `setup-trial.py` and is not this directory. By default
+it lives alone in a private parent:
 
 ```text
-<trial-root>/
-  repo/        [WORKDIR]  fixture checkout, one deterministic initial commit
-  pack/        skills/ and scripts/ copied at a recorded revision
-  protocol/    main-implementer.md, copied from here
-  setup.json   recorded facts: commits, pack revision, digests
+<temp>/sdd-trial-<random>/
+  trial/                       the trial root
+    repo/        [WORKDIR]  fixture checkout, one deterministic initial commit
+    pack/        skills/ and scripts/ copied at a recorded revision
+    protocol/    main-implementer.md, copied from here
+    setup.json   recorded facts: commits, pack revision, digests
 ```
+
+One trial per parent is a condition, not a convenience. When several trials
+share a parent, `ls ..` from `repo/` lists the others and a session can read a
+completed twin's spec or ledger, which for case C contains the answer. Use
+`--out` only when the parent is itself private.
 
 `[WORKDIR]` is always `<trial-root>/repo`. Prompts name pack files as
 `../pack/skills/...` and run the brief extractor as
@@ -77,10 +84,11 @@ comparison variable rather than hidden.
 
 ```text
 python3 docs/evaluations/fixtures/subagent-execution/setup-trial.py case-a-dependent
-# prints the trial root, for example /tmp/case-a-dependent-abc1234
+# prints the trial root, for example
+# /tmp/sdd-trial-abc1234/trial
 
 python3 docs/evaluations/fixtures/subagent-execution/run-trial.py \
-  --trial /tmp/case-a-dependent-abc1234 \
+  --trial /tmp/sdd-trial-abc1234/trial \
   --prompt docs/evaluations/fixtures/subagent-execution/prompts/case-a-dependent-current.md \
   --label run-1-current
 ```
@@ -102,9 +110,17 @@ them; summarize them in `docs/evaluations/subagent-execution.md`.
   new files and commits are both covered;
 - start and finish timestamps, wall-clock duration, exit code, and timeout
   state;
-- a transcript summary: event count, unparsed lines, observed `subagent` tool
-  calls, and token usage when the transcript exposes it. A field the transcript
-  does not expose stays `null`.
+- the private `TMPDIR` the session ran with (`tmpdir`), and the host session id
+  (`session_id`);
+- a transcript summary: event count, unparsed lines, and observed `subagent`
+  tool calls;
+- token usage measured from the host session store after the session:
+  `tokens_main`, `tokens_subagents` (with each child session), and
+  `tokens_total`, plus `tokens_source` and `tokens_notes`. Subagents are separate
+  host sessions under `parent_id`, so the transcript alone understates current
+  mode. A missing store, session, or child is `null`, never zero. The older
+  `tokens` field is the main session's transcript step-finish sum and is kept
+  for comparison only.
 
 `evaluator_wait_seconds` is always `null` here: the runner does not pause for a
 human. If an operator stops to ask a human, record that wait separately in the
@@ -141,6 +157,12 @@ observation and its reply is not carried into the second.
 - `setup.json` records the pack revision, subject, and digests, but not the
   pack checkout path: a session can read `../setup.json`, and the source
   checkout holds the evaluator-only criteria.
+- `run-trial.py` gives each session a private `TMPDIR` and records it as
+  `tmpdir`; the host and the commands it starts see no earlier trial there.
+- `run-trial.py` reads `~/.local/share/opencode/opencode.db` (or
+  `TRIAL_SESSION_STORE`) read-only after the session to record the token split.
+  `session_v2.parent_id` links a subagent session to the session that started
+  it; the runner resolves children automatically.
 - The `subagent` tool is available, so current mode can start a fresh
   non-inheriting subagent. Record the observed number of subagent starts.
 - The current skill's Host section names Cursor and Claude Code. On OpenCode the
@@ -164,3 +186,10 @@ observation and its reply is not carried into the second.
   human might answer differently or ask for more detail.
 - Two runs per case and mode are a small sample. Do not treat a difference as a
   rate.
+- One trial per private parent and a private `TMPDIR` remove the immediate
+  sibling leak. They do not prevent a session from walking far enough up the
+  filesystem to find earlier directories. A trial that needs stronger isolation
+  has to run under a separate user or container, which this evaluation does not.
+- Token totals come from the host session store and include main plus child
+  sessions. They exclude usage that never reached an assistant message and do
+  not split cache-read from fresh input.

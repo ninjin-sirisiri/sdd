@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -876,3 +879,109 @@ def test_runner_composes_the_resume_answer_outside_the_repo(tmp_path: Path) -> N
     finally:
         _cleanup_record(target)
         _cleanup_record(record_dir / "pytest-stop")
+
+
+def test_setup_default_parent_holds_only_this_trial(tmp_path: Path) -> None:
+    output = _run(
+        [sys.executable, str(SETUP), "case-a-dependent"],
+        ROOT,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    assert output.returncode == 0, output.stderr
+    trial = Path(output.stdout.strip())
+    try:
+        assert trial.name == "trial"
+        parent = trial.parent
+        assert parent.parent == tmp_path.resolve()
+        assert parent.name.startswith("sdd-trial-")
+        assert sorted(path.name for path in parent.iterdir()) == ["trial"]
+        # `..` from repo/ is the private parent, which holds no earlier trial.
+        assert (trial / "repo").parent == trial
+    finally:
+        shutil.rmtree(parent, ignore_errors=True)
+
+
+def test_runner_records_a_private_tmpdir(tmp_path: Path) -> None:
+    trial = _setup(tmp_path, "case-b-independent")
+    fake = tmp_path / "fake-opencode"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\\n' '{\"type\":\"text\",\"sessionID\":\"ses_unknown\",\"part\":{\"type\":\"text\",\"text\":\"recorded\"}}'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    record_dir = ROOT / ".sdd" / "evaluations" / "subagent-execution" / "case-b-independent"
+    label = f"pytest-tmp-{tmp_path.name}"
+    target = record_dir / label
+    try:
+        result = _run(
+            [
+                sys.executable,
+                str(RUNNER),
+                "--trial",
+                str(trial),
+                "--prompt",
+                str(PROMPTS / "case-b-independent-main.md"),
+                "--label",
+                label,
+                "--opencode",
+                str(fake),
+                "--timeout",
+                "60",
+            ],
+            ROOT,
+        )
+        assert result.returncode == 0, result.stderr
+        session = json.loads((target / "session.json").read_text())
+        assert session["tmpdir"].startswith(str(Path(tempfile.gettempdir())))
+        assert Path(session["tmpdir"]).exists() is False
+        assert session["session_id"] == "ses_unknown"
+        assert session["tokens_total"] is None
+        assert session["tokens_main"] is None
+        assert "unknown is never recorded as zero" in session["tokens_notes"]
+    finally:
+        _cleanup_record(target)
+
+
+def test_runner_measures_main_and_subagent_tokens(tmp_path: Path) -> None:
+    import sqlite3
+    import tempfile
+
+    spec = importlib.util.spec_from_file_location("run_trial_tokens", RUNNER)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    store = tmp_path / "opencode.db"
+    connection = sqlite3.connect(store)
+    connection.executescript(
+        "CREATE TABLE session_v2 (id text PRIMARY KEY, parent_id text);"
+        "CREATE TABLE session_message ("
+        " session_id text NOT NULL, type text NOT NULL, data text NOT NULL);"
+    )
+    connection.execute("INSERT INTO session_v2 VALUES ('ses_main', NULL)")
+    connection.execute("INSERT INTO session_v2 VALUES ('ses_child', 'ses_main')")
+    for session, amount in (("ses_main", 10), ("ses_child", 7)):
+        connection.execute(
+            "INSERT INTO session_message VALUES (?, 'assistant', ?)",
+            (
+                session,
+                json.dumps({"tokens": {"input": amount, "output": amount * 2}}),
+            ),
+        )
+    connection.execute(
+        "INSERT INTO session_message VALUES ('ses_main', 'user', '{}')"
+    )
+    connection.commit()
+    connection.close()
+    measured = module.measure_tokens(store, "ses_main")
+    assert measured["tokens_main"] == {"input": 10, "output": 20, "messages": 1}
+    assert measured["tokens_subagents"]["input"] == 7
+    assert measured["tokens_subagents"]["output"] == 14
+    assert [row["session_id"] for row in measured["tokens_subagents"]["sessions"]] == [
+        "ses_child"
+    ]
+    assert measured["tokens_total"] == {"input": 17, "output": 34}
+    missing = module.measure_tokens(tmp_path / "absent.db", "ses_main")
+    assert missing["tokens_total"] is None
+    assert missing["tokens_main"] is None

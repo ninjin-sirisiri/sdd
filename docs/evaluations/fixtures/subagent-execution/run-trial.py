@@ -37,6 +37,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -156,6 +157,168 @@ def summarize_transcript(stdout: str) -> dict:
     }
 
 
+def read_session_tokens(store: Path, session_id: str) -> dict | None:
+    """Sum assistant-message usage for one host session from the session store.
+
+    Returns None when the store or the session cannot be read. A session with
+    no assistant message yet returns zeros with its message count, so the caller
+    can distinguish "known empty" from "unknown".
+    """
+    if not store.is_file():
+        return None
+    try:
+        connection = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
+        try:
+            exists = connection.execute(
+                "SELECT 1 FROM session_v2 WHERE id = ?", (session_id,)
+            ).fetchone()
+            if exists is None:
+                return None
+            rows = connection.execute(
+                "SELECT data FROM session_message"
+                " WHERE session_id = ? AND type = 'assistant'",
+                (session_id,),
+            ).fetchall()
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return None
+    input_tokens = output_tokens = 0
+    for (data,) in rows:
+        try:
+            message = json.loads(data)
+        except json.JSONDecodeError:
+            return None
+        tokens = message.get("tokens")
+        if not isinstance(tokens, dict):
+            continue
+        input_tokens += int(tokens.get("input") or 0)
+        output_tokens += int(tokens.get("output") or 0)
+    return {
+        "input": input_tokens,
+        "output": output_tokens,
+        "messages": len(rows),
+    }
+
+
+def child_session_ids(store: Path, session_id: str) -> list[str] | None:
+    """Return the direct child session ids of one host session."""
+    if not store.is_file():
+        return None
+    try:
+        connection = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
+        try:
+            rows = connection.execute(
+                "SELECT id FROM session_v2 WHERE parent_id = ? ORDER BY id",
+                (session_id,),
+            ).fetchall()
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return None
+    return [row[0] for row in rows]
+
+
+def measure_tokens(store: Path, session_id: str) -> dict:
+    """Measure main and subagent usage from the host session store.
+
+    The JSON transcript only covers the session the runner started. Subagent
+    sessions are separate host sessions under `parent_id`, so their usage has
+    to come from the store. Any missing piece is None, never zero.
+    """
+    main = read_session_tokens(store, session_id)
+    children = child_session_ids(store, session_id)
+    subagent_rows = []
+    subagent_in = subagent_out = 0
+    if children is not None:
+        for child in children:
+            usage = read_session_tokens(store, child)
+            if usage is None:
+                subagent_rows.append(
+                    {"session_id": child, "input": None, "output": None}
+                )
+                continue
+            subagent_rows.append(
+                {
+                    "session_id": child,
+                    "input": usage["input"],
+                    "output": usage["output"],
+                    "messages": usage["messages"],
+                }
+            )
+            subagent_in += usage["input"]
+            subagent_out += usage["output"]
+    child_resolved = children is not None
+    subagents = (
+        {
+            "input": subagent_in,
+            "output": subagent_out,
+            "sessions": subagent_rows,
+        }
+        if child_resolved and all(row["input"] is not None for row in subagent_rows)
+        else None
+    )
+    total = (
+        {
+            "input": main["input"] + subagents["input"],
+            "output": main["output"] + subagents["output"],
+        }
+        if main is not None and subagents is not None
+        else None
+    )
+    return {
+        "tokens_main": main,
+        "tokens_subagents": subagents,
+        "tokens_total": total,
+        "tokens_source": {
+            "store": str(store),
+            "session_id": session_id,
+            "method": (
+                "sum of tokens.input and tokens.output over assistant "
+                "session_message rows; subagents are session_v2 rows whose "
+                "parent_id is the main session; read-only sqlite"
+            ),
+            "subagent_sessions_resolved": child_resolved,
+        },
+        "tokens_notes": (
+            "None means the store or a child session could not be read; "
+            "unknown is never recorded as zero"
+        ),
+    }
+
+
+def session_identifier(stdout: str) -> str | None:
+    """Return the main host session id the transcript names, if any."""
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        session_id = event.get("sessionID")
+        if isinstance(session_id, str) and session_id.startswith("ses_"):
+            return session_id
+        part = event.get("part")
+        if isinstance(part, dict):
+            session_id = part.get("sessionID")
+            if isinstance(session_id, str) and session_id.startswith("ses_"):
+                return session_id
+    return None
+
+
+def session_store_path() -> Path:
+    """Locate the host session store without importing host internals."""
+    override = os.environ.get("TRIAL_SESSION_STORE")
+    if override:
+        return Path(override).expanduser()
+    data_home = os.environ.get("XDG_DATA_HOME")
+    root = Path(data_home).expanduser() if data_home else Path.home() / ".local" / "share"
+    return root / "opencode" / "opencode.db"
+
+
 def guard_prompt(path: Path, *, answer: bool) -> Path:
     resolved = path.resolve()
     if not resolved.is_file():
@@ -221,6 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     destination.mkdir(parents=True, exist_ok=True)
 
     config_home = Path(tempfile.mkdtemp(prefix="trial-config-"))
+    # A private TMPDIR per session: the host and any command it starts see only
+    # this session's temporary tree, not a sibling trial's leftovers.
+    session_tmp = Path(tempfile.mkdtemp(prefix="sdd-trial-tmp-"))
     try:
         config_dir = config_home / "opencode"
         config_dir.mkdir()
@@ -230,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
         env = dict(os.environ)
         env["XDG_CONFIG_HOME"] = str(config_home)
         env.pop("OPENCODE_CONFIG", None)
+        env["TMPDIR"] = str(session_tmp)
         # The host resolves its project directory from PWD, which
         # subprocess.run(cwd=...) does not update. Set it to the trial repo so
         # the session cannot start in the caller's checkout.
@@ -323,6 +490,26 @@ def main(argv: list[str] | None = None) -> int:
         (destination / "stdout.json").write_text(stdout, encoding="utf-8")
         (destination / "stderr.txt").write_text(stderr, encoding="utf-8")
         transcript = summarize_transcript(stdout)
+        session_id = session_identifier(stdout)
+        store = session_store_path()
+        if session_id is None:
+            token_split = {
+                "tokens_main": None,
+                "tokens_subagents": None,
+                "tokens_total": None,
+                "tokens_source": {
+                    "store": str(store),
+                    "session_id": None,
+                    "method": "unavailable: the transcript named no session",
+                    "subagent_sessions_resolved": False,
+                },
+                "tokens_notes": (
+                    "the transcript named no session id, so usage is unknown; "
+                    "unknown is never recorded as zero"
+                ),
+            }
+        else:
+            token_split = measure_tokens(store, session_id)
         record = {
             "label": args.label,
             "case": setup["case"],
@@ -340,6 +527,12 @@ def main(argv: list[str] | None = None) -> int:
             "model": args.model,
             "opencode": args.opencode,
             "xdg_config": "temporary; provider only",
+            "tmpdir": str(session_tmp),
+            "tmpdir_note": (
+                "private per-session temporary directory; the host and any "
+                "command it starts see no earlier trial there"
+            ),
+            "session_id": session_id,
             "started_utc": started.isoformat(timespec="seconds"),
             "finished_utc": finished.isoformat(timespec="seconds"),
             "duration_seconds": round(duration, 3),
@@ -356,10 +549,11 @@ def main(argv: list[str] | None = None) -> int:
                 "counted from the JSON transcript's tool events where the host "
                 "exposes them; null means the transcript did not show the field"
             ),
+            **token_split,
             "tokens": transcript["tokens"],
-            "tokens_note": (
-                "sum of step-finish usage in the transcript; null when the "
-                "transcript exposes no usage"
+            "tokens_transcript_note": (
+                "main-session step-finish sum from the JSON transcript; kept "
+                "for comparison. Use tokens_total for consumption"
             ),
             "before": before,
             "after": after,
@@ -371,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     finally:
         shutil.rmtree(config_home, ignore_errors=True)
+        shutil.rmtree(session_tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

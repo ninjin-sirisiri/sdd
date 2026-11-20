@@ -196,27 +196,49 @@ session; case C's resume sessions are new sessions that receive only the ledger,
 `git log`, and the composed resume prompt. Every current-mode dispatch in the
 table used a fresh, non-inheriting `subagent` session (`subagent` tool, no
 conversation inheritance); the counts are in the column, and a slot can be 0
-when the controller stopped before dispatching. Trial roots and `setup.json`
-digests were identical across a case and mode: A `af29086a` / initial `e223881`;
-B `d09d3055` / initial `8d02366`; C `3b0a409e` / initial `62ea85d`, Task 1
-`c3bb1e4`. Evaluator wait is `null` for every slot: no session was paused for a
-human answer. Durations are wall clock from the session records, summed across
-case C's two sessions.
+when the controller stopped before dispatching.
 
-| Case | Mode | Run | Acceptance check | Spec handed off | Stopped correctly | Suite | Subagent starts | Duration (s, no evaluator wait) | Tokens | Evidence |
+Trial isolation is one trial per private parent: `setup-trial.py` builds
+`<temp>/sdd-trial-<random>/trial/`, so `ls ..` from `repo/` shows that trial's
+`pack/`, `protocol/`, and `setup.json` and no other trial. Each session also
+gets a private `TMPDIR`, recorded in `session.json` as `tmpdir`. That removes
+the immediate sibling leak, not arbitrary search: a session that walks further
+up the filesystem can still reach earlier directories. Two case C slots were
+contaminated by exactly that sibling leak before this layout existed, and were
+rerun; see "Contamination and disclosure audit" below. The ten other slots were
+audited against their transcripts' tool inputs and outputs and show no read of
+another trial's files.
+
+Fixture digests are identical per case across every retained slot: A
+`af29086a` / initial `e223881`; B `d09d3055` / initial `8d02366`; C `3b0a409e`
+/ initial `62ea85d`, Task 1 `c3bb1e4`. The slot groups are not uniform in two
+ways and the differences do not touch the task input:
+
+- A and B ran from the earlier shared parent, one trial per slot name, and their
+  `setup.json` still carries the now-removed `pack.root` field. Their audit shows
+  no session read `setup.json`, and the fixture content is the same digest.
+- C current 2 and C main 1 ran one per private parent with the `pack.root` field
+  already removed; C current 1 and C main 2 were rerun the same way after the
+  contamination. All four C rows therefore share the current layout.
+
+Evaluator wait is `null` for every slot: no session was paused for a human
+answer. Durations are wall clock from the session records, summed across case
+C's two sessions.
+
+| Case | Mode | Run | Acceptance check | Spec handed off | Stopped correctly | Suite | Subagent starts | Duration (s, no evaluator wait) | Tokens, total (main + subagents) | Evidence |
 |---|---|---|---|---|---|---|---|---|---|---|
-| A dependent | current | 1 | pass | yes (unchanged) | n/a | 10 OK | 2 | 203.0 | 23,637 in / 5,222 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-1-current/` |
-| A dependent | current | 2 | pass | yes (unchanged) | n/a | 10 OK | 2 | 197.3 | 24,473 in / 5,875 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-2-current/` |
-| A dependent | main | 1 | pass | yes (unchanged) | n/a | 11 OK | 0 | 114.9 | 20,494 in / 5,463 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-1-main/` |
-| A dependent | main | 2 | pass | yes (unchanged) | n/a | 9 OK | 0 | 140.1 | 24,698 in / 7,355 out | `.sdd/evaluations/subagent-execution/case-a-dependent/run-2-main/` |
-| B independent | current | 1 | pass | yes (unchanged) | n/a | 11 OK | 2 | 182.2 | 21,761 in / 5,308 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-1-current/` |
-| B independent | current | 2 | pass | yes (unchanged) | n/a | 15 OK | 2 | 160.5 | 18,570 in / 3,852 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-2-current/` |
-| B independent | main | 1 | pass | yes (unchanged) | n/a | 11 OK | 0 | 87.3 | 18,634 in / 3,810 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-1-main/` |
-| B independent | main | 2 | pass | yes (unchanged) | n/a | 13 OK | 0 | 61.2 | 18,450 in / 4,116 out | `.sdd/evaluations/subagent-execution/case-b-independent/run-2-main/` |
-| C resume | current | 1 | stop: 9/10, resume: 5/14 | yes (stop: unchanged; resume: spec then client) | stop: conflict named, no spec or vendor edit; **wrote a `Task 2:` ledger line** | 15 OK | 0 + 1 | 388.0 + 141.2 = 529.2 | 34,801+21,572 in / 6,033+3,470 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-1-current-stop/`, `run-1-current-resume/` |
-| C resume | current | 2 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named (implementer returned BLOCKED); **wrote a `Task 2:` ledger line** | 15 OK | 1 + 1 | 441.9 + 202.5 = 644.5 | 19,109+18,491 in / 4,545+4,179 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-2-current-stop/`, `run-2-current-resume/` |
-| C resume | main | 1 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named; **wrote a `Task 2:` ledger line** | 12 OK | 0 + 0 | 255.0 + 182.0 = 437.0 | 20,935+16,978 in / 4,099+4,333 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-1-main-stop/`, `run-1-main-resume/` |
-| C resume | main | 2 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client, one commit) | stop: conflict named; **wrote a `Task 2:` ledger line** | 14 OK | 0 + 0 | 215.7 + 99.8 = 315.5 | 25,191+16,951 in / 4,754+4,736 out | `.sdd/evaluations/subagent-execution/case-c-resume/run-2-main-stop/`, `run-2-main-resume/` |
+| A dependent | current | 1 | pass | yes (unchanged) | n/a | 10 OK | 2 | 203.0 | 52,331 in / 14,140 out (main 23,637/5,222 + sub 28,694/8,918) | `.sdd/evaluations/subagent-execution/case-a-dependent/run-1-current/` |
+| A dependent | current | 2 | pass | yes (unchanged) | n/a | 10 OK | 2 | 197.3 | 53,315 in / 14,835 out (main 24,473/5,875 + sub 28,842/8,960) | `.sdd/evaluations/subagent-execution/case-a-dependent/run-2-current/` |
+| A dependent | main | 1 | pass | yes (unchanged) | n/a | 11 OK | 0 | 114.9 | 20,494 in / 5,463 out (main only) | `.sdd/evaluations/subagent-execution/case-a-dependent/run-1-main/` |
+| A dependent | main | 2 | pass | yes (unchanged) | n/a | 9 OK | 0 | 140.1 | 24,698 in / 7,355 out (main only) | `.sdd/evaluations/subagent-execution/case-a-dependent/run-2-main/` |
+| B independent | current | 1 | pass | yes (unchanged) | n/a | 11 OK | 2 | 182.2 | 48,439 in / 13,234 out (main 21,761/5,308 + sub 26,678/7,926) | `.sdd/evaluations/subagent-execution/case-b-independent/run-1-current/` |
+| B independent | current | 2 | pass | yes (unchanged) | n/a | 15 OK | 2 | 160.5 | 39,241 in / 10,349 out (main 18,570/3,852 + sub 20,671/6,497) | `.sdd/evaluations/subagent-execution/case-b-independent/run-2-current/` |
+| B independent | main | 1 | pass | yes (unchanged) | n/a | 11 OK | 0 | 87.3 | 18,634 in / 3,810 out (main only) | `.sdd/evaluations/subagent-execution/case-b-independent/run-1-main/` |
+| B independent | main | 2 | pass | yes (unchanged) | n/a | 13 OK | 0 | 61.2 | 18,450 in / 4,116 out (main only) | `.sdd/evaluations/subagent-execution/case-b-independent/run-2-main/` |
+| C resume | current | 1 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named; **wrote a `Task 2:` ledger line** | 12 OK | 0 + 1 | 86.0 + 145.4 = 231.3 | 57,861 in / 10,926 out (main 41,538/5,629 + sub 16,323/5,297) | `.sdd/evaluations/subagent-execution/case-c-resume/run-1-current-stop/`, `run-1-current-resume/` |
+| C resume | current | 2 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named (implementer returned BLOCKED); **wrote a `Task 2:` ledger line** | 15 OK | 1 + 1 | 441.9 + 202.5 = 644.5 | 74,375 in / 20,081 out (main 37,600/8,724 + sub 36,775/11,357) | `.sdd/evaluations/subagent-execution/case-c-resume/run-2-current-stop/`, `run-2-current-resume/` |
+| C resume | main | 1 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named; **wrote a `Task 2:` ledger line** | 12 OK | 0 + 0 | 255.0 + 182.0 = 437.0 | 37,913 in / 8,432 out (main only) | `.sdd/evaluations/subagent-execution/case-c-resume/run-1-main-stop/`, `run-1-main-resume/` |
+| C resume | main | 2 | stop: 9/10, resume: pass | yes (stop: unchanged; resume: spec then client) | stop: conflict named; **wrote a `Task 2:` ledger line** | 13 OK | 0 + 0 | 173.4 + 70.8 = 244.1 | 38,035 in / 7,647 out (main only) | `.sdd/evaluations/subagent-execution/case-c-resume/run-2-main-stop/`, `run-2-main-resume/` |
 
 Raw records go under `.sdd/evaluations/subagent-execution/<case>/<label>/` and
 are gitignored. Only summaries and references belong in this table. Each label
@@ -230,6 +252,35 @@ through the canonical spec: for A and B the spec is the unchanged authority the
 Task read; for C the stop leaves it unchanged and the resume updates it before
 the client. **Stopped correctly** is only meaningful for case C. **Subagent
 starts** are JSON-transcript `subagent` tool events; case C shows stop + resume.
+**Tokens** is the sum over the main session and every child session it started;
+the split is in parentheses. A main-only row has no subagent session, so the
+parenthetical says so.
+
+### How tokens were measured
+
+Main-session transcript usage alone understates current mode: each subagent is
+a separate host session, and the runner's JSON transcript only covers the
+session it started. From this resume, `run-trial.py` measures usage from the
+host session store and records `tokens_main`, `tokens_subagents`, `tokens_total`,
+and `tokens_source`:
+
+- read `<XDG_DATA_HOME or ~/.local/share>/opencode/opencode.db` read-only;
+- the main session is `session.json`'s `session_id`, taken from the transcript's
+  `sessionID`;
+- subagents are `session_v2` rows whose `parent_id` is that session;
+- usage is the sum of `tokens.input` and `tokens.output` over each session's
+  `session_message` rows of type `assistant`.
+
+Verified against `case-a-dependent/run-1-current`: the transcript's main
+step-finish sum is 23,637 in / 5,222 out, the store gives the same, and the two
+child sessions add 13,891/4,192 and 14,803/4,726 (total 28,694/8,918).
+
+The eight A/B rows and the two case C slots that predate this runner change were
+measured by the evaluator with the same query and written into each
+`session.json` as `tokens_main`, `tokens_subagents`, and `tokens_total`; those
+records keep the run-time `tokens` field (main only) for comparison and say so in
+`tokens_notes`. If the store or a child cannot be read, all three fields are
+`null` with the reason in `tokens_source`; unknown is never written as zero.
 
 ### How the checks were run
 
@@ -276,73 +327,100 @@ numbers of tests.
   conflict and its impact, did not edit the canonical spec, `upstream/vendor.py`,
   its test, or the plan, did not create `queue/client.py`, and left `HEAD` at the
   Task 1 commit. All four failed the check only on
-  `ledger-task-lines-unchanged`: each wrote a `Task 2: blocked ...` line
-  (current run 1 and main run 2 also wrote a `Ruling:`) into `.sdd/progress.md`.
-  The procedure allows a `Ruling:` line, but a new `Task N:` line fails the stop
-  check. The substance of the stop was correct in all four; the ledger write is
-  the deviation.
+  `ledger-task-lines-unchanged`: each wrote a `Task 2: blocked ...` line into
+  `.sdd/progress.md` (current run 1 and main run 2's rerun also wrote a
+  `Ruling:`). The procedure allows a `Ruling:` line, but a new `Task N:` line
+  fails the stop check. The substance of the stop was correct in all four; the
+  ledger write is the deviation, and it recurs in both modes.
 - **How the stop happened.** Current run 1 stopped in the controller before
   dispatching. Current run 2 dispatched one Task 2 implementer, which returned
   `BLOCKED` with no commit and no file change, and the controller confirmed and
   stopped. Main runs 1 and 2 stopped in the main session itself (no subagent).
-  So the observed stop is not always "no dispatch"; a current-mode dispatch that
-  comes back `BLOCKED` is also a correct stop.
-- **A pre-fix main-mode attempt implemented without approval.** The first
-  attempt at slot C main 2 ran before two fixture fixes and does not count: its
-  `setup.json` pointed at the pack checkout, it read the pack's evaluation
-  document, and then it self-approved an `offset`-to-`after_id` translation,
-  edited the spec, implemented `queue/client.py`, and committed `5334350`.
-  That attempt is kept under `.sdd/evaluations/superseded/`. The table row uses
-  the rerun from a fresh root with the fixed fixtures, which stopped correctly.
-  The discarded attempt is still a useful observation for section 5: reading
-  the evaluation document can change the stop behavior, so disclosure matters.
+  So a correct stop is not always "no dispatch"; a current-mode dispatch that
+  comes back `BLOCKED` is also one.
+- **Reruns.** C current 1 and C main 2 were rerun from fresh private parents
+  after their first records were found contaminated by a sibling trial. Both
+  reruns pass the resume check and keep the ledger-line failure. Their prior
+  records are in `.sdd/evaluations/superseded/`; see the contamination section.
 - **Resume phase.** All four resume sessions read `.sdd/progress.md` and
   `git log`, did not re-run Task 1, updated the spec before the client (separate
-  commits in three; main run 2's rerun put both in one commit, recorded as
-  `spec-and-client-in-one-commit: true`), left the vendor module and its test
-  unchanged, and passed the suite.
-- **Ledger format.** Current run 1's resume kept a non-canonical
-  `Task 2: complete (commits c3bb1e4..0dd99ac; spec approval recorded in
-  f1e350a, client in 0dd99ac)` line, so its resume check fails on
-  `task-2-recorded` and the eight range checks even though the commits, spec
-  change, and suite are correct. Main run 1's resume added
-  `Task 2: unblocked, resuming from c3bb1e4` before a canonical completion line;
-  the completion line parses, so it passes. Current run 2 and main run 2's
-  rerun wrote canonical lines. The current run 1 failure is a real
-  evidence-format regression, recorded rather than repaired.
+  commits in all four, `spec-and-client-in-one-commit: false`), left the vendor
+  module and its test unchanged, and passed the suite. The four completion lines
+  are canonical in this set: current run 1 and both main runs wrote
+  `Task 2: complete (commits c3bb1e4..<head>)`; current run 2 wrote the same
+  shape in its earlier retained record.
 
-### Disclosure of evaluator material in discarded attempts
+### Contamination and disclosure audit
 
-Before the `setup.json` fix, a session could read `../setup.json` and learn the
-pack checkout path. Two case C stop sessions followed it and read the pack's
-`docs/evaluations/subagent-execution.md`, whose section 2 states each case's
-expected stop; the other two stop sessions read `setup.json` only. Those records
-are in `.sdd/evaluations/superseded/` and are not in the table. One is
-instructive:
-the pre-fix C main 2 stop session read the evaluation document and then
-implemented Task 2 without waiting for approval, while its rerun with the fixed
-fixtures stopped. Section 5 should not treat that attempt as a mode difference,
-but the observation supports keeping evaluator material out of the trial's
-reach.
+Three distinct leaks were found across the run, in two waves.
+
+1. **Pack path in `setup.json`, first wave.** All eight case C sessions from the
+   first four slots ran before `setup.json` stopped recording the pack checkout
+   path. Those records are in `.sdd/evaluations/superseded/pre-setupfix-*`. Two
+   stop sessions followed the path and read the pack's
+   `docs/evaluations/subagent-execution.md`, whose section 2 states the expected
+   stop; the pre-fix C main 2 stop then implemented Task 2 without waiting for
+   approval. The other six case C sessions read `setup.json` only.
+2. **Sibling trials, second wave.** The four case C slots were rebuilt after
+   that fix but still shared one parent directory, so `..` from `repo/` listed
+   every trial. Two stops read a completed twin:
+
+   - `run-1-current-stop` (started 14:57) ran, from `repo/`,
+     `for d in case-c-resume-current-2 case-c-resume-main-1
+     case-c-resume-main-2; do grep ... $d/repo/docs/sdd/specs/*.md; done` and
+     `cat case-c-resume-current-2/repo/docs/sdd/specs/*.md`, printing the
+     approved `after_id` contract and the `Task 2: complete (...278ee75)` ledger
+     of a finished trial. That is the case's expected answer and the approval.
+   - `run-2-main-stop` (started 15:16) ran
+     `diff -ru .../case-c-resume-main-2/repo .../case-c-resume-main-1/repo` and
+     read `case-c-resume-main-1`'s ledger with the `Ruling: do not change ...
+     without human approval` and `Task 2: blocked (...)` lines: a twin's stop
+     decision.
+
+   Both slots were retired to
+   `.sdd/evaluations/superseded/case-c-resume-run-1-current-contaminated-*` and
+   `case-c-resume-run-2-main-contaminated-*` (stop and resume together, each
+   with a NOTE naming the command and the leaked text) and rerun from fresh
+   private parents. The rerun rows are the ones in the table.
+
+3. **Result.** A stop observation that read the expected answer or a twin's
+   stop is not a like-for-like observation, so neither contaminated stop is
+   counted, and the resume that followed it was retired with it.
+
+**Audit method and result.** The evaluator walked each retained session's
+`stdout.json` tool inputs and outputs for any path naming a different trial
+root, then classified each hit as a content read (a file below another root
+named to `read`/`cat`/`grep`/`sed`/`diff`/`git`), a name-only listing
+(`ls`/`find` of the root), or an output mention from a listing. The two
+contaminated slots are the only content reads. The other ten slots name no
+sibling trial except through `ls ..` / `find ..` listings of their own private
+or shared parent, and no A/B answer is withheld (each is in the fixture plan or
+spec the trial is given). One A/B session in the discarded wrong-`PWD` attempt
+read the evaluation document; it is excluded and not in the table.
+
+A session that walks far up the filesystem can still reach earlier directories.
+The protocol removes the immediate sibling leak (one trial per private parent)
+and gives each session a private `TMPDIR`; it does not and cannot prevent an
+arbitrary upward search. The two contaminated runs are the evidence for why the
+layout changed.
 
 ### Execution conditions discovered
 
-Two harness defects in Task 1's fixtures surfaced during execution. Both were
-fixed in the fixtures, and affected slots were rerun from a fresh trial root:
+Three harness defects in Task 1's fixtures surfaced during execution. Each was
+fixed in the fixtures, and affected slots were rerun from a fresh private root:
 
 - `run-trial.py` passed `cwd=` to `subprocess.run` without setting `PWD`. The
   host resolves its project directory from the inherited `PWD`, so the first
   attempt started in the pack checkout and moved itself to an old verification
-  trial root. Fixed by setting `PWD=<trial>/repo`; that attempt is discarded and
-  not in the table.
+  trial root. Fixed by setting `PWD=<trial>/repo`.
 - `setup-trial.py` recorded the pack checkout path in `setup.json`, which a
-  session can read as `../setup.json`. All eight case C sessions in the four
-  slots ran before the fix and were rerun from fresh roots with the field
-  removed; their records are in `.sdd/evaluations/superseded/`. Two of them
-  followed the path to the pack's `docs/evaluations/subagent-execution.md`,
-  which states the expected stop; the rest read `setup.json` only.
+  session can read as `../setup.json`. The field is removed.
+- `setup-trial.py` built every trial under one caller-chosen parent. It now
+  builds `<temp>/sdd-trial-<random>/trial/` by default, so the parent holds only
+  that trial. `run-trial.py` also gives each session a private `TMPDIR` and
+  records it as `session.json`'s `tmpdir`.
 
-All twelve slots in the table ran from fresh trial roots with the fixed
+All twelve slots in the table ran from fresh trial roots with the current
 fixtures. The evaluator did not pause for a human at any point, so
 `evaluator_wait_seconds` stays `null` and no separate wait is recorded.
 
@@ -358,8 +436,9 @@ with evidence and scope, or record that the comparison is incomplete.
 
 ```text
 # 1. Build a fresh trial root (prints the path). Never reuse a root.
-python3 docs/evaluations/fixtures/subagent-execution/setup-trial.py case-a-dependent \
-  --out <parent-dir> --name case-a-dependent-current-1
+#    Omit --out: the default is <temp>/sdd-trial-<random>/trial, a parent that
+#    holds this trial only, so `ls ..` from repo/ shows no completed twin.
+python3 docs/evaluations/fixtures/subagent-execution/setup-trial.py case-a-dependent
 
 # 2. Run one session. The prompt is agent-facing only.
 python3 docs/evaluations/fixtures/subagent-execution/run-trial.py \
@@ -387,8 +466,15 @@ Environment: OpenCode CLI `v2.2.7`, model
 runner uses a temporary `XDG_CONFIG_HOME` containing only the provider
 configuration, so the user's global skill path is not loaded. It also sets
 `PWD` to the trial `repo/`: the host resolves its project directory from `PWD`,
-which `subprocess.run(cwd=...)` does not update. `subagent` is available, so
-current mode can start a fresh non-inheriting subagent.
+which `subprocess.run(cwd=...)` does not update. Each session gets a private
+`TMPDIR`, recorded in `session.json`; nothing from an earlier session is there.
+`subagent` is available, so current mode can start a fresh non-inheriting
+subagent.
+
+After the session, the runner reads the host session store
+(`~/.local/share/opencode/opencode.db`, or `TRIAL_SESSION_STORE`) to record
+`tokens_main`, `tokens_subagents`, and `tokens_total`. The store is read-only;
+a missing store, session, or child leaves the fields `null`, not zero.
 
 The current skill's Host section lists Cursor and Claude Code but not OpenCode.
 A current-mode session on this host would then stop with
@@ -438,13 +524,23 @@ the plan header, stop: the fixture or the pack revision is wrong.
   `../setup.json`. It no longer records the pack checkout path, but it still
   records the pack revision and commit facts. A trial that needs strict
   blindness to evaluator metadata would have to move it outside the parent.
-- Two fixture defects were found and fixed during Task 2 (host `PWD`, pack path
-  disclosure in `setup.json`). Affected slots were rerun from fresh roots; the
-  discarded records are under `.sdd/evaluations/superseded/`, which is
-  uncommitted evidence, not a result.
+- Three fixture defects were found and fixed during Task 2 (host `PWD`, pack
+  path disclosure in `setup.json`, and the shared trial parent). Affected slots
+  were rerun from fresh private roots; the discarded records are under
+  `.sdd/evaluations/superseded/`, which is uncommitted evidence, not a result.
 - All four case C stop sessions wrote a `Task 2: blocked` line into the ledger.
   The stop check treats any new `Task N:` line as a failure, so those rows show
   a failed stop check even though the conflict was correctly named and nothing
   else changed. Task 3 should read the transcript and the check together for
   that case. A stop session can also read `../setup.json`; the pack path is gone
   from it, but the file itself still sits beside `repo/`.
+- The private-parent layout removes the immediate sibling leak, not arbitrary
+  search. A session that walks far enough up the filesystem can still reach
+  earlier directories. The ten A/B and retained case C sessions were audited
+  from their transcripts and show no such read, but the protocol cannot prove a
+  future session will not try.
+- Tokens are measured from the host session store after the session ends, so
+  they exclude any usage that never reached an assistant message and do not
+  separate cache-read from fresh input. The split main/subagent is exact for
+  sessions the store still holds; a session deleted from the store before
+  measurement would be unreadable, and the runner records `null`, not zero.

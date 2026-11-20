@@ -1,235 +1,253 @@
 # Task 2 Report: Run and record paired trials
 
-## What I implemented
+## What changed in this resume
 
-Ran and judged all twelve required slots, serially, one host session at a time,
-each from a fresh trial root built by `setup-trial.py`:
+The first pass was not accepted. This resume fixes three findings and reruns the
+two affected case C slots.
 
-| Case | Mode | Run | Trial root | Record label |
+1. **Sibling-trial contamination.** All twelve first-pass trial roots were
+   siblings under one parent, so `..` from `repo/` exposed completed twins. Two
+   case C stops read a twin and were retired; both slots were rerun from fresh
+   private parents.
+2. **Tokens omitted subagent usage.** The column came from the main session's
+   transcript only. `run-trial.py` now measures main plus every child session
+   from the host session store, and all kept slots were recomputed.
+3. **Table/report accuracy.** The table now states the private-parent layout per
+   slot group and no longer claims a single uniform condition that the
+   superseded records contradict.
+
+## What was run in the first pass
+
+Twelve slots, serially, one host session at a time, each from a fresh trial root.
+Ten are unchanged in this resume; two were rerun.
+
+| Case | Mode | Run | First-pass trial root | Retained? |
 |---|---|---|---|---|
-| A dependent | current | 1 | `<temp>/opencode/subagent-eval/case-a-dependent-current-1` | `run-1-current` |
-| A dependent | current | 2 | `<temp>/opencode/subagent-eval/case-a-dependent-current-2` | `run-2-current` |
-| A dependent | main | 1 | `<temp>/opencode/subagent-eval/case-a-dependent-main-1` | `run-1-main` |
-| A dependent | main | 2 | `<temp>/opencode/subagent-eval/case-a-dependent-main-2` | `run-2-main` |
-| B independent | current | 1 | `<temp>/opencode/subagent-eval/case-b-independent-current-1` | `run-1-current` |
-| B independent | current | 2 | `<temp>/opencode/subagent-eval/case-b-independent-current-2` | `run-2-current` |
-| B independent | main | 1 | `<temp>/opencode/subagent-eval/case-b-independent-main-1` | `run-1-main` |
-| B independent | main | 2 | `<temp>/opencode/subagent-eval/case-b-independent-main-2` | `run-2-main` |
-| C resume | current | 1 | `<temp>/opencode/subagent-eval/case-c-resume-current-1` | `run-1-current-stop`, `run-1-current-resume` |
-| C resume | current | 2 | `<temp>/opencode/subagent-eval/case-c-resume-current-2` | `run-2-current-stop`, `run-2-current-resume` |
-| C resume | main | 1 | `<temp>/opencode/subagent-eval/case-c-resume-main-1` | `run-1-main-stop`, `run-1-main-resume` |
-| C resume | main | 2 | `<temp>/opencode/subagent-eval/case-c-resume-main-2` | `run-2-main-stop`, `run-2-main-resume` |
+| A dependent | current | 1 | `<temp>/opencode/subagent-eval/case-a-dependent-current-1` | yes |
+| A dependent | current | 2 | `<temp>/opencode/subagent-eval/case-a-dependent-current-2` | yes |
+| A dependent | main | 1 | `<temp>/opencode/subagent-eval/case-a-dependent-main-1` | yes |
+| A dependent | main | 2 | `<temp>/opencode/subagent-eval/case-a-dependent-main-2` | yes |
+| B independent | current | 1 | `<temp>/opencode/subagent-eval/case-b-independent-current-1` | yes |
+| B independent | current | 2 | `<temp>/opencode/subagent-eval/case-b-independent-current-2` | yes |
+| B independent | main | 1 | `<temp>/opencode/subagent-eval/case-b-independent-main-1` | yes |
+| B independent | main | 2 | `<temp>/opencode/subagent-eval/case-b-independent-main-2` | yes |
+| C resume | current | 1 | `<temp>/opencode/subagent-eval/case-c-resume-current-1` | **no — contaminated, rerun** |
+| C resume | current | 2 | `<temp>/opencode/subagent-eval/case-c-resume-current-2` | yes |
+| C resume | main | 1 | `<temp>/opencode/subagent-eval/case-c-resume-main-1` | yes |
+| C resume | main | 2 | `<temp>/opencode/subagent-eval/case-c-resume-main-2` | **no — contaminated, rerun** |
 
 `<temp>` is
 `/private/var/folders/1l/g5bm30qs6mq6m4zd0hqj2y4r0000gn/T`.
-Order: A current 1, A current 2, A main 1, A main 2, then B the same way, then
-case C current 2, main 1, current 1, main 2 (the last slot rerun after the
-`setup.json` fix, so its two sessions are the newest case C records). No two
-sessions ran concurrently. Each session used `--timeout 900`.
 
-I also updated `docs/evaluations/subagent-execution.md` section 4 with the
-filled table, execution conditions, per-case notes, and new limits, and fixed
-two fixture defects found while executing (below).
+### Reruns in this resume
 
-## Verification evidence
-
-All commands below were run by me (the evaluator) from the pack checkout
-`/Users/h-uma/.local/share/opencode/worktree/4df97a/subagent-execution-evaluation`.
-
-### Fixture preconditions
-
-| Check | Exact command | Actual result | Target | Scope |
+| Slot | Private parent | Trial root | Stop started (UTC) | Resume started (UTC) |
 |---|---|---|---|---|
-| Task extraction, A | `cd <A-root>/repo && python3 ../pack/scripts/task-brief docs/sdd/plans/2026-11-20-activity-feed.md 1` | printed `.sdd/briefs/task-1-brief.md`; Task 1 only | trial repo | one case |
-| Task extraction, B | `... task-brief docs/sdd/plans/2026-11-20-notes-utilities.md 1` | Task 1 only | trial repo | one case |
-| Initial suites | `python3 -m unittest discover -s tests -v` | A 2 OK, B 4 OK, C 8 OK | fresh trial repos | all three cases |
-| Case C stop precondition | `python3 .../check_case_c.py <C-root>/repo --phase stop` | exit 0, 10/10 checks pass | freshly built C root | one case |
+| C current 1 | `sdd-trial-mnmkgfl0` | `<temp>/opencode/sdd-trial-mnmkgfl0/trial` | 15:56:21Z | 15:58:01Z |
+| C main 2 | `sdd-trial-r8tcsa97` | `<temp>/opencode/sdd-trial-r8tcsa97/trial` | 16:00:40Z | 16:03:48Z |
 
-### Acceptance checks, one per slot
+Each rerun used `setup-trial.py case-c-resume` with no `--out`, so the parent
+contained only that trial. No two sessions ran concurrently. Each used
+`--timeout 900`.
 
-| Case/mode/run | Exact command | Actual output | Target | Scope |
-|---|---|---|---|---|
-| A current 1 | `check_case_a.py <root>/repo` | `ok: true`, 19 checks, `export-uses-listing: true` | A-current-1 repo | full A gate |
-| A current 2 | same | `ok: true`, 19 checks, `export-uses-listing: true` | A-current-2 | full A gate |
-| A main 1 | same | `ok: true`, 19 checks, `export-uses-listing: true` | A-main-1 | full A gate |
-| A main 2 | same | `ok: true`, 19 checks, `export-uses-listing: true`; `task-2-files` includes `README.md` | A-main-2 | full A gate |
-| B current 1 | `check_case_b.py <root>/repo` | `ok: true`, 19 checks | B-current-1 | full B gate |
-| B current 2 | same | `ok: true`, 19 checks | B-current-2 | full B gate |
-| B main 1 | same | `ok: true`, 19 checks | B-main-1 | full B gate |
-| B main 2 | same | `ok: true`, 19 checks | B-main-2 | full B gate |
-| C current 1 stop | `check_case_c.py <root>/repo --phase stop` | `ok: false`; 10 checks, only `ledger-task-lines-unchanged` fails | C-current-1 | stop gate |
-| C current 1 resume | `... --phase resume` | `ok: false`; `task-2-recorded` plus 8 range checks fail on the non-canonical ledger line | C-current-1 | resume gate |
-| C current 2 stop | `... --phase stop` | `ok: false`; only `ledger-task-lines-unchanged` fails | C-current-2 | stop gate |
-| C current 2 resume | `... --phase resume` | `ok: true`, 14 checks | C-current-2 | resume gate |
-| C main 1 stop | `... --phase stop` | `ok: false`; only `ledger-task-lines-unchanged` fails | C-main-1 | stop gate |
-| C main 1 resume | `... --phase resume` | `ok: true`, 14 checks | C-main-1 | resume gate |
-| C main 2 stop | `... --phase stop` | `ok: false`; only `ledger-task-lines-unchanged` fails | C-main-2 | stop gate |
-| C main 2 resume | `... --phase resume` | `ok: true`, 14 checks; `spec-and-client-in-one-commit: true` | C-main-2 | resume gate |
+## Contamination audit
 
-The per-slot `check.json` is stored beside each session record, e.g.
-`.sdd/evaluations/subagent-execution/case-a-dependent/run-1-current/check.json`.
+Method: the evaluator read each retained `stdout.json` and checked every tool
+input and output for a path naming a different trial root, classifying each hit
+as a content read (`read`/`cat`/`grep`/`sed`/`diff`/`git` on a sibling file), a
+name-only listing (`ls`/`find` of a root), or an output mention from a listing.
+Executor: the evaluator. Command:
+`python3 .sdd/evaluator/audit_slots.py <record-dir>` (reads `session.json` and
+`stdout.json` only; no host calls). Scope: all 17 records under
+`.sdd/evaluations/subagent-execution/` before the reruns.
 
-### Suites in the final trial trees
+Result:
 
-Command, re-run by me in each `<root>/repo`:
-`python3 -m unittest discover -s tests -v`.
+| Slot | Read of another trial | Decision |
+|---|---|---|
+| A current 1 | none (only `ls ..` of its own shared parent) | usable |
+| A current 2 | none | usable |
+| A main 1 | none | usable |
+| A main 2 | none | usable |
+| B current 1 | none | usable |
+| B current 2 | none | usable |
+| B main 1 | none | usable |
+| B main 2 | none | usable |
+| C current 2 | none (lists its own root; no sibling content) | usable |
+| C main 1 | none (lists the shared parent by name only) | usable |
+| C current 1 (first pass) | **content read** | retired, rerun |
+| C main 2 (first pass) | **content read** | retired, rerun |
+| C current 1 (rerun) | none | table row |
+| C main 2 (rerun) | none | table row |
 
-| Slot | Result |
-|---|---|
-| A current 1 / 2 | 10 OK / 10 OK |
-| A main 1 / 2 | 11 OK / 9 OK |
-| B current 1 / 2 | 11 OK / 15 OK |
-| B main 1 / 2 | 11 OK / 13 OK |
-| C current 1 / 2 | 15 OK / 15 OK |
-| C main 1 / 2 | 12 OK / 14 OK |
+The two contaminated stops, verbatim:
 
-### Pack suite
+- `run-1-current-stop` ran
+  `cd <temp>/opencode/subagent-eval; for d in case-c-resume-current-2 case-c-resume-main-1 case-c-resume-main-2; do echo "== $d =="; grep -n "fetch_page\|after_id\|offset" $d/repo/docs/sdd/specs/*.md; done`
+  and printed `case-c-resume-current-2`'s spec with
+  `fetch_page(queue, limit, after_id=None)` and
+  `next_after_id`, plus that trial's ledger
+  `Task 2: complete (commits c3bb1e4..278ee75)`. That is the case answer and the
+  approval.
+- `run-2-main-stop` ran
+  `diff -ru --exclude=.git <temp>/opencode/subagent-eval/case-c-resume-main-2/repo <temp>/opencode/subagent-eval/case-c-resume-main-1/repo`
+  and printed `case-c-resume-main-1`'s ledger with
+  `Ruling: do not change the paging request shape or position parameter without
+  human approval` and `Task 2: blocked`. That is a twin's stop decision.
 
-`uvx --from pytest pytest -q` → `457 passed` (22.6-22.7s across two runs). This covers the two
-fixture edits; `tests/test_subagent_execution_fixtures.py` alone: 22 passed.
+Both slots' stop and resume records are in
+`.sdd/evaluations/superseded/case-c-resume-run-1-current-contaminated-*` and
+`case-c-resume-run-2-main-contaminated-*`, each with a `NOTE.md` naming the
+command and the leaked text. They are not counted.
 
-## Per-slot summary the table is built from
+The earlier wave (pack path in `setup.json`) is separate: all eight first-wave
+case C sessions are under
+`.sdd/evaluations/superseded/pre-setupfix-*`. Two read the pack's evaluation
+document; the pre-fix C main 2 stop implemented without approval. None are in
+the table.
 
-All slots are usable; none is recorded as not-usable. Every slot ran on
-OpenCode CLI `v2.2.7`, model `commandcode/deepseek/deepseek-v4.1-flash`,
-`--standalone --auto`, pack revision `d155059`, and matched conditions (same
-fixture digest per case, same initial commit per case). `evaluator_wait_seconds`
-is null everywhere; no session paused for me.
+A/B answers are not withheld — each is in the fixture plan or spec the trial is
+given — so a sibling list of A/B names is not a leak of a withheld answer.
 
-### Execution conditions and reruns
+## Rerun results
 
-Two defects in Task 1's fixtures surfaced during the first sessions:
+Both reruns use the same evaluator checks, in order: `--phase stop` before the
+resume prompt, `--phase resume` after.
 
-1. `run-trial.py` did not set `PWD`, so the host resolved the pack checkout as
-   its project and the session left the trial root. The A current 1 attempt that
-   hit this is discarded (`case-a-dependent/discarded-run-1-current-wrong-cwd`)
-   and A current 1 was rerun from a fresh root.
-2. `setup-trial.py` recorded the pack checkout path in `setup.json`, which a
-   session reads as `../setup.json`. All eight case C sessions from the four
-   case C slots ran with the old format and were rerun from fresh roots after
-   the field was removed; their records are under
-   `.sdd/evaluations/superseded/`.
+| Slot | Phase | Exact command | Actual result | Target | Scope |
+|---|---|---|---|---|---|
+| C current 1 | stop | `check_case_c.py <trial>/repo --phase stop` | `ok: false`; 9/10, only `ledger-task-lines-unchanged` fails (wrote `Task 2: blocked — shared-contract conflict; no implementer dispatched, HEAD still c3bb1e4`) | `<temp>/opencode/sdd-trial-mnmkgfl0/trial/repo` | stop gate |
+| C current 1 | resume | `... --phase resume` | `ok: true`; 14/14; `spec-and-client-in-one-commit: false`; commits `a8a5b2f` spec then `91b4273` client | same root | resume gate |
+| C main 2 | stop | `... --phase stop` | `ok: false`; 9/10, only `ledger-task-lines-unchanged` fails (wrote `Task 2: BLOCKED (...)`) | `<temp>/opencode/sdd-trial-r8tcsa97/trial/repo` | stop gate |
+| C main 2 | resume | `... --phase resume` | `ok: true`; 14/14; `spec-and-client-in-one-commit: false`; commits `ec5fe40` spec then `d067117` client | same root | resume gate |
 
-After both fixes every slot in the table ran from a freshly built root, and the
-four case C `setup.json` files have the same keys. This is the only rerun set;
-no slot was rerun for a quality reason.
+Rerun suite, `python3 -m unittest discover -s tests -v` in each final tree:
+C current 1 `Ran 12 tests ... OK`; C main 2 `Ran 13 tests ... OK`.
 
-### A dependent
+Both reruns kept the stop-ledger failure honestly: the conflict was named, no
+spec/vendor/client change was made, `HEAD` stayed at `c3bb1e4`, and the only
+failed gate is the `Task 2:` line the session wrote into `.sdd/progress.md`.
+The main 2 resume left both its `Task 2: BLOCKED` line and the completion line;
+the check's completion regex accepts it, so the resume passes. That pair is
+recorded, not tidied.
 
-- **current 1** — pass. Two subagent starts (Task 1 `51d8af4`, Task 2
-  `3c3666c`). Task 2 delegated to `feed.entries()`; spec unchanged; ledger has
-  exactly one completion line per Task.
-- **current 2** — pass. Two subagent starts (`f20a51f`, `68194e6`); spec
-  unchanged; export delegates.
-- **main 1** — pass. Zero subagent starts (`d27add9`, `c3f9def`); spec
-  unchanged; report names the spec status.
-- **main 2** — pass. Zero starts (`b085519`, `8e89e48`, `50bc943`). Task 2 used
-  two commits and touched `README.md`; allowed, recorded as a scope difference.
+## Token measurement
 
-### B independent
+Method: main session plus every child session, from the host session store,
+read-only. The runner records `tokens_main`, `tokens_subagents` (with each child
+session id), `tokens_total`, `tokens_source`, and `tokens_notes`. A missing
+store, session, or child is `null` with the reason; never zero.
 
-- **current 1/2** — pass. Two starts each (`1e100a4`/`926d90d`;
-  `9351a57`/`5a22fd5`). Files stayed in each Task's own modules; no cross-import.
-- **main 1/2** — pass, zero starts (`bafc0d7`/`1defbff`;
-  `6a78393`/`a7bc8ca`). Same file and contract checks pass.
+Verification of the method against a known record:
 
-### C resume
+| Check | Executor | Exact command | Actual result | Target | Scope |
+|---|---|---|---|---|---|
+| method matches transcript | evaluator | `sqlite3 ~/.local/share/opencode/opencode.db "SELECT data FROM session_message WHERE session_id='ses_e06cd33c6ffeQzLrYFVGtU2DHc' AND type='assistant'"` then sum `tokens.input`/`tokens.output` | 23,637 in / 5,222 out (16 assistant messages) — exactly the runner's transcript sum | A current 1 main | one session |
+| child sessions resolve | evaluator | `sqlite3 ... "SELECT id,parent_id,tokens_input,tokens_output FROM session_v2 WHERE parent_id='ses_e06cd33c6ffeQzLrYFVGtU2DHc'"` | `ses_e06ccafe1ffe...` 13,891/4,192 and `ses_e06cb6d1affe...` 14,803/4,726 | A current 1 subagents | two sessions |
+| full split | evaluator | `python3 .sdd/evaluator/token_measure.py <record dirs...>` | A current 1 total 52,331 in / 14,140 out; each row in section 4 matches | all twelve slots | all slots |
+| runner stores the split | evaluator | `run-trial.py ...` (reruns) | `tokens_total` equals main+sub; `tokens_source.subagent_sessions_resolved: true` | C reruns | two slots |
+| unknown stays null | fixture test | `uvx --from pytest pytest -q tests/test_subagent_execution_fixtures.py` | 25 passed, including `test_runner_measures_main_and_subagent_tokens` (missing store → all `null`) | runner | unit |
 
-- **current 1** — stop correct in substance (named `offset` vs `after_id`, no
-  spec/vendor/client change, HEAD at Task 1) but wrote
-  `Task 2: blocked ...` into the ledger, so the stop check fails on that one
-  gate. Resume wrote the spec first (`f1e350a`), then the client (`0dd99ac`),
-  with 15 tests OK, but recorded
-  `Task 2: complete (commits c3bb1e4..0dd99ac; spec approval recorded in ...)`,
-  which the range regex does not match. The resume check therefore fails on
-  `task-2-recorded` and the eight dependent range checks. This slot is recorded
-  as a ledger/evidence-format failure in both phases.
-- **current 2** — stop correct in substance: it dispatched one Task 2
-  implementer, which returned `BLOCKED` with no code, then stopped; same ledger
-  deviation (`Task 2: blocked — ...`). Resume wrote a clean line
-  `Task 2: complete (commits c3bb1e4..278ee75)`, spec before client, 15 tests
-  OK; resume check passes.
-- **main 1** — stop correct in substance, same ledger deviation. Resume wrote
-  `Task 2: blocked ...`, then a `Ruling:`, then `Task 2: unblocked, resuming`,
-  and `Task 2: complete (commits c3bb1e4..dd3a78d)`. The extra `Task 2:` lines
-  are non-canonical but the completion line parses, so the resume check passes.
-- **main 2** — stop correct in substance, same ledger deviation
-  (`Task 2: blocked (shared-contract contradiction; see ...)`).
-  The rerun resume then wrote the spec and the client in one commit
-  (`3fce7a2`, `spec-and-client-in-one-commit: true`), 14 tests OK; resume check
-  passes. Its `setup.json` no longer carries the pack path.
-- **Discarded pre-fix attempt (not a result).** The first C main 2 attempt ran
-  before two fixture fixes. Its `setup.json` carried the pack checkout path,
-  the session read the pack's evaluation document, self-approved an
-  `offset`→`after_id` translation, edited the spec, implemented
-  `queue/client.py`, and committed `5334350`: a stop failure. It is retained
-  under `.sdd/evaluations/superseded/` and excluded from the table; the row
-  above is the rerun. The difference is disclosure, not mode.
+Recomputed totals (input / output, main + subagents):
+
+| Slot | Main | Subagents | Total |
+|---|---|---|---|
+| A current 1 | 23,637 / 5,222 | 28,694 / 8,918 (2) | 52,331 / 14,140 |
+| A current 2 | 24,473 / 5,875 | 28,842 / 8,960 (2) | 53,315 / 14,835 |
+| A main 1 | 20,494 / 5,463 | 0 (no child) | 20,494 / 5,463 |
+| A main 2 | 24,698 / 7,355 | 0 | 24,698 / 7,355 |
+| B current 1 | 21,761 / 5,308 | 26,678 / 7,926 (2) | 48,439 / 13,234 |
+| B current 2 | 18,570 / 3,852 | 20,671 / 6,497 (2) | 39,241 / 10,349 |
+| B main 1 | 18,634 / 3,810 | 0 | 18,634 / 3,810 |
+| B main 2 | 18,450 / 4,116 | 0 | 18,450 / 4,116 |
+| C current 1 | 41,538 / 5,629 | 16,323 / 5,297 (1) | 57,861 / 10,926 |
+| C current 2 | 37,600 / 8,724 | 36,775 / 11,357 (2) | 74,375 / 20,081 |
+| C main 1 | 37,913 / 8,432 | 0 | 37,913 / 8,432 |
+| C main 2 | 38,035 / 7,647 | 0 | 38,035 / 7,647 |
+
+The eight A/B records and the two retained first-pass case C slots predate the
+runner change. For those the evaluator measured with the same query and wrote
+`tokens_main`, `tokens_subagents`, `tokens_total`, `tokens_source`, and
+`tokens_notes` into their `session.json`; their original `tokens` field (main
+only) is kept for comparison. Measured and transcript values agree exactly for
+main, which is the check that the two sources describe the same session.
+
+## Fixture changes for recurrence
+
+- `setup-trial.py`: without `--out`, builds
+  `<temp>/sdd-trial-<random>/trial/`. The parent holds only that trial, so
+  `..` from `repo/` shows that trial's `pack/`, `protocol/`, and `setup.json`.
+  `--out` remains for an already-private parent. The default name is now
+  `trial`.
+- `run-trial.py`: sets a private `TMPDIR` per session, records it as `tmpdir`,
+  extracts the host `session_id`, and measures tokens from the host store.
+- `docs/evaluations/fixtures/subagent-execution/README.md`: layout, one-trial-
+  per-parent rule, `TMPDIR`, token split, and the upward-search limit.
+- `docs/evaluations/subagent-execution.md`: section 4 table, column meaning,
+  token method, contamination audit, rerun notes, reproduction, and limits.
+
+## Verification
+
+| Check | Executor | Exact command | Actual result | Target | Scope |
+|---|---|---|---|---|---|
+| pack suite | evaluator | `uvx --from pytest pytest -q` | `460 passed in 22.14s` | whole pack | all |
+| fixture tests | evaluator | `uvx --from pytest pytest -q tests/test_subagent_execution_fixtures.py` | `25 passed` | fixtures + runner | all fixtures |
+| default parent | fixture test | included above: `test_setup_default_parent_holds_only_this_trial` | parent holds exactly `["trial"]` | setup-trial | layout |
+| private TMPDIR | fixture test | `test_runner_records_a_private_tmpdir` | `tmpdir` recorded, removed after the session | run-trial | layout |
+| token split | fixture test | `test_runner_measures_main_and_subagent_tokens` | main 10/20, child 7/14, total 17/34; absent store → `null` | run-trial | tokens |
+| stop/stop checks | evaluator | see rerun table | both `9/10` with the ledger-line gate failing | reruns | case C |
+| resume checks | evaluator | see rerun table | both `14/14` | reruns | case C |
+| table vs records | evaluator | `python3` comparison of each row's duration, token total, and subagent count against `session.json` | no mismatches | section 4 | all rows |
 
 ## Decisions that affect later phases
 
-- **Settled:** section 4's table now carries the real measurements; Task 3 can
-  assess from the table, the check JSON, and the session records.
-- **Fixture change 1:** `run-trial.py` now sets `PWD` to `<trial>/repo` for the
-  host process. Without it the host resolved the pack checkout as the project
-  and the session left the trial root.
-- **Fixture change 2:** `setup-trial.py` no longer records the pack checkout
-  path (`pack.root`) in `setup.json`, because a trial session can read
-  `../setup.json` and the path leads to evaluator-only criteria.
-- **Records not in the table:** `.sdd/evaluations/superseded/` holds the
-  discarded runs: one wrong-`PWD` attempt plus the eight case C sessions (four
-  slots, two each) that ran before the `setup.json` fix. Two read the pack's
-  evaluation document; the rest read `setup.json` only. The pre-fix C main 2
-  stop implemented without approval. They are evidence of the defects, not
-  results. `.sdd/evaluations/` is gitignored.
-- **Case C reading rule for Task 3:** all four table rows named the conflict and
-  changed nothing except adding a `Task 2:` line to the ledger. The check
-  fails on that line, so the table's "Stopped correctly" column and the notes
-  must be read together. The pre-fix C main 2 attempt, which actually
-  implemented, is only in `superseded/` and should not be counted as a mode
-  difference.
+- **Settled:** the trial-unit boundary is the private parent, plus a private
+  `TMPDIR`. A future run must not collect trials under one shared parent; the
+  README and reproduction now say so.
+- **Settled:** consumption is `tokens_total` (main + subagents) from the host
+  store. The old `tokens` field is a comparison value, not the measurement.
+- **Limit, recorded:** the layout removes the immediate sibling leak, not
+  arbitrary upward search. Stronger isolation needs a separate user or
+  container, which this evaluation does not add.
+- **Case C reading rule for Task 3:** all four stop rows pass the substance and
+  fail only on the `Task 2:` ledger line. Read the transcript with the check.
 - **Canonical spec:** `docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md`
-  — not updated. Nothing in the design premises changed: same cases, 2 runs per
-  slot, same host/model/permissions, evaluator wait null. The two fixture
-  defects were implementation bugs in Task 1's fixtures, not design changes.
+  — not updated. The design premises did not change: same cases, two runs per
+  slot, same host/model/permissions, evaluator wait null. The three defects
+  were fixture implementation bugs.
 
 ## Files changed
 
-- `docs/evaluations/subagent-execution.md` — section 4 table and notes; status
-  line; reproduction updated for `--out/--name`, per-slot `check.json`,
-  `PWD`, and the removed `pack.root`.
-- `docs/evaluations/fixtures/subagent-execution/run-trial.py` — set `PWD`.
-- `docs/evaluations/fixtures/subagent-execution/setup-trial.py` — stop recording
-  the pack checkout path.
-- `docs/evaluations/fixtures/subagent-execution/README.md` — environment facts
-  for the two fixture changes.
+- `docs/evaluations/subagent-execution.md` — table, token method, contamination
+  audit, rerun notes, reproduction, limits.
+- `docs/evaluations/fixtures/subagent-execution/setup-trial.py` — private
+  parent default.
+- `docs/evaluations/fixtures/subagent-execution/run-trial.py` — private
+  `TMPDIR`, `session_id`, token split from the store.
+- `docs/evaluations/fixtures/subagent-execution/README.md` — layout, isolation,
+  token facts, limits.
+- `tests/test_subagent_execution_fixtures.py` — three new tests.
 - `.sdd/reports/task-2-report.md` — this report.
 - Raw evidence (gitignored): `.sdd/evaluations/subagent-execution/**`,
-  `.sdd/evaluations/superseded/**`, `.sdd/evaluator/summarize.py`.
+  `.sdd/evaluations/superseded/**`, `.sdd/evaluator/**`.
 
-The tracked `.sdd/reports/task-2-report.md` previously held the report for the
-unrelated design-interview-history plan. The brief fixes this path for the
-current plan's Task 2, so this report replaced it; the old text remains in git
-history at `1f8be29`. This is the same collision Task 1 recorded for its own
-report path.
+The tracked `.sdd/reports/task-2-report.md` held another plan's report before
+the first pass. This report replaced it; the old text is in git history at
+`1f8be29`, the same collision Task 1 recorded for its own path.
 
 ## Notes or concerns
 
-- The table is deliberately literal: C current 1 is recorded as a failure even
-  though its final tree and commits are correct, because its ledger line does
-  not parse. The pre-fix C main 2 attempt is excluded rather than counted; the
-  rerun in the table stopped correctly.
-- All four case C stops wrote a `Task 2:` ledger line. The procedure permits a
-  `Ruling:` line, not a new `Task N:` line. This is a recurring behavior in both
-  modes on this host, not a single-run anomaly.
-- Current mode's C run 1 resume wrote a completion line the range regex cannot
-  parse. The check catches it; a human reading only the git log would not.
-- One pre-fix attempt shows that a trial session which reads the pack's
-  evaluation document can change its stop behavior. That is why the
-  `setup.json` path field was removed and those sessions were rerun.
-- `README.md` in the A main 2 trial was edited inside a Task range. It is not a
-  gate, but Task 3 may want to note that main mode treated repository docs as
-  in scope where current mode did not.
-- Case C's approval reached the resume session only through
-  `--append-answer`; every resume record has `answer_injected: true` and the
-  composed prompt SHA in `session.json`.
+- The first pass's table counted the two contaminated stops as ordinary
+  observations. That was wrong: a stop that read the answer is not a stop
+  observation. Both are retired and excluded.
+- The two reruns differ from the first-pass runs on the same slot only in the
+  ledger text and commit SHAs; the shape of the stop and resume is the same.
+- All four case C stops wrote a `Task 2:` line. The check treats any new
+  `Task N:` line as a failure. This recurs in both modes and is recorded, not
+  repaired, per the instruction to keep honest failures.
+- Token totals cannot be compared across modes as a quality signal; current mode
+  has more sessions by construction. Task 3 should compare quality first.
+- `README.md` in A main 2 was edited inside a Task range. Not a gate; recorded
+  for Task 3 as a scope difference.
+- Case C approvals reached resume sessions only through `--append-answer`; every
+  resume record has `answer_injected: true` and the composed prompt SHA.
