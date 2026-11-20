@@ -2,8 +2,10 @@
 
 ## Status
 
-DONE. One implementation commit fills section 5 of
-`docs/evaluations/subagent-execution.md`; this report is committed separately.
+DONE. Three commits: `8c88b7b` fills section 5 of
+`docs/evaluations/subagent-execution.md`; `9b84840` records this report;
+`a71d16f` sharpens one observation after review. The content range is
+`8372ff7..a71d16f`.
 
 ## What I implemented
 
@@ -140,7 +142,10 @@ merge, or `sdd-finish` was performed.
 - `tests/test_subagent_execution_fixtures.py` — one test renamed and its
   assertions inverted so it requires the assessment to be present rather than
   absent.
-- `.sdd/reports/task-3-report.md` — this report (committed separately).
+- `.sdd/reports/task-3-report.md` — this report.
+
+Commits: `8c88b7b`, `9b84840`, `a71d16f`. No file under `skills/`, `scripts/`,
+`docs/sdd/specs/`, or `docs/sdd/plans/` is in that range.
 
 ## Notes or concerns
 
