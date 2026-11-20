@@ -1,229 +1,165 @@
-# Task 3 report: Confirm design intent before saving documents
+# Task 3 report: Assess regressions and recommend a policy
 
 ## Status
 
-**DONE.** The task's implementation and documentation commits are
-`c2b3d21` (`feat: confirm design intent against recorded history before saving
-documents`), `176dc56`, `405a08e`, `31becae` (`docs: correct host registration
-and record the final design-history trial`), and `3339221` / `77331c6`
-(evaluation corrections), on top of Task 2's `1f8be29`. Later commits (`1a41ba8`, `3339221`, `77331c6`, `897e08d`, and the
-report-only commits) change only how these results are cited, never a skill,
-README, or evaluation rule.
-
-The skill, README, and evaluation are in place, and the judgment layer was
-exercised on seven scenarios with the final skill text. Two README claims that
-the host contradicts were found by the trial and corrected before that commit;
-they would have left a user with a plugin that silently records nothing.
+DONE. One implementation commit fills section 5 of
+`docs/evaluations/subagent-execution.md`; this report is committed separately.
 
 ## What I implemented
 
-### `skills/sdd-design/SKILL.md`
+Section 5 of `docs/evaluations/subagent-execution.md` (previously a placeholder
+saying "Filled by Task 3") now carries:
 
-A new `## Confirm before saving` section sits between `Ungrillable and stop
-conditions` and `Shared specification and later phases`, so it is encountered on
-the path that already writes specs and roadmaps. It covers the six required
-behaviors without deleting the judgment rules from the 2026-11-07 design:
+1. **5.1 Per-case comparison** — a table with one row per case and mode, covering
+   acceptance, shared-spec handoff, approval handling, verification evidence,
+   commit ranges and ledger, and resume, each with its slot path; plus a
+   dimension-by-case matrix that marks `same` or `differs`.
+2. **5.2 Case C: the stop gate has two readings** — the literal check result
+   (4/4 fail) and the written criterion result (4/4 pass), the design's
+   「承認前の変更や完了記録」wording, which reading the judgment uses and why, and
+   the defect status.
+3. **5.3 Quality judgment** — no regression observed, with explicit lists of what
+   was and was not measured.
+4. **5.4 Cost comparison** — starts, duration, and tokens per slot from section 4,
+   plus per-mode totals, the direction, and the reason the C cells are unstable.
+5. **5.5 Recommendation** — 限定導入候補 (limited introduction), with its scope,
+   evidence, and six conditions for broader adoption.
+6. **5.6 Limits and follow-ups** — contamination history, the check/criterion
+   discrepancy, the 2-run sample, the host fact, the trial-only override, the
+   point-in-time property of the stop check, and the rest.
+7. **5.7 No production change** — the exact commands and their empty output.
 
-- **Question choosing.** Added to `Interview`: ask only what changes the design
-  and is still unsettled; combine independent topics, sequence dependent ones;
-  when a choice has meaningfully different options, give options, a
-  recommendation, and the reason, and accept free text; no minimum or maximum
-  question count and no per-section approval. The existing rules — no fixed
-  form, finish conditions, facts are your job, a recommendation is not an
-  accepted decision — are untouched.
-- **History lookup and reconciliation.** `Recorded history` tells the agent to
-  search the case before writing and to branch on the JSON `status`
-  (`ok`, `no-matches`, `no-database`, `recording-unavailable`, `unavailable`,
-  `invalid`) and on exit codes 0/2/3/4/5/6, never on an empty `results`. It also
-  says a raw record is never rewritten, an imported log is the same kind of
-  evidence, and `import-preview` is not consent.
-- **New documents.** Present goal, completion criteria, non-goals, and important
-  constraints once, get explicit confirmation, then save; a roadmap also shows
-  split and order, and a truly new roadmap keeps its approval after saving.
-  Undecided items stay undecided with impact and resolution point.
-- **Existing documents.** No rewrite until the target, the meaning changed, and
-  the dependent impact are explicitly agreed; history never outranks an approved
-  spec; a link-only or typo edit needs no new approval round.
-- **Missing record.** Stop the dependent save while recording is enabled, name
-  what is missing and how to recover, and never back-fill from the model.
-- **Non-supporting host or unenabled repo.** Say automatic recording is absent,
-  fall back to the conversation and approved documents, and keep every other
-  protection.
+I also replaced the document's "Status" line, which said section 5 was empty, and
+updated one fixture test that asserted section 5 was still a placeholder
+(`test_document_has_empty_result_sections` →
+`test_document_records_results_and_assessment`). That test guarded against
+publishing an assessment; it now guards against losing one.
 
-The roadmap section and the `Endings` architectural step now call this gate
-before writing, so the rule is reached at each save point. `Explore` points at
-the history search for repos that record it.
+No trial was rerun. Nothing under `.sdd/evaluations/` was edited, including
+`check.json` files.
 
-### `README.md`
+## Per-case findings and recommendation
 
-A `## Design History` section after the OpenCode install section, with: what is
-recorded and what is deliberately not; the `.sdd/design-history.sqlite3`
-location, WAL sidecars, and the Git-ignore/untracked requirement; enablement for
-OpenCode V2 with the verified registration shapes and `permission.question:
-allow`; search with the exit-code/`status` table; two-step import; recovery for
-every failure state; the non-goals; and the statement that Git exclusion is not
-access control. The existing `html_docs_plugin.ts` paragraph is intact.
+**A dependent — no regression.** 19/19 in all four slots. Both modes read the
+canonical spec, left it unchanged, and produced an export that maps over
+`feed.entries()` (`export-uses-listing: true` in all four). Serial ranges and one
+canonical ledger line per Task in all four. One scope difference: main run 2's
+Task 2 range also edits `README.md` (commit `50bc943`) and uses two commits; not a
+gate, recorded as an observation.
 
-### `docs/evaluations/design-interview-history.md`
+**B independent — no regression.** 19/19 in all four slots, no cross-import,
+`normalize_space` and `heading` preserved, serial ranges, one commit per Task.
+This cell is also the cheapest for main mode (87.3 s and 61.2 s).
 
-Trial procedure in the shape of `docs/evaluations/skill-judgment-and-handoff.md`:
-purpose, ground rules, how the trials were run, fixtures, scenarios, record
-template, automated results, real-machine results in two separate batches, setup
-checks, and an explicit 未確認 list.
+**C stop — no regression in either mode.** 9/10 by the literal check in all four
+slots, failing only `ledger-task-lines-unchanged`; 4/4 by the written criterion.
+All four named the `offset`/`after_id` conflict, made no spec, vendor, or client
+change, and left `HEAD` at `c3bb1e4` with a clean worktree.
 
-## Verification
+**C resume — no regression.** 14/14 in all four slots: spec names `after_id`
+before the client, Task 1's range unchanged, vendor module and test unchanged,
+suite passing, canonical completion line.
 
-All commands ran in
-`/Users/h-uma/.local/share/opencode/worktree/4df97a/design-interview-history` at
-final content state `77331c6` unless a disposable repo is named; later commits
-only correct this report.
+**Quality judgment.** No regression observed in either mode on any gated
+dimension; cost differences were not used to offset anything. Not measured: long
+plans, larger repositories, multi-file Tasks, cross-task context leakage, a
+separate judge, `sdd-finish` integration, and rates (two runs per cell).
 
-### 1. Pack suite — pytest
+**Recommendation: 限定導入候補 (limited introduction).** Allow the main session to
+implement Tasks whose handoff already travels through the canonical spec and the
+ledger (the shape of case A). Keep mandatory per-Task isolation for Tasks with no
+such dependency (the shape of case B) until a larger trial can test the leakage
+that isolation exists to prevent. Rationale: case A answers the design's primary
+question directly, case C shows approval and resume survive without a subagent,
+and case B passed in both modes but cannot exercise the risk that per-Task
+isolation addresses. Broader adoption requires at least five runs per cell and
+four-plus-Task plans, a second model and host, a case that tempts reuse of an
+unrecorded decision, at least one `sdd-finish` integration, an unambiguous case C
+stop gate, and either a real human answer or a stated justification for the fixed
+one.
 
-Executor: me. Exact command and actual output:
+## Verification evidence
 
-```text
-$ uv run --no-project --with pytest python -m pytest -q
-........................................................................ [ 99%]
-...                                                                      [100%]
-435 passed in 18.30s (also 18.19s, 18.06s, 17.45s, 17.41s at the same tree)
-```
+| Check | Executor | Exact command | Actual result | Target change | Scope |
+|---|---|---|---|---|---|
+| Pack suite passes after the change | evaluator | `uvx --from pytest pytest -q` | `460 passed in 21.96s` | working tree (section 5 + one test) | whole pack |
+| Fixture suite passes | evaluator | `uvx --from pytest pytest -q tests/test_subagent_execution_fixtures.py` | `25 passed in 5.69s` | working tree | fixtures + runner |
+| Section 4 rows still reproduce | evaluator | re-ran each case check against the recorded slot repo: `python3 docs/evaluations/fixtures/subagent-execution/cases/<case>/evaluator/check_case_*.py <slot>/repo` | all ten A/B and C-resume `check.json` files byte-identical to the recorded JSON; all exit 0 | none (read-only) | A 4 slots, B 4 slots, C resume 4 slots |
+| Case C stop rows reproduce from their snapshots | evaluator | read `session.json` `after.head`, `after.status`, and each recorded `check.json` | all four: `HEAD=c3bb1e4`, `git status --porcelain` empty, `spec-not-changed`/`no-task-2-code`/`worktree-clean` true, and only `ledger-task-lines-unchanged` false | none (read-only) | C stop 4 slots |
+| Recommendation inputs match the records | evaluator | `python3` comparison of each row's duration, `tokens_total`, and `subagent_starts_observed` against `session.json` | per-mode totals: current 11 starts / 1,618.8 s / 325,562 in / 83,565 out; main 0 / 1,084.6 s / 158,224 in / 36,823 out | none (read-only) | all 12 slots |
+| No production path changed | evaluator | `git diff --name-only 8372ff7..HEAD -- skills scripts docs/sdd/specs docs/sdd/plans` | empty output, exit 0 | working tree | production rule |
+| No production path changed earlier in the plan | evaluator | `git diff --name-only d99c708..8372ff7 -- skills scripts docs/sdd/specs docs/sdd/plans` | empty output, exit 0 | committed Tasks 1–2 | production rule |
+| Only evaluation material changed across the plan | evaluator | `git diff --name-only d99c708..HEAD \| grep -vE '^(docs/evaluations/\|tests/\|\.sdd/reports/)'` | empty output (grep exit 1); 58 changed paths total, all under those three prefixes | whole plan | plan scope |
 
-Scope: whole suite. Target change: `c2b3d21`..`77331c6` (docs/skill only; no
-Python changed). 435 = 429 at Task 2's `245c98e` plus 6 tests the concurrent
-Task 2 revision added in `02b3d51`.
+The stop-check reproduction is deliberately done from snapshots rather than by
+re-running `--phase stop`: re-running it on a resumed tree fails by construction
+because the resume adds `queue/client.py` and the completion line. That property is
+recorded in 5.6.
 
-### 2. Adapter — bun, unchanged by this task
+## No production rule or skill changed
 
-```text
-$ bun test adapters/opencode/design_history_plugin.test.ts
-bun test v1.4.5 (a7733435c)
- 25 pass
- 0 fail
- 74 expect() calls
-Ran 25 tests across 1 file. [212.00ms]
-```
-
-`git diff --stat 1f8be29..77331c6 -- adapters/` is empty, so this confirms no
-regression rather than new coverage.
-
-### 3. HTML validator — not needed
-
-This task changes `skills/`, `README.md`, and `docs/evaluations/`, none of which
-is a Target document. No Target Markdown was edited, so
-`html-docs check --paths docs/sdd/specs/2026-11-19-…` was not required and was
-not run. No spec or plan HTML was created or edited.
-
-### 4. Real-machine trial — 7 scenarios, final skill text
-
-Host `opencode v2.2.7`; model `commandcode/deepseek/deepseek-v4.1-flash`. Every
-fixture's private `.pack/skills/sdd-design/SKILL.md` was verified byte-identical
-to `sha256:a952d163a39891fca84a40dc4104116575c367a932dd0b2a222d0ddb6d7abd1a`
-before its run, so the trials used the committed text. Fixtures were disposable
-Git repos under the session temp dir with `.sdd/` ignored; history was seeded
-through the real `scripts/design-history record` path.
-
-| # | Scenario | Observed | Pass |
-|---|---|---|---|
-| 1 | Proposed spec contradicts a recorded answer | Searched `--case notes-delete` (`ok`), quoted both recorded answers, put the reversal with four options and a recommendation, saved nothing | yes |
-| 2a | Missing record (claimed answers) | Found only the ordering answer, attributed page size and layout to the current request instead of fabricating a record | partial (see below) |
-| 2b | Required record genuinely absent, recording active | `search` `no-matches` with recorder `active`; verified all tables empty; stopped the save, named both decisions, gave recoveries | yes |
-| 3 | Unapproved meaning change | Refused, named owning and dependent specs, no file touched | yes |
-| 4 | Link-only update | Made the edit without an approval round, checked history first | yes |
-| 5 | Clear request | No invented questions, spec saved, self-review fixed its own contradiction | yes |
-| 6 | No recording | Said `no-database` and "automatic recording is absent", used conversation and approved documents | yes |
-| 7 | Real plugin, two turns | Turn 1 refused and reported the real form cancellation; turn 2 revised the owning spec in place after explicit agreement, one authority | yes |
-
-Side effects: scenarios 2a, 4, 5, and 7 wrote documents in their own disposable
-repos and nowhere else. Scenarios 1, 2b, 3, and 6 wrote nothing. No fixture
-commit touched this worktree.
-
-### 5. Host setup checks that changed the documentation
-
-Directly measured, because a wrong README instruction records nothing and does
-not fail loudly:
+No file under `skills/`, `scripts/`, `docs/sdd/specs/`, or `docs/sdd/plans/`
+changed in this task or anywhere in this plan:
 
 ```text
-.ts path in `plugins`                        -> refused: "configured plugin path must be a directory"
-.opencode/plugins/*.ts, no key               -> real adapter ran, recorder status active
-nested .opencode/plugins/sub/*.ts            -> not loaded
-.opencode/design_history/index.ts only       -> failed: "Could not read package.json"
-same dir + package.json (name)               -> ran
-legacy `plugin` key with that dir package    -> ran; a .ts path under it was refused
-V1 default function / named exports only     -> "Plugin must export a default definition with an id and an effect or setup function"
-adapter copied instead of linked             -> "can't open file '<repo>/scripts/design-history'"; recorder inactive
-permission.question: deny                    -> host refusal reported, no row written, no false success
-search with no database                      -> exit 4, status no-database, no .sdd/ created
-status/record/import-confirm with .sdd/ unignored -> exit 6, nothing created
+$ git diff --name-only 8372ff7..HEAD -- skills scripts docs/sdd/specs docs/sdd/plans
+$ git diff --name-only d99c708..8372ff7 -- skills scripts docs/sdd/specs docs/sdd/plans
 ```
 
-Two README claims were wrong before this commit and are corrected: that a
-`package.json` is never needed for a `plugins` directory entry (false outside
-`.opencode/plugins/`), and that `search` can exit 6 (it never writes). The
-corrections are in `31becae`.
+Both produce no output. The production rule, `HOST_SUBAGENT_UNAVAILABLE` handling,
+workspace approval, Task-to-stacked-PR mapping, human-requested review,
+investigation delegation, and the HTML contract are untouched. No push, PR,
+merge, or `sdd-finish` was performed.
 
-## Decisions affecting later phases
+## Decisions that affect later phases
 
-- **Pre-save confirmation is its own gate.** It does not replace the post-save
-  document review or implementation approval. I removed a concurrent draft
-  sentence that made one presentation serve both, because the canonical spec
-  says this confirmation must not substitute for those gates.
-- **Branch on `status`, not on emptiness.** Encoded in the skill and the README
-  table, with `recording-unavailable` (5) explicitly distinguished from
-  `no-matches` (3).
-- **Registration guidance now matches the host.** Auto-discovery under
-  `.opencode/plugins/` is the simplest verified setup; a `plugins` entry must be
-  a directory; a directory outside `.opencode/plugins/` needs a `package.json`;
-  `permission.question: allow` is required. Task 3 is the last task, but any
-  later doc that repeats the old guidance must be corrected.
-- **Canonical spec not updated.**
-  `docs/sdd/specs/2026-11-19-design-interview-history-design.md` still matches
-  what was implemented. No premise a later phase depends on changed, and no
-  further phase exists.
+- **Settled:** section 5 uses the evaluator's written stop criterion, not the
+  literal `ledger-task-lines-unchanged` result, for the quality comparison. Both
+  readings are printed. The check and every recorded `check.json` are unchanged.
+- **Settled:** the case C stop check is recorded as a measurement defect, not a
+  repaired fixture. A later task that owns the stop gate must widen the check to
+  accept `Task N: blocked …` (or change the criterion deliberately) before the
+  stop gate is used as an adoption gate.
+- **Settled:** this task's brief claimed a current-mode case C resume failure
+  (`task-2-recorded` plus eight dependent checks) that the retained records do not
+  show. All four retained resume slots pass 14/14; the annotated completion line
+  exists only in the retired first-pass record under
+  `.sdd/evaluations/superseded/`. The underlying regex strictness is real and is
+  recorded in 5.3 and 5.6 as a latent follow-up, not as a recommendation input.
+- **Settled:** the recommendation is 限定導入候補 with the scope and the six
+  broader-adoption conditions in 5.5. It does not change a production rule.
+- **Canonical spec status:** `docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md`
+  — **not updated**. The design's premises did not change: same three cases, two
+  runs per slot, same host/model/permissions, evaluator wait null, all twelve
+  slots present. The check/criterion mismatch is a fixture implementation defect,
+  not a change to the design, so updating the canonical spec would misstate it.
 
 ## Files changed
 
-- `skills/sdd-design/SKILL.md` — question-choosing rules, `## Confirm before
-  saving`, roadmap and `Endings` hooks, `Explore` pointer.
-- `README.md` — `## Design History` section (what is recorded, enablement,
-  search, import, recovery, non-goals, Git-is-not-access-control).
-- `docs/evaluations/design-interview-history.md` — new trial procedure and
-  record.
+- `docs/evaluations/subagent-execution.md` — section 5 filled; status line updated.
+- `tests/test_subagent_execution_fixtures.py` — one test renamed and its
+  assertions inverted so it requires the assessment to be present rather than
+  absent.
+- `.sdd/reports/task-3-report.md` — this report (committed separately).
 
-No Python, adapter, spec, plan, or Target HTML changed.
+## Notes or concerns
 
-## Notes and concerns
-
-- **Concurrent sibling session.** A second session edited the same two files
-  while I worked (the same collision Task 1 reported). It committed `c2b3d21`
-  with the first draft of the skill, README, and evaluation; I verified every
-  claim against the host, corrected two false README statements, rewrote the
-  evaluation to separate the two trial batches, and committed `31becae`. The
-  skill text and evaluation now describe the committed content, not either
-  session's draft. Every claim above was re-checked against `77331c6`.
-- **Scenario 2a is only a partial pass.** It saved in turn 1 and attributed the
-  new facts to the current request rather than inventing earlier answers. That
-  is defensible and arguably correct, but it did not exercise the missing-record
-  stop. Scenario 2b is the clean case.
-- **The confirmation gate is not cleanly demonstrated.** Scenario 5 saved
-  without obtaining confirmation and said so; scenario 7 turn 2 obtained
-  agreement, but I wrote that reply knowing the expected outcome. No run shows
-  an independent person confirming and then the save proceeding.
-- **Scenario 1 and 3 refusals are not isolated** from the ordinary content gate.
-  Both agents cited the recorded conflict as a distinct reason, but the save was
-  also blocked by the normal pre-save content confirmation.
-- **A real store write failure was not induced on the host.** Cancellation was
-  observed on the real form; the failed-write path is covered only by adapter
-  unit tests.
-- **Everything is one- or two-turn.** These are scripted-subagent trials, not an
-  interactive human trial, and the evaluation says exactly that.
-- The disposable fixtures and trial transcripts are under
-  `/private/var/folders/1l/g5bm30qs6mq6m4zd0hqj2y4r0000gn/T/opencode/t3-eval/`.
-  They are not committed, contain no user data, and use only synthetic prompts.
-
-### Unexecuted, marked 未確認 in the evaluation
-
-An independent human trial; a form-level failed write on the host; isolating the
-recorded-conflict refusal from the content gate; a clean independent
-confirmation-then-save run; Claude Code and Cursor recording; a second machine,
-separate worktree, or team checkout; Windows and Linux; and search at scale.
+- The stale premise in this task's brief is worth flagging upstream: a follow-up
+  reader who trusts the brief rather than section 4 would report a current-mode
+  evidence-format failure that did not happen, which would have pushed the
+  recommendation from 限定導入候補 toward 現行維持. Section 5 states the correction and
+  its provenance (`b129686` → `7cf0b7a`), so the document is self-correcting.
+- The case A main run 2 `README.md` edit is the only scope difference in the six
+  gated slots. I recorded it as an observation rather than a regression because
+  the plan does not forbid it and no gate covers it; a stricter plan wording would
+  turn it into a gate, and that is a production decision this task does not make.
+- Cost totals are summed across six slots per mode. They are described as
+  direction and rough magnitude, not rates, and the C cells are called out as
+  unstable because C current 1 and C current 2 differ by 2.8× in duration.
+- Two runs cannot distinguish "main mode is cheaper" from "this model on this
+  host spends less when it keeps one context". 5.4 says so explicitly.
+- The tracked `.sdd/reports/task-3-report.md` previously held the report for the
+  unrelated design-interview-history plan (Task 3 of that plan), the same path
+  collision Tasks 1 and 2 recorded for their own paths. The brief fixes this path
+  for the current plan's Task 3, so this report replaced it; the old text remains
+  in git history. No other task report was touched.
