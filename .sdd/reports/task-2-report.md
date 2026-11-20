@@ -204,6 +204,11 @@ main, which is the check that the two sources describe the same session.
 - **Settled:** the trial-unit boundary is the private parent, plus a private
   `TMPDIR`. A future run must not collect trials under one shared parent; the
   README and reproduction now say so.
+- **Settled:** the pack revision differs by slot group, and Task 3 must read the
+  table's revision note rather than assume one revision. A, B, C current 2, and
+  C main 1 ran at `d155059`; C current 1 and C main 2 were rerun at `b129686`.
+  `git diff d155059 b129686 -- skills scripts` is empty, so the task input is
+  identical; only evaluation material changed.
 - **Settled:** consumption is `tokens_total` (main + subagents) from the host
   store. The old `tokens` field is a comparison value, not the measurement.
 - **Limit, recorded:** the layout removes the immediate sibling leak, not
