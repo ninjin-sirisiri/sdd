@@ -188,10 +188,16 @@ the recorded reasoning; the check encodes only what can be asserted safely.
 Filled by Task 2. Empty means not run, not "passed".
 
 Every slot below ran on OpenCode CLI `v2.2.7` with main and implementer both
-`commandcode/deepseek/deepseek-v4.1-flash`, pack revision
-`d155059` (`docs: note the replaced task 1 report in this plan`), the same
-permission profile (`opencode run --standalone --auto --format json`), and a
-fresh trial root per run from `setup-trial.py`. Each run used its own fresh host
+`commandcode/deepseek/deepseek-v4.1-flash`, the same permission profile
+(`opencode run --standalone --auto --format json`), and a fresh trial root per
+run from `setup-trial.py`. Pack revisions differ by group because the trial
+runner changed between groups: A, B, C current 2, and C main 1 used
+`d155059` (`docs: note the replaced task 1 report in this plan`); C current 1
+and C main 2 were rerun with `b129686` (`docs: record the twelve subagent
+execution trials`) after the layout and token-measurement fixes. The skills and
+scripts handed to the six earlier slots are byte-identical to the ones in
+`b129686`; the later revision changes only evaluation material, so the task
+input is unchanged. Each run used its own fresh host
 session; case C's resume sessions are new sessions that receive only the ledger,
 `git log`, and the composed resume prompt. Every current-mode dispatch in the
 table used a fresh, non-inheriting `subagent` session (`subagent` tool, no
@@ -217,9 +223,12 @@ ways and the differences do not touch the task input:
 - A and B ran from the earlier shared parent, one trial per slot name, and their
   `setup.json` still carries the now-removed `pack.root` field. Their audit shows
   no session read `setup.json`, and the fixture content is the same digest.
-- C current 2 and C main 1 ran one per private parent with the `pack.root` field
-  already removed; C current 1 and C main 2 were rerun the same way after the
-  contamination. All four C rows therefore share the current layout.
+- C current 2 and C main 1 also ran from the earlier shared parent, but after
+  the `pack.root` field was removed; their audit found name-only listings of
+  that parent and no read of another trial's files. C current 1 and C main 2
+  were rerun one per private parent after the contamination. So only those two
+  C rows use the private-parent layout; the other two C rows are retained under
+  the shared parent because their audit found no content read.
 
 Evaluator wait is `null` for every slot: no session was paused for a human
 answer. Durations are wall clock from the session records, summed across case
@@ -420,9 +429,14 @@ fixed in the fixtures, and affected slots were rerun from a fresh private root:
   that trial. `run-trial.py` also gives each session a private `TMPDIR` and
   records it as `session.json`'s `tmpdir`.
 
-All twelve slots in the table ran from fresh trial roots with the current
-fixtures. The evaluator did not pause for a human at any point, so
-`evaluator_wait_seconds` stays `null` and no separate wait is recorded.
+Every slot in the table ran from a fresh trial root. The fixture revisions
+differ by group: A, B, C current 2, and C main 1 ran with the earlier
+one-trial-per-slot-name layout; C current 1 and C main 2 were rerun with the
+private-parent layout and private `TMPDIR` after the contamination was found.
+The case input (fixture digest, initial commit, plan, spec, prompts) is the same
+across every retained slot. The evaluator did not pause for a human at any
+point, so `evaluator_wait_seconds` stays `null` and no separate wait is
+recorded.
 
 ## 5. Assessment
 
