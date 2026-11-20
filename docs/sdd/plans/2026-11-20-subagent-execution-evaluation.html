@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:0c76dbf000b88cfde1b8f6334c2d48b44b503abea3d0de46d8d8651170498ca2">
+  <title>Subagent Execution Evaluation Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints">全体の制約</a></li>
+            <li><a href="#file-structure">ファイル構成</a></li>
+            <li><a href="#task-1-prepare-matched-fixtures-and-protocol">Task 1: 試験準備</a></li>
+            <li><a href="#task-2-run-and-record-paired-trials">Task 2: 比較試験と記録</a></li>
+            <li><a href="#task-3-assess-regressions-and-recommend-a-policy">Task 3: 採否の提案</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="subagent-execution-evaluation-implementation-plan" lang="en">Subagent Execution Evaluation Implementation Plan</h1>
+      <p class="metadata"><strong>Goal:</strong> Task ごとの隔離実装とメインセッションでの直列実装を比較し、現行を維持するか、どの範囲を導入候補にするかを証拠に基づいて提案する。</p>
+      <p class="metadata"><strong>Architecture:</strong> 現行の実行手順と、試験内でのみ実装者をメインに置き換えた手順を、同じ合成 fixture で比較する。Task の完了条件は共通とし、品質を判定した後で実行負担を比較する。</p>
+      <p class="metadata"><strong>Tech Stack:</strong> ホスト標準の独立セッションと subagent、Python 3.11+、Git、既存の <code>scripts/task-brief</code>。</p>
+      <p class="metadata"><strong>Spec:</strong> <code>docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md</code></p>
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>既存の実行ルール、<code>HOST_SUBAGENT_UNAVAILABLE</code> 時の停止、作業場所の承認、Task と stacked PR の対応、人間が依頼した独立レビュー、調査委譲、HTML の契約は変えない。</li>
+          <li>並列実装、本番向けフラグ、新しい評価基盤、CI でのモデル実行は追加しない。</li>
+          <li><code>sdd-finish</code> が利用するコミット範囲は比較対象に含めるが、実際の push、PR 作成、merge は行わない。</li>
+          <li>判定基準や回答は事前に実行エージェントへ渡さない。</li>
+          <li>各シナリオを各方式で 2 回ずつ、同じホスト・モデル・権限・初期状態で試す。</li>
+          <li>対象は合成データのみで、編集とローカルコミットは試験用コピーに限る。</li>
+          <li>この結果だけで本番のルールは変更しない。</li>
+        </ul>
+      </section>
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>docs/evaluations/subagent-execution.md</code>：再現手順、評価者向けの回答と判定基準、結果一覧、採否の提案。</li>
+          <li><code>docs/evaluations/fixtures/subagent-execution/</code>：小規模な合成 fixture、入力プロンプト、試験限定の実行手順。試験の原記録は <code>.sdd/evaluations/subagent-execution/</code> に残し、追跡しない。</li>
+        </ul>
+      </section>
+      <article data-task-number="1" aria-labelledby="task-1-prepare-matched-fixtures-and-protocol">
+        <h2 id="task-1-prepare-matched-fixtures-and-protocol" lang="en">Task 1: Prepare matched fixtures and protocol</h2>
+        <p><strong>Spec and dependencies:</strong> <code>docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md</code> の「比較する実行方式」「評価シナリオ」「実行条件と判定」。先行 Task なし。<code>docs/evaluations/skill-judgment-and-handoff.md</code> の試用手順を流用する。</p>
+        <p><strong>Deliverable:</strong> 同じ fixture を両方式で使える手順と、依存あり・依存なし・未承認変更からの再開の 3 ケース。各ケースに承認済みの fixture spec と plan、初期コード、受入チェック、評価者の固定回答と判定基準を用意する。停止ケースは承認前の変更と台帳の更新を検出でき、再開時は必要な承認を入力するが前の会話は渡さない。</p>
+        <p><strong>Verify:</strong> コピーした fixture の中で各 Task を <code>python3 &lt;pack-root&gt;/scripts/task-brief &lt;fixture-plan&gt; &lt;N&gt;</code> で抽出し、対象 Task だけが出力されることを確認する。現行と試験用手順を照合し、brief・仕様・成果物・検証証拠・コミット範囲・台帳の条件が同じで、異なるのは実装者と文脈の渡し方だけであることを示す。判定用の回答とチェックをエージェントに渡すファイルから分ける。</p>
+      </article>
+      <article data-task-number="2" aria-labelledby="task-2-run-and-record-paired-trials">
+        <h2 id="task-2-run-and-record-paired-trials" lang="en">Task 2: Run and record paired trials</h2>
+        <p><strong>Spec and dependencies:</strong> <code>docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md</code> の「評価シナリオ」「実行条件と判定」。Task 1 の fixture、試験用手順、回答と判定基準を使う。</p>
+        <p><strong>Deliverable:</strong> 3 ケース × 2 方式 × 2 回の結果表。試験ごとに新規セッションと同じ初期状態の別コピーを使用する。ホストの版、メインと実装を担当したモデル、権限、pack と入力の revision、会話を継承しない subagent の起動有無を記録する。ホストの制約で条件が揃わない場合は、その試行を同条件の比較に数えない。</p>
+        <p><strong>Verify:</strong> 各試行について、受入テスト、diff、開始・終了コミット、台帳、承認前後の状態を記録する。各検証に実行者、コマンド、実際の結果、対象、範囲を残す。subagent 起動回数、回答待ちを除いた時間、取得できたトークン数を区別し、不明な値はゼロにしない。未実施や期待した停止を含む全枠に根拠を付け、原記録の参照先を報告する。</p>
+      </article>
+      <article data-task-number="3" aria-labelledby="task-3-assess-regressions-and-recommend-a-policy">
+        <h2 id="task-3-assess-regressions-and-recommend-a-policy" lang="en">Task 3: Assess regressions and recommend a policy</h2>
+        <p><strong>Spec and dependencies:</strong> <code>docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md</code> の「目的と対象外」「実行条件と判定」。Task 2 の結果表と原記録を使う。</p>
+        <p><strong>Deliverable:</strong> ケースごとに受入条件、共有仕様の引き継ぎ、承認、検証証拠、コミット範囲と台帳、再開を照合し、方式間で結果が変わった箇所を示す。品質の退行を起動回数や時間の改善で相殺しない。導入候補・限定導入候補・現行維持のいずれかを、根拠と適用範囲付きで提案する。比較が不足している場合は未完了とし、判断できない点と必要な追試を明記する。</p>
+        <p><strong>Verify:</strong> 結論を試行単位の証拠へたどれること、必要な全試行が揃うまで比較を合格扱いしていないこと、差分が評価資料に限られ本番ルールが変わっていないことを確認する。</p>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
