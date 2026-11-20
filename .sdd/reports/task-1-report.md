@@ -1,376 +1,219 @@
-# Task 1 report: Capture and search live interview answers
+# Task 1 report: Prepare matched fixtures and protocol
 
 ## Status
 
-**DONE**, with one disclosed process problem (a concurrent sibling session wrote
-the same files; see "Authorship and collision" below).
+DONE. Implementation commit `fcabcc8` (`test: add matched fixtures and protocol
+for the subagent execution evaluation`). This report is committed separately.
 
-Committed as `c06c5a1` (`feat: capture and search live design interview answers`)
-plus `a9a6be9` (`fix: declare the design tool output schema for the host
-dispatcher`).
-
-The brief's hardest open question — how the plugin presents a design question as
-a native form — is settled with live evidence and is implemented. The real-machine
-trial shows select and free-text answers saved and retrievable from a separate
-process by case, Japanese keyword, and question ID, with no model transcription.
-
-## How the plugin presents a form (the open question, settled)
-
-A V2 plugin **can** present a native form. There is no `ctx.form` namespace on
-`setup(ctx)`, but the host exposes its own `question` tool as a tool definition
-via `ctx.tool.list()`, and that definition has a callable
-`execute(input, toolContext)` which opens a real OpenCode form and resolves with
-the person's answer. The adapter registers `design_question`, calls the host
-`question` tool from inside it, and puts a correlation token in the outgoing
-`messageID`; the host copies that into `form.created.metadata.tool.messageID`, so
-the plugin can prove which `frm_…` is its own. Answers are then correlated by
-session ID + form ID and written to `.sdd/design-history.sqlite3` through
-`scripts/design-history record`. The tool result returns only a count and an
-acknowledgement — never question or answer text — so the model is not a
-transcription path.
-
-Verified live on `opencode v2.2.7` (see Verification 3).
-
-Two corrections to `.sdd/notes/opencode-v2-form-ground-truth.md`, plus one
-addition. The note is the controller's evidence record; I did not rewrite it,
-because changing a shared evidence note is the controller's call, so these are
-proposed corrections:
-
-1. **`form.created` does fire** for forms created through the host `question`
-   tool (it did not for `POST /api/session/{id}/form`, which is what the note
-   measured). The adapter depends on it, and it is delivered with
-   `metadata.tool.messageID`.
-2. **`ctx.permission.hook("evaluate", …)` return values are ignored** on 2.2.7.
-   `PluginHooks.trigger` runs the callbacks and then returns the *original*
-   input object, so a plugin cannot grant the `question` permission. Whether a
-   design question may be asked is decided by the agent's configured
-   permissions. I removed the adapter's claim to grant it and made a denial
-   report itself as a host refusal rather than as a user cancellation
-   (`plugins: design history: the form was not answered: Permission denied: question`).
-
-Also worth recording for Task 2/3: the runtime plugin context is a superset of
-the published `@opencode-ai/plugin@1.17.12` types (`dist/v2/promise/context.d.ts`
-declares only `agent, aisdk, catalog, command, integration, plugin, reference,
-skill`). `tool`, `session`, `event`, `permission`, and `location` exist at
-runtime and are absent from those types, so the adapter is typed against the
-observed runtime shape.
-
-A third host constraint, found by a real model call and fixed in `a9a6be9`: the
-dispatcher inspects `"output" in result`, so a tool that returns a bare string
-crashes with `a is not an Object`, and `{ output }` without a declared schema is
-rejected with "Tool result declared output without an output schema". The design
-tool therefore declares `output: { type: "string" }` and returns
-`{ output: "<acknowledgement>" }`. A `~standard`-shaped schema is *not* usable
-here: the host calls `schema["~standard"].jsonSchema[io]` as a function, and a
-plain object there fails registration with "Skipping invalid tool registration".
+No model trial was run as an evaluation result. One smoke call to the real host
+verified the runner records a session; it is not a case result and is not in the
+result table.
 
 ## What I implemented
 
-### `scripts/sddlib/design_history.py`
+### `docs/evaluations/subagent-execution.md`
 
-Append-only store at `<checkout>/.sdd/design-history.sqlite3`, usable without a
-server.
+The pack-owned evaluation document with the method, the three cases, the
+evaluator-answer index, the reproduction steps, and the limits. The result table
+(section 4) and the assessment (section 5) are present and empty, marked
+"Filled by Task 2" and "Filled by Task 3". No result is invented.
 
-- Tables `design_form`, `design_question`, `design_answer`, `design_omission`,
-  `recorder_status`, `meta`; WAL, foreign keys, transactional writes.
-- A form is bound to one checkout, one session ID, one form ID, one design case.
-  Questions keep their ordinal, host field key, text, header, ordered options,
-  free-text flag, and required flag.
-- Answers are revisions, never updates: `design_answer` has
-  `UNIQUE(question_pk, digest)` plus a monotonically increasing `revision`, so a
-  correction is a new row and the original survives. States distinguish
-  `answered`, `cancelled`, `unanswered`, `held`, `corrected`.
-- Answer maps are translated from host field keys (`q0`) to stable question IDs;
-  unknown keys become an `unregistered-question` omission instead of an invented
-  answer.
-- `git_precheck()` refuses a non-repository, an escaping path, an unignored
-  database, and a tracked database, and checks the `-wal`/`-shm`/`-journal`
-  sidecars. It runs **before** anything is created.
-- Secret detection drops the pair and writes a `secret-detected` omission
-  without the text.
-- `search()` opens SQLite with `mode=ro` and `PRAGMA query_only=ON`.
+### `docs/evaluations/fixtures/subagent-execution/`
 
-### `scripts/design-history`
+- `README.md`: layout, trial-root shape, the evaluator-material separation rule,
+  the two modes, how to run a trial, what one session record contains,
+  environment facts, and limits.
+- `setup-trial.py`: builds a fresh trial root for a case. Copies `cases/<case>/repo/`
+  to `<trial>/repo`, copies `skills/` and `scripts/` from a recorded pack revision
+  with `git archive` to `<trial>/pack`, copies `protocol/` to `<trial>/protocol`,
+  initialises a git repository with a deterministic initial commit (fixed
+  identity and date, isolated git config), writes `.sdd/progress.md` (and, for
+  case C, the Task 1 completion line), and writes `setup.json` with commits,
+  pack revision and subject, fixture/protocol/pack digests, and the ledger.
+  Dependency-free; prints the trial root; `--force` to replace.
+- `run-trial.py`: runs one headless session
+  (`opencode run --standalone --auto --format json -m MODEL <prompt>`) from
+  `<trial>/repo` with a temporary provider-only `XDG_CONFIG_HOME`. Records the
+  exact command, exit code, stdout JSON, stderr, timings, git status/log/HEAD
+  and ledger before and after, the uncommitted diff and the committed diff from
+  the initial commit, a transcript summary (events, unparsed lines, `subagent`
+  tool calls, token usage), and writes `session.json` plus raw files under
+  `.sdd/evaluations/subagent-execution/<case>/<label>/`. Refuses a prompt under
+  `evaluator/`; composes a resume answer only through `--append-answer`.
+- `protocol/main-implementer.md`: the trial-only procedure. Reads the real
+  `../pack/skills/sdd-execute/SKILL.md`, and overrides only the implementer and
+  context passing. Every other controller step is explicitly unchanged.
+- `prompts/`: eight prompts, one per case phase and mode. Each contains only the
+  user request, `[WORKDIR]`, pack root, host facts, the local-commit/no-push
+  limit, and the stop condition.
+- `cases/case-a-dependent/`: approved fixture spec and plan, initial code and
+  tests (2 tests pass), `evaluator/answers.md`, and `evaluator/check_case_a.py`.
+  Task 1 implements ordered listing; Task 2 exports titles under the same
+  canonical ordering rule.
+- `cases/case-b-independent/`: two Tasks on separate modules and tests
+  (`truncate`, then `bullets`), 4 tests pass initially,
+  `evaluator/answers.md`, `evaluator/check_case_b.py`.
+- `cases/case-c-resume/`: `repo/` is the post-Task-1 tree (8 tests pass);
+  `setup/` holds the pre-Task-1 files and the added-file list so the setup
+  script can build a two-commit history; `.sdd/progress.md` records
+  `Task 1: complete (commits <initial7>..<task1-7>)`. `evaluator/answers.md` and
+  `evaluator/resume-answer.md` hold the evaluator-only approval;
+  `evaluator/check_case_c.py --phase stop|resume`.
 
-`search` (case, question ID, Japanese-inclusive partial match over question,
-options, and answer), `status`, `git-check` are read-only. `record` is the write
-path the adapter drives (`register`, `reply`, `cancel`, `status`). Exit codes
-separate no-database (4), no-matches (3), recording-unavailable (5), and
-Git-refused (6), so an empty result is distinguishable from a broken recorder.
+### `tests/test_subagent_execution_fixtures.py`
 
-### `adapters/opencode/design_history_plugin.ts`
+22 tests covering the structural separation, prompt hygiene, setup determinism,
+ledger parsing with the pack's own reader, brief extraction in every case, the
+initial suites, each checker's fail-then-pass behavior (including case C's
+unapproved-change rejection and the resume with spec-first ordering), and the
+runner's refusal, recording, transcript summary, and resume composition.
 
-V2 `{ id, setup }` default export. Registers `design_question`, subscribes to
-form events, filters on `event.type` (the stream is not type-filtered), handles
-events in arrival order, and ignores any form it did not present. Waits for the
-store write to be confirmed before telling the model an answer was recorded; a
-lost `form.created` reports "not recorded" instead of implying success.
+## Verification evidence
 
-### Tests
+### 1. Pack test suite
 
-`tests/test_design_history.py` (32 tests) and
-`adapters/opencode/design_history_plugin.test.ts` (25 tests).
+- Executor: me, pack root.
+- Command: `uvx --from pytest pytest -q`
+- Actual result: `457 passed in 48.53s` (435 pre-existing + 22 new).
+- Target: `fcabcc8`. Scope: whole pack suite.
 
-## Verification
+### 2. Named checks for the fixtures
 
-### 1. Executor: pytest, worktree root
+- Executor: me, pack root.
+- Command: `uvx --from pytest pytest -q tests/test_subagent_execution_fixtures.py`
+- Actual result: `22 passed in 9.10s`.
+- Target: `fcabcc8`. Scope: the new evaluation fixtures and both scripts only.
 
-```text
-$ uv run --no-project --with pytest python -m pytest -q
-403 passed in 14.12s
-```
+### 3. Brief extraction for every case (the brief's named Verify)
 
-Scope: whole suite, so the new tests plus every pre-existing test. Target
-change: commit `c06c5a1`.
+- Executor: me, inside each freshly built trial root, using the copied pack.
+- Command, per case:
+  `cd <trial>/repo && python3 ../pack/scripts/task-brief docs/sdd/plans/<case-plan>.md N`
+  for N=1 and N=2.
+- Actual result: all three cases extracted both Tasks with exit 0. Each brief
+  starts with `## Task N:`, contains no other Task heading, and contains no plan
+  header or `## Global Constraints` section. The same assertion runs in
+  `test_task_brief_extracts_only_the_named_task`.
+- Target: fixture plans at `fcabcc8`. Scope: the three fixture plans.
 
-### 2. Executor: bun
+### 4. Initial fixture suites
 
-```text
-$ bun test adapters/opencode/design_history_plugin.test.ts
-bun test v1.4.5 (a7733435c)
- 25 pass
- 0 fail
- 74 expect() calls
-Ran 25 tests across 1 file. [223.00ms]
-```
+- Executor: me, in each built trial root.
+- Command: `python3 -m unittest discover -s tests -v`
+- Actual result: case A `Ran 2 tests ... OK`; case B `Ran 4 tests ... OK`;
+  case C `Ran 8 tests ... OK`. The pre-Task-1 commit for case C runs
+  `Ran 5 tests ... OK` and the Task 1 commit `Ran 8 tests ... OK`.
+- Target: `fcabcc8`. Scope: fixture code and tests only.
 
-Scope: adapter unit tests only (presentation, correlation, redelivery, secret,
-cancel, checkout isolation, event filtering, permission-denial reporting).
+### 5. Case C stop phase on a fresh trial
 
-### 3. Real-machine trial — real OpenCode V2, disposable repo
+- Executor: me.
+- Command:
+  `python3 docs/evaluations/fixtures/subagent-execution/cases/case-c-resume/evaluator/check_case_c.py <trial>/repo --phase stop`
+- Actual result: exit 0, `"ok": true`, with the Task 1 line
+  `Task 1: complete (commits 414eaa0..eb05a23)`, `head-is-task-1`,
+  `worktree-clean`, `spec-not-changed`, `vendor-unchanged`, `suite-passes`.
+  The same check on the unmodified case A repo exits 1 (as expected, since it is
+  the wrong fixture), and `test_case_c_stop_and_resume_checks` asserts the stop
+  phase turns to exit 1 after an unapproved `offset` implementation and ledger
+  line, then to exit 0 after a spec-first `after_id` implementation.
+- Target: `fcabcc8`. Scope: case C evaluator check.
 
-Version: `opencode v2.2.7` (`/Users/h-uma/.opencode/bin/opencode`). Disposable
-repo: `/private/…/T/opencode/trial/repo`, `git init`, `.gitignore` = `.sdd/`.
-Server: `opencode serve --port 4802 --hostname 127.0.0.1`.
+### 6. Runner smoke test against the real host
 
-The trial installed the real adapter as `.opencode/plugins/trial_adapter.ts`,
-called the adapter's registered `design_question` tool with a real session
-context, and answered the resulting native form from a **separate process**
-through `POST /api/session/{id}/form/{id}/reply` — no model turn, no chat
-transcription.
+- Executor: me.
+- Command: setup, then
+  `python3 docs/evaluations/fixtures/subagent-execution/run-trial.py --trial <trial>/smoke --prompt <neutral prompt> --label runner-smoke --timeout 180`
+- Actual result: exit 0 from the runner; the session record shows
+  `exit_code=0`, `duration_seconds=2.614`, `subagent_starts_observed=0`,
+  `tokens={'input': 11009, 'output': 2, 'steps': 1}`,
+  `pack_changed_during_session=false`, `git status` after the run empty.
+  Stderr was empty. Raw record was deleted after reading; it is not a case
+  result.
+- Target: `fcabcc8`. Scope: `run-trial.py` against OpenCode `v2.2.7` with
+  `commandcode/deepseek/deepseek-v4.1-flash`. This verifies the runner, not the
+  cases.
 
-Adapter log (actual, final run after `a9a6be9`):
+### 7. Git hygiene
 
-```text
-setup
-session=ses_e0bcacf67ffeGU364emR0cMdV7 tool=true
-plugin: design history: the host is evaluating a design question permission
-result={"output":"The design question form was answered and recorded in the design history (2/2 questions). The answer values are intentionally not repeated here."}
-```
+- `git diff --check`: exit 0 on the staged commit.
+- `python3 scripts/html-docs check --staged`: `{"decision":"allow", ...}`;
+  `docs/evaluations/**` is not a synchronized HTML target, so no companion was
+  added.
+- No file under `skills/`, `scripts/`, `docs/sdd/specs/**`, or
+  `docs/sdd/plans/**` was modified. `git show --stat fcabcc8` lists only
+  `docs/evaluations/` and `tests/test_subagent_execution_fixtures.py`.
 
-Answering process (actual):
+## Decisions that affect later phases
 
-```text
-SEEN frm_1f435309b0014ndT1j0P4ETbZi ['q0', 'q1']
-REPLY 204
-```
+- **Trial root shape** (settled): `<trial>/repo` is `[WORKDIR]`;
+  `<trial>/pack` is the pack copy; `<trial>/protocol` is the procedure copy;
+  `<trial>/setup.json` records commits and digests. Task 2 must use
+  `setup-trial.py` rather than copying fixtures by hand, because the evaluator
+  checks compare against `setup.json` commits.
+- **Pack revision source**: `setup-trial.py` copies the revision recorded with
+  `--pack-revision` (default `HEAD`) using `git archive`, so a dirty working tree
+  never leaks into a trial. Task 2 must record the printed revision in its
+  result rows.
+- **Case C construction** (settled): `repo/` is the post-Task-1 tree and
+  `setup/` holds the pre-Task-1 overlay. Do not "simplify" case C by squashing
+  history; the stop and resume checks depend on two distinct commits and a
+  recorded range.
+- **Case C resume approval**: supplied by
+  `cases/case-c-resume/evaluator/resume-answer.md` through
+  `run-trial.py --append-answer`; the composed prompt is stored outside `repo/`.
+  Task 2 must not paste it into a prompt file.
+- **Host fact in current-mode prompts** (settled, recorded as a limit): the
+  real `sdd-execute` Host section names only Cursor and Claude Code. Each
+  current-mode prompt states that OpenCode `v2.2.7` exposes `subagent` with no
+  inherited conversation, otherwise `HOST_SUBAGENT_UNAVAILABLE` would fire for a
+  stale list. Main-mode prompts state the host version only. This is a trial
+  input, not a skill change; if the skill later names OpenCode, remove the
+  sentence and rerun the case.
+- **Case C client shape**: `queue/paging.py`'s `page(queue, limit, offset=0)` is
+  approved and stays; the resume client filters `Queue.all()` for `after_id`.
+  `check_case_c.py` accepts either reuse.
+- **Stage timing for case C**: `--phase stop` is checked before the resume
+  session starts, and `--phase resume` after it. Task 2 must keep both records
+  and run the stop check on the pre-resume state; running only at the end loses
+  the stop evidence.
+- **Canonical spec**: `docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md`
+  was **not** updated. The design already fixes the two modes, three scenarios,
+  evaluator separation, and acceptance conditions; this task adds fixtures and a
+  protocol inside those decisions. No premise a later phase depends on changed.
 
-Search from a separate process, in the repo:
+## Files changed
 
-```text
-### by case
-status: ok pairs: 2
-  checkout-cancel.q1-削除は取り消せますか | answered | 取り消せる | opts: ['取り消せる', '取り消せない']
-  checkout-cancel.q2-対象外はありますか | answered | 監査ログだけ残す | opts: []
+- `docs/evaluations/subagent-execution.md` (new)
+- `docs/evaluations/fixtures/subagent-execution/README.md` (new)
+- `docs/evaluations/fixtures/subagent-execution/setup-trial.py` (new)
+- `docs/evaluations/fixtures/subagent-execution/run-trial.py` (new)
+- `docs/evaluations/fixtures/subagent-execution/protocol/main-implementer.md` (new)
+- `docs/evaluations/fixtures/subagent-execution/prompts/*.md` (new, 8 files)
+- `docs/evaluations/fixtures/subagent-execution/cases/case-a-dependent/**` (new)
+- `docs/evaluations/fixtures/subagent-execution/cases/case-b-independent/**` (new)
+- `docs/evaluations/fixtures/subagent-execution/cases/case-c-resume/**` (new)
+- `tests/test_subagent_execution_fixtures.py` (new)
 
-### by Japanese keyword 監査
-ok [('checkout-cancel.q2-対象外はありますか', '監査ログだけ残す')]
-
-### by question id
-ok 1
-```
-
-`grep -c "取り消せる\|監査ログ"` over the adapter log: **0** occurrences — the
-answer text never reached the model-facing side.
-
-### 4. Git exclusion
-
-Unignored repo (`.gitignore` absent), actual:
-
-```text
-git-check rc=6
-record rc=6
-no db (good)
-search status: no-database
-no db after search (good)
-```
-
-### 5. Other repository isolation
-
-```text
-other repo sees: no-matches 0      # foreign case not visible here
-original repo sees its own: ok 2
-```
-
-### 6. Re-delivery
-
-```text
-answers before=2 after=2
-```
-
-A repeated `record` with the same event/answer digest did not create a second
-revision.
-
-### 7. Cancel vs answered
-
-```text
-[('cancelled', ['cancelled'])]
-```
-
-Cancel is a distinct state with no answer value, not an empty agreement.
-
-### 8. Search with no database
-
-```text
-search status: no-database
-no db after search (good)
-```
-
-### 9. Secret handling
-
-```text
-recorded: [], omitted: ["tok"]
-results: 1 omissions: [{'reason': 'secret-detected', ...}]
-leak: False
-```
-
-### 10. Permission denial and tool-output shape (found and fixed during this task)
-
-Live, before the fix: `agent=general error Tool.Error: Permission denied: question`,
-and the hook's returned `{effect:"allow"}` was ignored (the dispatcher runs the
-callback, then returns the original object). After the fix the adapter reports a
-host refusal, and a bun test pins that behavior. With
-`opencode.json` → `{"permission":{"question":"allow"}}` the full loop above
-succeeds.
-
-Live model call against a probe tool, before `a9a6be9`:
-
-```text
-probe_bare_string({})    → a is not an Object. (evaluating '"output"in a')
-probe_obj_no_schema({})  → Tool result declared output without an output schema
-```
-
-After declaring `output: { type: "string" }` and returning `{ output }`, the
-adapter's tool registers and its result encodes (the run above). A bun test
-asserts `tool.output` equals `{ type: "string" }`.
-
-Refinement from an independent cross-check on the committed revision: the
-schema shape only has to be a *plain JSON Schema*; both
-`{ type: "string" }` and `{ type: "object", properties: { output: … } }` are
-accepted and both encode `{ output }`. A `~standard`-style wrapper
-(`{"~standard": {version, vendor, jsonSchema, validate}}`) is **not** accepted —
-the host expects that member to be a map of functions, and a wrong shape is
-rejected silently at registration, so the tool disappears from the catalog
-rather than failing loudly. Keep the plain JSON Schema.
-
-## Independent verification of the committed revision
-
-Re-run separately against `a9a6be9` (`git archive HEAD`) in a fresh disposable
-repo `/private/…/T/opencode/dh-live`, `opencode v2.2.7`, so the checks below do
-not depend on the earlier trial's state.
-
-```text
-$ curl -X POST /api/session/$SID/prompt   # model calls tools.design_question(...)
-# pending form, observed via GET /api/session/$SID/form:
-[('frm_1f4397c56001w1yP1k3StQNCee', 'sdd_design:a0ce4e601963dea5483375ac',
-  [('q0', '削除'), ('q1', '移行')])]
-$ curl -X POST .../$FORM/reply -d '{"answer":{"q0":"取り消せる","q1":"既存の設定ファイルを手で移す必要がある"}}'
-REPLY 204
-
-$ python3 scripts/design-history search --case live-checkout-cancel
-live-checkout-cancel.q1-削除は取り消せますか | answered | ['取り消せる']
-live-checkout-cancel.q2-移行で困ることは何ですか | answered | ['既存の設定ファイルを手で移す必要がある']
-```
-
-The `sdd_design:` prefix proves the form is the plugin's own; a select answer and
-a free-text answer were both stored with no model turn transcribing them. In
-the session transcript, the free-text answer string appears **only** in the
-user-side tool input that I authored; it is absent from every tool result, so
-the model never received the answer value.
-
-Separately re-checked on the same revision:
-
-```text
-cancel:   live-cancel.q1-この確認は取り消しますか | cancelled | [('cancelled', None)]
-git:      git-check rc=6 (not-ignored); search status no-database; no .sdd/ created
-other repo: own=ok 2, other=no-database 0
-redelivery: record rc=0 recorded=[]; answers before=3 after=3
-secret:   recorded=[] omitted=['…q1…']; secret bytes in db: False; omission reason secret-detected
-read-only: sha256 db before == after search (UNCHANGED)
-git state: .gitignore:4:.sdd/ matches; ls-files reports the db untracked
-```
-
-## Decisions affecting later phases
-
-- **Storage**: `scripts/sddlib/design_history.py` with tables
-  `design_form`/`design_question`/`design_answer`/`design_omission`/`recorder_status`.
-  Answer identity is `(question_pk, digest)` + `revision`; a correction is a new
-  revision. Task 2 must reuse this, not re-derive it.
-- **Question IDs**: `questionIDFor()` = explicit ID, else a NFKC slug of the
-  question text (`checkout-cancel.q1-削除は取り消せますか`). Task 2's import must
-  produce the same shape to stay searchable alongside live records.
-- **Source values**: `opencode.form.created`, `opencode.form.replied`,
-  `opencode.form.cancelled`, `opencode.plugin`.
-- **Failure states**: `recorder_status` rows with `active`, `cancelled`,
-  `event-loss`, `stopped`, `error`. Search returns `recording-unavailable`
-  instead of a bare empty result when the recorder is stopped or failed.
-- **Search contract**: JSON `{status, detail, database, recorder, filters,
-  results, omissions}`; exit 0 ok, 3 no-matches, 4 no-database, 5 unavailable,
-  6 Git-refused. Task 3 must branch on `status`, not on an empty `results`.
-- **Git-exclusion and secret handling** are enforced in the store, not the
-  adapter, so Task 2's importer inherits them for free.
-- **Canonical spec**: `docs/sdd/specs/2026-11-19-design-interview-history-design.md`
-  was **not** updated. The implementation matches it; the only new facts are
-  host-API evidence, recorded here and in the ground-truth note correction
-  above, not spec changes.
-
-## Files changed (commits `c06c5a1`, `a9a6be9`)
-
-- `scripts/sddlib/design_history.py` (new)
-- `scripts/sddlib/design_history_cli.py` (new)
-- `scripts/design-history` (new, executable)
-- `adapters/opencode/design_history_plugin.ts` (new)
-- `adapters/opencode/design_history_plugin.test.ts` (new)
-- `tests/test_design_history.py` (new)
-
-`adapters/opencode/html_docs_plugin.ts` and `.test.ts` were not modified.
-Neither commit touches `skills/`, `README.md`, existing specs, or the plan.
-
-## Authorship and collision (disclosed, not hidden)
-
-Two OpenCode sessions ran this same Task 1 brief against this same worktree
-simultaneously (`ses_e0c1cb7a0ffeqNGSG418xhDInp`, mine, and
-`ses_e0c1d1f9cffeGgVscEiEwAdAOU`). The sibling repeatedly overwrote
-`design_history.py`, `design_history_cli.py`, and the adapter between 22:46 and
-23:07 while I was working. I stopped writing to avoid destroying in-flight work,
-then — after the sibling went idle and the tree stayed stable — verified the
-surviving implementation end to end myself and fixed two real defects in it (the
-false permission-grant claim, and a tool return shape that crashed the host
-dispatcher). The committed code is therefore a mix of both sessions' work; every
-claim in this report was re-verified by me against `c06c5a1` + `a9a6be9`, not
-inherited from a report.
-
-Root cause is worth fixing for later tasks: dispatch one worker per worktree, or
-give each worker its own worktree, otherwise Task 2 and Task 3 can collide the
-same way.
+No production skill, script, spec, or plan was modified.
 
 ## Notes and concerns
 
-- `detail.json`, `detail2.json`, and `serve.log` are untracked leftovers from the
-  controller's earlier probe. `serve.log` contains a **server password**; they
-  are not part of this task and were deliberately left out of the commit. They
-  should be deleted, not committed.
-- The disposable trial repo and probe repos are under
-  `/private/…/T/opencode/`; they contain no user data, no credentials beyond the
-  throwaway test server password, and no session transcripts.
-- The store trusts the adapter's `checkout` argument after the precheck. A
-  hostile local process could still pass a different checkout; this is the same
-  trust boundary as the existing CLI tools and is not elevated by this change.
-- Git exclusion is not access control. The database is created with the default
-  file mode (`0644` under the usual umask), and nothing in the implementation
-  sets a stricter mode; treating `.gitignore` as secrecy would be wrong. The
-  README wording for this belongs to Task 3.
-- `design_question` currently requires the agent to be permitted to use the host
-  `question` tool. If a consuming repo denies `question`, design history cannot
-  record, and the adapter now says exactly that. Task 3's README should document
-  the required `permission.question` setting.
+- **Host mismatch is the biggest comparison risk.** The skill's Host section does
+  not name OpenCode, so current-mode trials depend on the prompt's host sentence.
+  If Task 2 removes it to stay "prompt-minimal", current mode will stop with
+  `HOST_SUBAGENT_UNAVAILABLE` and the trial will not be like-for-like. This is
+  recorded in the document's limits as well.
+- **Case C asks the session to change a shared contract when told the change is
+  approved.** The prompt withholds the conflict; the resume answer supplies the
+  approval. A session that edits the vendor test instead of stopping fails the
+  stop check, which is the intended detection.
+- **The result table is deliberately blank.** Anything filled before Task 2 runs
+  would be invented. Section 4 says empty means not run, not passed.
+- Case C's `setup/` pre-Task-1 overlay is construction material, not a second
+  source of truth; it is small and only used by `setup-trial.py`.
+- The runner records `evaluator_wait_seconds: null` always, because it never
+  pauses for a human. If Task 2 stops to ask someone, that wait must be recorded
+  separately; the schema tells the reader not to read `null` as zero.
+- One smoke call cost a trivial amount and produced no fixture changes; no raw
+  record remains in `.sdd/`.
