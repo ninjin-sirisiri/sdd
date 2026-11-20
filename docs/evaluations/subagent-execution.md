@@ -780,8 +780,8 @@ for them is untouched.
 - **The literal completion-line format matters to tooling.** The range regex in
   the checks and `scripts/sddlib/ledger.py` accept only
   `Task N: complete (commits base7..head7)`. An annotated completion line is
-  invisible to both. No retained slot is affected; this task's brief was written
-  as if one were (5.3).
+  invisible to both. No retained slot is affected; the Task 3 planning brief
+  assumed one was, and 5.3 corrects that.
 - **A main-mode scope difference exists in Case A.** Main run 2 edited
   `README.md` inside its Task 2 range and used two commits. It is not a gate and
   the plan does not forbid it, so it is recorded as an observation only.
