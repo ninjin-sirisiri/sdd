@@ -2,11 +2,11 @@
 
 ## Status
 
-DONE. Four commits: `8c88b7b` fills section 5 of
-`docs/evaluations/subagent-execution.md`; `9b84840` records this report;
-`a71d16f` sharpens one observation after review; `31b0afa` states the range in
-this report. The content range is `8372ff7..a71d16f`; `31b0afa` and its follow-up
-are report-only.
+DONE. Content commit `8c88b7b` (`docs: assess subagent execution trials and
+recommend a scope`) fills section 5 of `docs/evaluations/subagent-execution.md`
+and updates one fixture test. The content range is `8372ff7..8c88b7b`. Later
+commits touch this report only; `git log --oneline 8c88b7b..HEAD -- docs/ tests/`
+is empty.
 
 ## What I implemented
 
@@ -145,8 +145,9 @@ merge, or `sdd-finish` was performed.
   absent.
 - `.sdd/reports/task-3-report.md` — this report.
 
-Commits: `8c88b7b`, `9b84840`, `a71d16f`. No file under `skills/`, `scripts/`,
-`docs/sdd/specs/`, or `docs/sdd/plans/` is in that range.
+Commits: `8c88b7b` (content), then report-only commits. No file under
+`skills/`, `scripts/`, `docs/sdd/specs/`, or `docs/sdd/plans/` is in
+`8372ff7..HEAD`.
 
 ## Notes or concerns
 
