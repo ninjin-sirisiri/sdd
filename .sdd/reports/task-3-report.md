@@ -5,9 +5,10 @@
 DONE. Content commits: `8c88b7b` (`docs: assess subagent execution trials and
 recommend a scope`) fills section 5 of `docs/evaluations/subagent-execution.md`
 and updates one fixture test; `a71d16f` (`docs: sharpen the ledger ownership
-observation`) rewrites four lines of section 5. The content range is
-`8372ff7..a71d16f`. Every commit after `a71d16f` touches this report only:
-`git log --oneline a71d16f..HEAD -- docs/ tests/` is empty.
+observation`) rewrites four lines of section 5; `c828b38` (`docs: state the
+completion-line note without internal shorthand`) rewrites four lines of 5.6. The
+content range is `8372ff7..c828b38`. Every commit after `c828b38` touches this
+report only: `git log --oneline c828b38..HEAD -- docs/ tests/` is empty.
 
 ## What I implemented
 
@@ -146,8 +147,8 @@ merge, or `sdd-finish` was performed.
   absent.
 - `.sdd/reports/task-3-report.md` — this report.
 
-Commits: `8c88b7b` (content), then report-only commits. No file under
-`skills/`, `scripts/`, `docs/sdd/specs/`, or `docs/sdd/plans/` is in
+Commits: `8c88b7b`, `a71d16f`, `c828b38` (content), then report-only commits. No
+file under `skills/`, `scripts/`, `docs/sdd/specs/`, or `docs/sdd/plans/` is in
 `8372ff7..HEAD`.
 
 ## Notes or concerns
