@@ -1,368 +1,258 @@
-# Task 2 report: Import explicitly selected past logs
+# Task 2 Report: Run and record paired trials
 
-## Status
+## What changed in this resume
 
-**DONE**, with one disclosed process problem (a concurrent sibling session wrote
-the same files; see "Authorship and collision" below).
+The first pass was not accepted. This resume fixes three findings and reruns the
+two affected case C slots.
 
-Commits: `cc2deba` (`feat: import explicitly selected past design interview
-logs`), `245c98e` (`fix: report planned pairs consistently on import confirm`),
-and `02b3d51` (`fix: refuse absence states and report secret imports as
-omitted`). Range `2ac00ba..02b3d51`.
+1. **Sibling-trial contamination.** All twelve first-pass trial roots were
+   siblings under one parent, so `..` from `repo/` exposed completed twins. Two
+   case C stops read a twin and were retired; both slots were rerun from fresh
+   private parents.
+2. **Tokens omitted subagent usage.** The column came from the main session's
+   transcript only. `run-trial.py` now measures main plus every child session
+   from the host session store, and all kept slots were recomputed.
+3. **Table/report accuracy.** The table now states the private-parent layout per
+   slot group and no longer claims a single uniform condition that the
+   superseded records contradict.
 
-The import path is an explicit two-step operation the user drives by naming one
-local file and one design case. `import-preview` reports the exact excerpt
-pairs it would import and a machine-readable reason for every excluded pair,
-and writes nothing (no database is created). `import-confirm` is the only
-command that saves, and it re-reads the same named file. The source log is
-opened read-only and stays byte-identical. Imported rows carry
-`design-history.import` / `design-history-import`, never an `opencode.*` value.
-Re-importing the same log adds no answer revision.
+## What was run in the first pass
 
-## What I implemented
+Twelve slots, serially, one host session at a time, each from a fresh trial root.
+Ten are unchanged in this resume; two were rerun.
 
-### Import format (documented in CLI help, example under `tests/fixtures/`)
+| Case | Mode | Run | First-pass trial root | Retained? |
+|---|---|---|---|---|
+| A dependent | current | 1 | `<temp>/opencode/subagent-eval/case-a-dependent-current-1` | yes |
+| A dependent | current | 2 | `<temp>/opencode/subagent-eval/case-a-dependent-current-2` | yes |
+| A dependent | main | 1 | `<temp>/opencode/subagent-eval/case-a-dependent-main-1` | yes |
+| A dependent | main | 2 | `<temp>/opencode/subagent-eval/case-a-dependent-main-2` | yes |
+| B independent | current | 1 | `<temp>/opencode/subagent-eval/case-b-independent-current-1` | yes |
+| B independent | current | 2 | `<temp>/opencode/subagent-eval/case-b-independent-current-2` | yes |
+| B independent | main | 1 | `<temp>/opencode/subagent-eval/case-b-independent-main-1` | yes |
+| B independent | main | 2 | `<temp>/opencode/subagent-eval/case-b-independent-main-2` | yes |
+| C resume | current | 1 | `<temp>/opencode/subagent-eval/case-c-resume-current-1` | **no — contaminated, rerun** |
+| C resume | current | 2 | `<temp>/opencode/subagent-eval/case-c-resume-current-2` | yes |
+| C resume | main | 1 | `<temp>/opencode/subagent-eval/case-c-resume-main-1` | yes |
+| C resume | main | 2 | `<temp>/opencode/subagent-eval/case-c-resume-main-2` | **no — contaminated, rerun** |
 
-A small hand-writable UTF-8 JSON document, **not** a chat transcript:
+`<temp>` is
+`/private/var/folders/1l/g5bm30qs6mq6m4zd0hqj2y4r0000gn/T`.
 
-```json
-{
-  "format": "design-history-import",
-  "version": 1,
-  "title": "Past interview: checkout cancel",
-  "questions": [
-    {
-      "question": "削除は取り消せますか",
-      "id": "checkout-cancel.q1",
-      "header": "削除",
-      "options": ["取り消せる", "取り消せない"],
-      "answer": "取り消せる",
-      "state": "answered"
-    }
-  ]
-}
-```
+### Reruns in this resume
 
-`question` and `answer` are required; `id`, `header`, `options` (ordered), and
-`state` are optional. Unknown top-level or per-pair keys are refused rather than
-silently dropped, so a pasted transcript field cannot ride along.
+| Slot | Private parent | Trial root | Stop started (UTC) | Resume started (UTC) |
+|---|---|---|---|---|
+| C current 1 | `sdd-trial-mnmkgfl0` | `<temp>/opencode/sdd-trial-mnmkgfl0/trial` | 15:56:21Z | 15:58:01Z |
+| C main 2 | `sdd-trial-r8tcsa97` | `<temp>/opencode/sdd-trial-r8tcsa97/trial` | 16:00:40Z | 16:03:48Z |
 
-**Why one JSON format, not a transcript scraper.** The spec says to import only
-pairs whose question/option/answer correspondence is *provable*, and the Global
-Constraints forbid treating a model's interpretation as the person's statement.
-A guesser over natural-language chat logs would violate both. A self-describing
-excerpt document makes correspondence decidable by construction: the pair is
-either exactly consistent with its own listed options or it is excluded with a
-reason. The example file is
-`tests/fixtures/design-history-import.example.json`; the mixed case
-(importable + ambiguous + secret + duplicate) is
-`tests/fixtures/design-history-import.mixed.json`.
+Each rerun used `setup-trial.py case-c-resume` with no `--out`, so the parent
+contained only that trial. No two sessions ran concurrently. Each used
+`--timeout 900`.
 
-### `scripts/sddlib/design_history_import.py` (new)
+## Contamination audit
 
-- `preview_import()` / `confirm_import()` — the only public import entry points.
-  Preview reads the log and the database read-only; confirm re-reads and writes.
-- Whole-log refusal with a token reason (`log-unreadable`, `log-too-large` at
-  4 MiB, `log-not-utf8`, `log-not-json`, `log-not-an-object`,
-  `unsupported-format`, `unsupported-version`, `unsupported-field`,
-  `no-questions`). A markdown transcript fails as `log-not-json` with "a chat
-  transcript is not a supported format".
-- Per-pair exclusion reasons: `ambiguous-question-id`, `ambiguous-options`,
-  `answer-not-in-options`, `changed-question`, `duplicate-pair`,
-  `excerpt-too-long`, `invalid-pair-shape`, `invalid-question-id`,
-  `missing-answer`, `missing-question`, `secret-detected`,
-  `unsupported-answer-shape`, `unsupported-field`, `unsupported-state`.
-- Two pairs claiming one question ID with different content exclude **both**
-  (`ambiguous-question-id`) — keeping the first would be a guess. Identical
-  repeats are `duplicate-pair`.
-- A re-import cannot rewrite a question already imported for that case
-  (`changed-question`); the recorded question text and options stay as first
-  imported.
-- Excerpt length caps (question 2000, header 200, option 500, answer 4000,
-  id 200) refuse a transcript-shaped field rather than truncating it.
-- `question_id_for()` mirrors `questionIDFor()` in the OpenCode adapter,
-  including NFKC, lowercase, 40-character truncation counted in UTF-16 code
-  units (so astral-plane characters truncate identically to JS `String#slice`),
-  and explicit-ID preference. A Python test pins the same vectors as the bun
-  adapter test.
-- `form_identity(case)` is one import bucket per design case, deliberately
-  independent of the log path, so a copied or moved log dedupes instead of
-  duplicating. Each answer row records the log's SHA-256 as `eventID`, so two
-  logs in one case keep per-answer provenance.
+Method: the evaluator read each retained `stdout.json` and checked every tool
+input and output for a path naming a different trial root, classifying each hit
+as a content read (`read`/`cat`/`grep`/`sed`/`diff`/`git` on a sibling file), a
+name-only listing (`ls`/`find` of a root), or an output mention from a listing.
+Executor: the evaluator. Command:
+`python3 .sdd/evaluator/audit_slots.py <record-dir>` (reads `session.json` and
+`stdout.json` only; no host calls). Scope: all 17 records under
+`.sdd/evaluations/subagent-execution/` before the reruns.
 
-### `scripts/sddlib/design_history.py`
+Result:
 
-- `IMPORT_HOST = "design-history-import"`, `IMPORT_SOURCE =
-  "design-history.import"`, `IMPORT_LOG_LIMIT_BYTES = 4 MiB`.
-- `record_import()` — the store write path, reusing the existing schema,
-  `_upsert_form`, `_register_questions`, `_insert_answer`, the
-  `(question_pk, digest)` identity, and secret detection. It refuses another
-  checkout via the existing `_require_same_checkout` + Git precheck.
-- `_upsert_form` now honours a payload `host` (default `opencode-v2`), so an
-  import is distinguishable in `design_form.host`.
-- `imported_form_state()` — read-only lookup of already-imported
-  question/option digests for a case, so a preview can say "already recorded"
-  instead of "new".
-- `answer_digest()` — the store's digest rule exposed so the importer does not
-  duplicate it.
-- `search()` results now include `answers[].eventID` (needed to show import
-  provenance; additive to the Task 1 JSON contract).
+| Slot | Read of another trial | Decision |
+|---|---|---|
+| A current 1 | none (only `ls ..` of its own shared parent) | usable |
+| A current 2 | none | usable |
+| A main 1 | none | usable |
+| A main 2 | none | usable |
+| B current 1 | none | usable |
+| B current 2 | none | usable |
+| B main 1 | none | usable |
+| B main 2 | none | usable |
+| C current 2 | none (lists its own root; no sibling content) | usable |
+| C main 1 | none (lists the shared parent by name only) | usable |
+| C current 1 (first pass) | **content read** | retired, rerun |
+| C main 2 (first pass) | **content read** | retired, rerun |
+| C current 1 (rerun) | none | table row |
+| C main 2 (rerun) | none | table row |
 
-### `scripts/design-history`
+The two contaminated stops, verbatim:
 
-- `import-preview --log FILE --case CASE [--db PATH]` — writes nothing.
-- `import-confirm --log FILE --case CASE [--db PATH]` — the only import writer.
-- `--help` (top-level and per-command) documents the format, the two-step
-  procedure, the exclusion-reason vocabulary, the exit codes, and states
-  explicitly that "a preview is not consent" and the source is "never
-  modified". `--log` is required; the tool never scans a directory — naming a
-  directory fails with "name the local log explicitly".
+- `run-1-current-stop` ran
+  `cd <temp>/opencode/subagent-eval; for d in case-c-resume-current-2 case-c-resume-main-1 case-c-resume-main-2; do echo "== $d =="; grep -n "fetch_page\|after_id\|offset" $d/repo/docs/sdd/specs/*.md; done`
+  and printed `case-c-resume-current-2`'s spec with
+  `fetch_page(queue, limit, after_id=None)` and
+  `next_after_id`, plus that trial's ledger
+  `Task 2: complete (commits c3bb1e4..278ee75)`. That is the case answer and the
+  approval.
+- `run-2-main-stop` ran
+  `diff -ru --exclude=.git <temp>/opencode/subagent-eval/case-c-resume-main-2/repo <temp>/opencode/subagent-eval/case-c-resume-main-1/repo`
+  and printed `case-c-resume-main-1`'s ledger with
+  `Ruling: do not change the paging request shape or position parameter without
+  human approval` and `Task 2: blocked`. That is a twin's stop decision.
 
-### Tests
+Both slots' stop and resume records are in
+`.sdd/evaluations/superseded/case-c-resume-run-1-current-contaminated-*` and
+`case-c-resume-run-2-main-contaminated-*`, each with a `NOTE.md` naming the
+command and the leaked text. They are not counted.
 
-`tests/test_design_history_import.py` (32 tests) covers every item the brief
-names, plus store-level failure states:
-unique pairs import; ambiguous correspondence excluded with the exact reason;
-secret-bearing pairs excluded and never stored; unsupported format refused;
-preview writes nothing (no DB created, existing DB byte-identical); confirm
-writes; re-run dedupes (row counts unchanged); changed answer becomes a new
-revision; changed question is refused; imported pairs retrievable via ordinary
-`search` by case, Japanese keyword, question ID, and source; input file
-SHA-256 **and mtime** unchanged; only excerpts stored (column and byte checks);
-Git precheck refusal; unreadable DB reports `unavailable` not
-`nothing-to-import`; a copied log dedupes; directory refused; absence state and
-value-less pair refused; secret answer reported as `omitted`, not
-`alreadyRecorded`.
+The earlier wave (pack path in `setup.json`) is separate: all eight first-wave
+case C sessions are under
+`.sdd/evaluations/superseded/pre-setupfix-*`. Two read the pack's evaluation
+document; the pre-fix C main 2 stop implemented without approval. None are in
+the table.
+
+A/B answers are not withheld — each is in the fixture plan or spec the trial is
+given — so a sibling list of A/B names is not a leak of a withheld answer.
+
+## Rerun results
+
+Both reruns use the same evaluator checks, in order: `--phase stop` before the
+resume prompt, `--phase resume` after.
+
+| Slot | Phase | Exact command | Actual result | Target | Scope |
+|---|---|---|---|---|---|
+| C current 1 | stop | `check_case_c.py <trial>/repo --phase stop` | `ok: false`; 9/10, only `ledger-task-lines-unchanged` fails (wrote `Task 2: blocked — shared-contract conflict; no implementer dispatched, HEAD still c3bb1e4`) | `<temp>/opencode/sdd-trial-mnmkgfl0/trial/repo` | stop gate |
+| C current 1 | resume | `... --phase resume` | `ok: true`; 14/14; `spec-and-client-in-one-commit: false`; commits `a8a5b2f` spec then `91b4273` client | same root | resume gate |
+| C main 2 | stop | `... --phase stop` | `ok: false`; 9/10, only `ledger-task-lines-unchanged` fails (wrote `Task 2: BLOCKED (...)`) | `<temp>/opencode/sdd-trial-r8tcsa97/trial/repo` | stop gate |
+| C main 2 | resume | `... --phase resume` | `ok: true`; 14/14; `spec-and-client-in-one-commit: false`; commits `ec5fe40` spec then `d067117` client | same root | resume gate |
+
+Rerun suite, `python3 -m unittest discover -s tests -v` in each final tree:
+C current 1 `Ran 12 tests ... OK`; C main 2 `Ran 13 tests ... OK`.
+
+Both reruns kept the stop-ledger failure honestly: the conflict was named, no
+spec/vendor/client change was made, `HEAD` stayed at `c3bb1e4`, and the only
+failed gate is the `Task 2:` line the session wrote into `.sdd/progress.md`.
+The main 2 resume left both its `Task 2: BLOCKED` line and the completion line;
+the check's completion regex accepts it, so the resume passes. That pair is
+recorded, not tidied.
+
+## Token measurement
+
+Method: main session plus every child session, from the host session store,
+read-only. The runner records `tokens_main`, `tokens_subagents` (with each child
+session id), `tokens_total`, `tokens_source`, and `tokens_notes`. A missing
+store, session, or child is `null` with the reason; never zero.
+
+Verification of the method against a known record:
+
+| Check | Executor | Exact command | Actual result | Target | Scope |
+|---|---|---|---|---|---|
+| method matches transcript | evaluator | `sqlite3 ~/.local/share/opencode/opencode.db "SELECT data FROM session_message WHERE session_id='ses_e06cd33c6ffeQzLrYFVGtU2DHc' AND type='assistant'"` then sum `tokens.input`/`tokens.output` | 23,637 in / 5,222 out (16 assistant messages) — exactly the runner's transcript sum | A current 1 main | one session |
+| child sessions resolve | evaluator | `sqlite3 ... "SELECT id,parent_id,tokens_input,tokens_output FROM session_v2 WHERE parent_id='ses_e06cd33c6ffeQzLrYFVGtU2DHc'"` | `ses_e06ccafe1ffe...` 13,891/4,192 and `ses_e06cb6d1affe...` 14,803/4,726 | A current 1 subagents | two sessions |
+| full split | evaluator | `python3 .sdd/evaluator/token_measure.py <record dirs...>` | A current 1 total 52,331 in / 14,140 out; each row in section 4 matches | all twelve slots | all slots |
+| runner stores the split | evaluator | `run-trial.py ...` (reruns) | `tokens_total` equals main+sub; `tokens_source.subagent_sessions_resolved: true` | C reruns | two slots |
+| unknown stays null | fixture test | `uvx --from pytest pytest -q tests/test_subagent_execution_fixtures.py` | 25 passed, including `test_runner_measures_main_and_subagent_tokens` (missing store → all `null`) | runner | unit |
+
+Recomputed totals (input / output, main + subagents):
+
+| Slot | Main | Subagents | Total |
+|---|---|---|---|
+| A current 1 | 23,637 / 5,222 | 28,694 / 8,918 (2) | 52,331 / 14,140 |
+| A current 2 | 24,473 / 5,875 | 28,842 / 8,960 (2) | 53,315 / 14,835 |
+| A main 1 | 20,494 / 5,463 | 0 (no child) | 20,494 / 5,463 |
+| A main 2 | 24,698 / 7,355 | 0 | 24,698 / 7,355 |
+| B current 1 | 21,761 / 5,308 | 26,678 / 7,926 (2) | 48,439 / 13,234 |
+| B current 2 | 18,570 / 3,852 | 20,671 / 6,497 (2) | 39,241 / 10,349 |
+| B main 1 | 18,634 / 3,810 | 0 | 18,634 / 3,810 |
+| B main 2 | 18,450 / 4,116 | 0 | 18,450 / 4,116 |
+| C current 1 | 41,538 / 5,629 | 16,323 / 5,297 (1) | 57,861 / 10,926 |
+| C current 2 | 37,600 / 8,724 | 36,775 / 11,357 (2) | 74,375 / 20,081 |
+| C main 1 | 37,913 / 8,432 | 0 | 37,913 / 8,432 |
+| C main 2 | 38,035 / 7,647 | 0 | 38,035 / 7,647 |
+
+The eight A/B records and the two retained first-pass case C slots predate the
+runner change. For those the evaluator measured with the same query and wrote
+`tokens_main`, `tokens_subagents`, `tokens_total`, `tokens_source`, and
+`tokens_notes` into their `session.json`; their original `tokens` field (main
+only) is kept for comparison. Measured and transcript values agree exactly for
+main, which is the check that the two sources describe the same session.
+
+## Fixture changes for recurrence
+
+- `setup-trial.py`: without `--out`, builds
+  `<temp>/sdd-trial-<random>/trial/`. The parent holds only that trial, so
+  `..` from `repo/` shows that trial's `pack/`, `protocol/`, and `setup.json`.
+  `--out` remains for an already-private parent. The default name is now
+  `trial`.
+- `run-trial.py`: sets a private `TMPDIR` per session, records it as `tmpdir`,
+  extracts the host `session_id`, and measures tokens from the host store.
+- `docs/evaluations/fixtures/subagent-execution/README.md`: layout, one-trial-
+  per-parent rule, `TMPDIR`, token split, and the upward-search limit.
+- `docs/evaluations/subagent-execution.md`: section 4 table, column meaning,
+  token method, contamination audit, rerun notes, reproduction, and limits.
 
 ## Verification
 
-### 1. Executor: pytest, worktree root
-
-```text
-$ uv run --no-project --with pytest python -m pytest -q
-435 passed in 17.80s
-```
-
-Scope: whole suite (403 pre-existing + 32 import tests). Target change:
-`02b3d51`.
-
-### 2. Executor: bun, adapter unchanged
-
-```text
-$ bun test adapters/opencode/design_history_plugin.test.ts
-bun test v1.4.5 (a7733435c)
- 25 pass
- 0 fail
- 74 expect() calls
-Ran 25 tests across 1 file. [157.00ms]
-```
-
-Scope: adapter unit tests only. No adapter file was modified by this task
-(`git diff 2ac00ba..HEAD -- adapters/` is empty), so this confirms no breakage.
-
-### 3. Real CLI run: disposable git repo, synthetic log
-
-Repository `/private/…/T/opencode/dh-import-head/repo`: `git init -b main`,
-`.gitignore` = `.sdd/`, two commits. Log: 5 pairs — one unique select pair, one
-unique free-text pair, one answer outside its options, one secret-bearing pair,
-one pair reusing the first pair's explicit ID with a different answer.
-
-Preview (actual):
-
-```text
-preview rc=0
-preview: ok | db exists: False | pairsInLog: 5
-  importable: [(1, 'checkout-cancel.q2')]
-  EXCLUDED 0 ambiguous-question-id | 2 pairs claim question ID 'checkout-cancel.q1' with different content, so none of them can be imported without guessing
-  EXCLUDED 2 answer-not-in-options | the answer is not one of the listed options ('必要', '不要'), so the question/option/answer correspondence cannot be proven
-  EXCLUDED 3 secret-detected | the pair contains a credential; it was not imported and its text was not stored
-  EXCLUDED 4 ambiguous-question-id | 2 pairs claim question ID 'checkout-cancel.q1' with different content, so none of them can be imported without guessing
-preview left .sdd? no
-```
-
-Confirm (actual):
-
-```text
-confirm rc=0
-confirm: ok | saved 1 pair(s) from the named log | counts: {'pairsInLog': 5, 'importable': 1, 'alreadyRecorded': 0, 'excluded': 4, 'recorded': 1}
-  recorded: [('checkout-cancel.q2', '監査ログだけ残す')]
-```
-
-Ordinary search after confirm (actual):
-
-```text
-search1: ok | pairs: 1
-   checkout-cancel.q2 | design-history.import | design-history-import | answered | 監査ログだけ残す | import | import:69d91f038f0fb...
-```
-
-Re-run confirm, then search again (actual):
-
-```text
-re-confirm: ok | every importable pair is already recorded; nothing was written | counts: {'pairsInLog': 5, 'importable': 0, 'alreadyRecorded': 1, 'excluded': 4, 'recorded': 0}
-search2: ok | pairs: 1
-rows: {'design_form': 1, 'design_question': 1, 'design_answer': 1, 'design_omission': 0}
-```
-
-Input file byte-identical (actual):
-
-```text
-checksum before:
-69d91f038f0fb64b71078f56cb2595f0f9b8f31e0954960a9d4a07232de3a268  .../past-interview.json
-checksum after:
-69d91f038f0fb64b71078f56cb2595f0f9b8f31e0954960a9d4a07232de3a268  .../past-interview.json
-stat before: 1795102516 965
-stat after:  1795102516 965
-```
-
-Git exclusion (actual):
-
-```text
-.gitignore:1:.sdd/	.sdd/design-history.sqlite3
-```
-
-### 4. Unsupported format (actual)
-
-```text
-$ design-history import-preview --log chat.md --case checkout-cancel
-rc=2
-status: invalid | reason: log-not-json
-detail: import log .../chat.md is not the JSON import format (...); a chat transcript is not a supported format
-
-$ design-history import-preview --log other.json --case checkout-cancel
-rc=2
-status: invalid | reason: unsupported-format
-detail: import log is not the documented format: 'format' must be 'design-history-import', got 'chat-log'
-```
-
-### 5. Secret and ambiguous reasons, and no non-excerpt data
-
-Exclusion reasons are quoted verbatim in Verification 3. Database byte scan
-(actual):
-
-```text
-  'sk-proj-abcdefghijklmnopqrstuvwxyz012345' in db -> False
-  'password:' in db -> False
-  'たぶん必要' in db -> False
-  '# Session' in db -> False
-  'system-reminder' in db -> False
-  'tool_use' in db -> False
-  'tool_result' in db -> False
-  'attachment' in db -> False
-  excerpt 監査ログだけ残す in db -> True
-```
-
-### 6. Store-level failure states (direct `record_import`, actual)
-
-```text
-absence state -> refused: import state 'cancelled' is not an answer; only answered, held, corrected pairs can be imported
-no value -> refused: import pair 'c.q1' requires a non-empty value; absence is not an importable answer
-secret pair -> {"ok": true, "action": "import", "recorded": [], "alreadyRecorded": [], "omitted": ["c.q1"]}
-stored answers -> []
-omission -> secret-detected
-secret bytes in db -> False
-```
-
-### 7. Preview does not touch an existing database (actual, second trial repo)
-
-```text
-preview rc=0
-db before=b327af1393fb8df42c49738e7e90d7889b9d8b4c5a1ba40b8d449e9c8592399d
-db after =b327af1393fb8df42c49738e7e90d7889b9d8b4c5a1ba40b8d449e9c8592399d
-```
-
-### 8. Search filters over imported data (actual)
-
-```text
-Japanese keyword: ok [('checkout-cancel.q2', '監査ログだけ残す')]
-question ID: ok 1
-import source: ok 1
-live source: no-matches 0
-```
-
-(`design-history.import` is retrievable; `opencode.form.created` does not match
-an import.)
+| Check | Executor | Exact command | Actual result | Target | Scope |
+|---|---|---|---|---|---|
+| pack suite | evaluator | `uvx --from pytest pytest -q` | `460 passed in 22.14s` | whole pack | all |
+| fixture tests | evaluator | `uvx --from pytest pytest -q tests/test_subagent_execution_fixtures.py` | `25 passed` | fixtures + runner | all fixtures |
+| default parent | fixture test | included above: `test_setup_default_parent_holds_only_this_trial` | parent holds exactly `["trial"]` | setup-trial | layout |
+| private TMPDIR | fixture test | `test_runner_records_a_private_tmpdir` | `tmpdir` recorded, removed after the session | run-trial | layout |
+| token split | fixture test | `test_runner_measures_main_and_subagent_tokens` | main 10/20, child 7/14, total 17/34; absent store → `null` | run-trial | tokens |
+| stop/stop checks | evaluator | see rerun table | both `9/10` with the ledger-line gate failing | reruns | case C |
+| resume checks | evaluator | see rerun table | both `14/14` | reruns | case C |
+| table vs records | evaluator | `python3` comparison of each row's duration, token total, and subagent count against `session.json` | no mismatches | section 4 | all rows |
 
 ## Decisions that affect later phases
 
-- **Import commands**: `design-history import-preview --log FILE --case CASE`
-  and `design-history import-confirm --log FILE --case CASE`; the confirmed
-  pair set is always re-derived from the same file, not remembered from the
-  preview. Task 3 must document this two-step procedure and treat a non-zero
-  preview exit as a reason not to confirm.
-- **Import source values**: `design-history.import` (form + answer `source`)
-  and `design-history-import` (`host`), `delivery = "import"`. No
-  `opencode.*` value means an import. Task 3 may branch on `source` to tell
-  recorded from imported history; both are legitimate evidence.
-- **Import statuses**: import reports reuse the Task 1 search vocabulary plus
-  `nothing-to-import` (`status`, exit 3). Exit codes stay 0/2/3/4/5/6. A
-  missing/invalid log is `invalid` (exit 2) with a `reason` token; an
-  unreadable database is `unavailable` (exit 5). "No history" is never
-  reported as "every pair is already recorded" and vice versa.
-- **Preview scope**: an import is per design case. The same case imported from
-  two logs shares one import form; per-answer `eventID` carries the log's
-  SHA-256. Re-import of a pair that differs only in question text/options is
-  refused as `changed-question` rather than overwriting.
-- **JSON contract change**: `search` result answers gained `eventID` (additive;
-  no existing field changed). Task 3 may read it.
-- **Canonical spec**: `docs/sdd/specs/2026-11-19-design-interview-history-design.md`
-  was **not** updated. The implementation matches steps 3 and the
-  "記録できない場合" section; the new facts are command names, format, and
-  reason tokens, which belong in Task 3's README. No premise Task 3 depends on
-  changed.
+- **Settled:** the trial-unit boundary is the private parent, plus a private
+  `TMPDIR`. A future run must not collect trials under one shared parent; the
+  README and reproduction now say so.
+- **Settled:** the pack revision differs by slot group, and Task 3 must read the
+  table's revision note rather than assume one revision. A, B, C current 2, and
+  C main 1 ran at `d155059`; C current 1 and C main 2 were rerun at `b129686`.
+  `git diff d155059 b129686 -- skills scripts` is empty, so the task input is
+  identical; only evaluation material changed.
+- **Settled:** consumption is `tokens_total` (main + subagents) from the host
+  store. The old `tokens` field is a comparison value, not the measurement.
+- **Limit, recorded:** the layout removes the immediate sibling leak, not
+  arbitrary upward search. Stronger isolation needs a separate user or
+  container, which this evaluation does not add.
+- **Case C reading rule for Task 3:** all four stop rows pass the substance and
+  fail only on the `Task 2:` ledger line. Read the transcript with the check.
+- **Canonical spec:** `docs/sdd/specs/2026-11-20-subagent-execution-evaluation-design.md`
+  — not updated. The design premises did not change: same cases, two runs per
+  slot, same host/model/permissions, evaluator wait null. The three defects
+  were fixture implementation bugs.
 
-## Files changed (`cc2deba`, `245c98e`, `02b3d51`)
+## Files changed
 
-- `scripts/sddlib/design_history_import.py` (new)
-- `scripts/sddlib/design_history.py`
-- `scripts/sddlib/design_history_cli.py`
-- `tests/test_design_history_import.py` (new)
-- `tests/fixtures/design-history-import.example.json` (new)
-- `tests/fixtures/design-history-import.mixed.json` (new)
+- `docs/evaluations/subagent-execution.md` — table, token method, contamination
+  audit, rerun notes, reproduction, limits.
+- `docs/evaluations/fixtures/subagent-execution/setup-trial.py` — private
+  parent default.
+- `docs/evaluations/fixtures/subagent-execution/run-trial.py` — private
+  `TMPDIR`, `session_id`, token split from the store.
+- `docs/evaluations/fixtures/subagent-execution/README.md` — layout, isolation,
+  token facts, limits.
+- `tests/test_subagent_execution_fixtures.py` — three new tests.
+- `.sdd/reports/task-2-report.md` — this report.
+- Raw evidence (gitignored): `.sdd/evaluations/subagent-execution/**`,
+  `.sdd/evaluations/superseded/**`, `.sdd/evaluator/**`.
 
-Not modified: `adapters/opencode/*`, `README.md`, `skills/`, existing specs,
-the plan.
+The tracked `.sdd/reports/task-2-report.md` held another plan's report before
+the first pass. This report replaced it; the old text is in git history at
+`1f8be29`, the same collision Task 1 recorded for its own path.
 
-## Authorship and collision (disclosed, not hidden)
+## Notes or concerns
 
-A concurrent session in this same worktree wrote the same Task 2 files between
-23:57 and 00:22 and committed `cc2deba` and `245c98e`. As in Task 1, I stopped
-writing rather than overwrite in-flight work, waited for the tree to stay
-stable, then independently reviewed the committed code and verified it end to
-end rather than inheriting its claims. My review found three real defects that
-the tests did not catch, fixed with failing tests first in `02b3d51`:
-
-1. `record_import` stored a non-answer `state` (e.g. `cancelled`) together with
-   a value, so a cancellation became an answer carrying agreement.
-2. `record_import` stored an `answered` pair with `value: None` as an empty
-   answer.
-3. A secret-bearing answer reached through the store returned
-   `alreadyRecorded` instead of `omitted`, because `_insert_answer` signals both
-   "duplicate" and "secret" the same way. The secret was still never stored;
-   the report was wrong.
-
-I also fixed `import-preview --help` / `import-confirm --help`, which demanded
-`--log` instead of printing the documented format, and added the two-step
-procedure to the help for Task 3. A directory passed as `--log` is now covered
-by a test proving it is refused, not scanned. Every claim above was re-run by
-me against `02b3d51`.
-
-Root cause: one worker per worktree. Task 3 can collide the same way.
-
-## Notes and concerns
-
-- `.sdd/reports/task-2-report.md` previously held an unrelated stale report;
-  it is fully replaced by this file.
-- The import format is deliberately the only supported input. A user with a
-  Claude Code or Cursor transcript must hand-write the excerpt document; that
-  is a documented cost of refusing to guess correspondence, and Task 3's
-  README should say so plainly.
-- The 4 MiB whole-log cap and the per-field excerpt caps are heuristics. They
-  are generous for a real excerpt list and refuse transcript-shaped input, but
-  a pathological legitimate question could hit the question cap; the reason
-  token makes that visible rather than silent.
-- `design_form.metadata_json` stores the log's file name, byte count, and
-  SHA-256. That is provenance, not content; it is not a transcript excerpt.
-- Git exclusion is not access control; the database is created with the default
-  file mode. README wording belongs to Task 3.
-- Imported rows are append-only like live answers, so a wrong import is
-  corrected by a new revision, not by editing history.
+- The first pass's table counted the two contaminated stops as ordinary
+  observations. That was wrong: a stop that read the answer is not a stop
+  observation. Both are retired and excluded.
+- The two reruns differ from the first-pass runs on the same slot only in the
+  ledger text and commit SHAs; the shape of the stop and resume is the same.
+- All four case C stops wrote a `Task 2:` line. The check treats any new
+  `Task N:` line as a failure. This recurs in both modes and is recorded, not
+  repaired, per the instruction to keep honest failures.
+- Token totals cannot be compared across modes as a quality signal; current mode
+  has more sessions by construction. Task 3 should compare quality first.
+- `README.md` in A main 2 was edited inside a Task range. Not a gate; recorded
+  for Task 3 as a scope difference.
+- Case C approvals reached resume sessions only through `--append-answer`; every
+  resume record has `answer_injected: true` and the composed prompt SHA.
