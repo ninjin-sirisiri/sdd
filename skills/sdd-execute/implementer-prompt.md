@@ -43,10 +43,15 @@ Subagent task:
     options, and its impact. Do not call an important decision a low-risk
     assumption.
 
-    If an agreed decision changes a premise a later phase depends on, include
-    the canonical spec update in this task's deliverables and commit range
-    before you report DONE. Do not leave it only in the report, the ledger, or
-    chat. Do not rewrite an already recorded task's completion range.
+    Keep the approved spec and plan, including their HTML companions, unchanged.
+    If a new design request does not prevent work under the current contract,
+    report it for the next spec after completion. Implement and verify the
+    current Task as written. If the Task cannot proceed as approved (including
+    loss of permission for required verification), return BLOCKED or
+    NEEDS_CONTEXT with the affected requirement and impact. Do not substitute
+    evidence or report DONE. Correct nonconforming implementation against the
+    approved spec, not by changing the contract. Do not rewrite a previously
+    recorded completion line or commit range.
 
     test-driven-development is available if you want it. It is not a gate.
 
@@ -57,8 +62,9 @@ Subagent task:
     - Verification evidence for each named check: executor, exact command,
       actual output or result, target change (commit/files), and scope. Do not
       write only "tests pass".
-    - Decisions that affect later phases: settled or changed items, the
-      canonical spec path, and whether it was updated (or "none")
+    - Decisions that affect later phases, any request deferred to the next
+      spec, the canonical spec path (or "none"), and confirmation that the
+      approved documents were not changed
     - Files changed
     - Notes or concerns, if any
 

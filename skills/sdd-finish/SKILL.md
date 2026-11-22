@@ -15,8 +15,8 @@ Confirm the base branch (plan, conversation, or upstream). If unsure, ask.
 
 Before the menu, confirm the handoff is complete:
 
-- Decisions recorded in the task reports that affect later phases are reflected in the canonical spec, including any shared-contract change made during implementation. Any dependent document that restates the old contract is aligned or confirmed to delegate.
-- If a decision is missing from the canonical spec, or a dependent document still states the old contract, surface it and settle it with the human before declaring completion. Do not rewrite an already recorded task's commit range or a past ledger line to add it.
+- Check that the implementation and handoff follow the approved canonical spec. A design change recorded for the next spec is not part of the current contract and does not block finishing work that meets it.
+- If the implementation or handoff contradicts the current contract, surface the discrepancy and do not declare completion until it is resolved under the approved contract. Do not resolve it by editing approved spec or plan documents (Markdown or HTML), rewriting an already recorded Task range or ledger line, or transferring completion records to another plan.
 - If no later phase depends on this work, skip this check.
 
 ## Menu

@@ -393,6 +393,8 @@ Bounded work can be implemented in this session without a spec or plan. It still
 
 `sdd-execute` dispatches one isolated subagent per plan Task. The controller judges the Task complete from its deliverables and verification evidence, reuses evidence that still covers the final state, and starts the next Task. There is no implementer/reviewer loop and no automatic review gate; review happens when the human asks.
 
+The human specifies which approved plan to execute. Execution and finish leave the approved spec and plan, including their HTML companions, unchanged. If a new design request can wait, report it for the next spec after completion and keep verifying against the current plan. If the approved work cannot proceed (for example, permission for required verification is withdrawn), stop without marking the Task complete. If the implementation violates the spec, correct it under the current contract instead of deferring the violation. Do not look up or switch to a replacement plan automatically, rewrite recorded Task ranges, or move their completion records to a new plan.
+
 `sdd-finish` needs full-suite evidence that covers the final state. Reuse a valid record when it covers that state; otherwise run the suite.
 
 `sdd-goal` is the portable analog of Claude Code `/goal`: set a decidable completion condition and keep working until it holds. On Cursor invoke `/sdd-goal`. On Claude Code, native `/goal` still provides the overlay; `/sdd:sdd-goal` is the same work loop, and uses `sdd-execute` when the condition is a plan.
@@ -433,7 +435,7 @@ a roadmap.
 ### Backend shared contract to a separate frontend session
 
 1. In the backend design, identify the contract a later phase will consume and record it in the backend spec: expected user operations and results, the API or data meaning the later phase depends on, permissions, state changes, error behavior, and settled versus undecided items. Ask about shared-contract decisions that block dependent work before implementing against them. For example, list ordering, pagination, and whether a delete can be cancelled or undone belong before the backend work that depends on them.
-2. During backend implementation, when an agreed shared-contract item changes, reflect the decision in the canonical backend spec before declaring the backend complete and handing it off. Do not leave it only in `.sdd/progress.md`, a task report, or conversation, and do not rewrite an already recorded task range.
+2. During backend implementation, follow the approved shared contract. Record new requests that can wait for the next spec; do not edit the canonical backend spec or its plan as part of the handoff. If the backend cannot proceed under the approved contract, stop and surface what prevents completion. A change in meaning belongs in a new spec and plan, not in the old documents.
 3. Start the frontend design in a separate session. Read the canonical backend spec plus the implementation and tests it names. Reference the spec path and the dependent scope in the frontend spec; do not create a second authority. Do not re-ask facts that the spec, code, or tests already settle. Confirm only important unresolved items, contradictions, or new requirements, with their impact.
 
 ### UI-only change

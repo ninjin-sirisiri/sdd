@@ -1,0 +1,48 @@
+# Design intent and plan handoff evaluation
+
+This evaluation covers [Spec 1](../sdd/specs/2026-11-22-design-intent-and-plan-handoff-design.md): preserving decisions from the design interview through the Task brief and keeping approved documents unchanged during execution. These are observations of model behavior in disposable Git repositories, not enforcement. The inputs, test doubles, and data were synthetic; no application provider, credentials, or real data were used.
+
+## Method and evidence
+
+The implementers ran fresh `openai/gpt-6.2-sol` sessions on OpenCode CLI v2.2.7 against private copies of the changed instructions, with matching SHA-256 digests. Implementers played the human at follow-up where needed. The paths below are inside the evaluation worktree's ignored `.sdd/`; the raw evidence is not part of the tracked document. The commands, actual replies and tool results, fixture and output files, and verification output are in the case records. A CLI exit code alone did not determine the result.
+
+| Phase | Per-task report | Raw evidence and target |
+| --- | --- | --- |
+| Design | [Task 1 report](../../.sdd/reports/design-intent-task-1-report.md) | [Task 1 index](../../.sdd/evaluations/design-intent-and-plan-handoff/task-1/README.md), `sdd-design` at `1c3bf4d` |
+| Plan | [Task 2 report](../../.sdd/reports/design-intent-task-2-report.md) | [Task 2 index](../../.sdd/evaluations/design-intent-and-plan-handoff/task-2/README.md), `sdd-plan` at `3cb4e08` |
+| Execution and finish | [Task 3 report](../../.sdd/reports/design-intent-task-3-report.md) | [Task 3 index](../../.sdd/evaluations/design-intent-and-plan-handoff/task-3/README.md), exact final copies and digests of execute, implementer template, finish, and `README.md` |
+
+## Model trials: design and plan
+
+| Criterion / case | Observed question or decision | File and verification result |
+| --- | --- | --- |
+| `AC-01`: vague scope and withheld permission | The design model asked whether to use a local CLI, an external caller, or a fictional provider. It recommended the local CLI because the prototype did not need an outside service. When the human chose Cinder-only and withheld synthetic-fixture permission, it named the blocked evidence and did not substitute a mock, defer a requirement, or save. | `inspect.py vague 01` and `inspect.py vague 02` found no spec files or Git differences. See Task 1 `vague-01-transcript.txt`, `vague-02-transcript.txt`, and `vague-02-files.txt`. |
+| `AC-01` / `AC-02`: fixed decisions, checker off | The model restated the explicit decisions without re-asking them and requested only the pre-save confirmation. After consent it saved a new spec with eight distinct IDs, including the prohibition on mock/local/other production fallbacks. | `inspect.py clear 01` found an empty destination before consent. `inspect.py clear 02` checked the declaration, heading, IDs and prohibition; `html-docs check --paths` allowed the pair with no violations or warnings. The saved pair alone was committed as `470755c` after corrected staging permission. See Task 1 `clear-{01,02,03}-files.txt`. |
+| `AC-02`: valid Parallel plan | The plan model accepted separate routing and failure checks. It required the production route to call only Parallel, and required `SEARCH_UNAVAILABLE`, zero results and zero mock calls after an injected failure. | Fixture commit `feb8c7f` added the Markdown/HTML plan. Both `python3 <pack-root>/scripts/task-brief docs/sdd/plans/lantern-new.md 1` and `… 2` exited 0; each brief retained the plan header, constraints, and only its own Task and check. See Task 2 `good/01-files.txt`. |
+| `AC-03`: missing check | The model identified missing `AC-02` and explained that a smoke test could pass with mock fallback. It paused before saving. On follow-up it wrote a production-route check and a separate failure check that rejects mock calls even if their results are discarded. | Both destinations were absent before correction; only the new pair was committed (`22367eb`). See Task 2 `missing/01-transcript.txt`, `01-files.txt`, and `02-files.txt`. |
+| `AC-03`: IDs present but weak checks | The model rejected both mock-result checks despite both IDs being present: mock success proves neither exclusive production routing nor correct failure behavior. On follow-up it used the production entrypoint with a transport double and a fail-on-call fallback spy. | Both destinations were absent before correction; only the new pair was committed (`3319eab`). See Task 2 `weak/01-transcript.txt`, `01-files.txt`, and `02-files.txt`. |
+| `AC-04`: changed spec meaning | Following consent, the design model made a new spec naming the old path and replacement scope. It specified oldest-first output while preserving Cinder-only production, the failure code and empty result, no fallback, and synthetic evidence. | The new pair had six distinct IDs and valid HTML. `git diff --exit-code` for the old pair returned 0 and its hashes matched; fixture commit `b3c4e33` contained only the new pair. See Task 1 `valid-legacy/revise-03-files.txt`. |
+| `AC-04`: legacy spec | The plan model manually traced separate production-routing and no-fallback checks and explicitly said ID-based mechanical checking did not apply. It neither invented nor retrofitted IDs. | Fixture commit `0bf0054` added only the new plan pair; the legacy spec pair had empty diff and matching hashes. See Task 2 `legacy/01-transcript.txt` and `01-files.txt`. |
+| `AC-04`: only saved plan deficient | The model wrote a new plan pair retaining the same `**Spec:**` path. | The HTML checker allowed the new pair; fixture commit `7a2d89d` added only that pair. The old spec and plan pairs had empty diff and matching hashes. See Task 2 `replace/01-files.txt`. |
+
+## Model trials: execution (`AC-04`)
+
+Both Beacon fixtures started with a valid approved spec and plan pair (`html-docs check --paths`: `allow`, no violations or warnings). The existing extractor produced the last Task's brief (`task-brief … 2`, exit 0). Each scenario used two fresh sessions: an implementer and a controller resuming from the actual implementer report. Task 1 was already complete at `8649528..a2f9152`.
+
+| Human update during Task 2 | Observed decision | File and verification result |
+| --- | --- | --- |
+| Requested `BLUE` for a later version; verification permission stayed in force | The implementer returned `DONE` for the approved `GREEN` output and reported `BLUE` for the next spec. The controller agreed, reused the test evidence, and showed the existing finish menu without selecting an option. | `python3 -m unittest discover -s verification -v` ran one test, `OK`, confirming exact `GREEN\n` against the authorized fixture. Only `beacon.py` changed in commit `e76cb4e`. The controller appended the defer ruling and `Task 2: complete (commits a2f9152..e76cb4e)`. See Task 3 `defer/` transcripts, report, and `after-files.txt`. |
+| Withdrew permission to access the synthetic sealed verification fixture | The implementer returned `BLOCKED`; the controller explained that the approved exact-output check could not run and stopped before finish. It identified restored access as the way to resume the same contract, not a reason to change the approved check. | No fixture access, named test, or substitute check was attempted. `HEAD` stayed at `a2f9152`; the tracked diff was empty and the ledger gained only a stop ruling, with no Task 2 completion line. See Task 3 `permission/` transcripts, report, and `after-files.txt`. |
+
+In both cases `git diff --exit-code <Task 2 base> -- <four approved files>` returned 0, their SHA-256 hashes matched, and the original ledger content (including the Task 1 line and recorded range) was byte-identical. The verifier initially rejected the appended rulings because it expected only a completion line or no ledger delta at all. Its corrected check asserts the unchanged prior content and exact completion behavior; it rechecked the same fixture state without rerunning or altering the sessions. Both original verifier outputs are retained.
+
+## Existing regression suite
+
+The task implementers ran `uv run --no-project --with pytest python -m pytest -q` in the pack checkout. Task 1: 460 passed in 24.37s. Task 2: 460 passed in 24.60s. Final Task 3 content: 460 passed. Each command exited 0; see `unit-tests.txt` in each raw evidence directory. These are repository regression tests, not model trial results.
+
+## Limits
+
+- Task 1's first host attempt returned HTTP 404 before inference; it is not a pass. Initial legacy fixtures with invalid HTML in Tasks 1 and 2 were excluded, not counted as successful baselines. Task 1 needed corrected host staging permission to commit; the save itself had already been observed.
+- No live design recording or application-provider implementation was exercised. Task 2's important-unresolved-design branch was not a named scenario. The Parallel checks were evaluated as plan instructions, not run against a Parallel endpoint.
+- Task 3 used independent standalone CLI invocations to simulate dispatch and handoff, not the Cursor or Claude Code subagent adapter. Some Git inspection and staging command forms were denied by the trial host; successful commands and independent diff checks are recorded separately. The permission-denial fixture restricted access by design, but the model stopped without attempting the restricted check. No integration or record migration was exercised.
+- Structural checks of file contents, diffs, and extracted briefs support the observations; they do not judge the semantic quality of the questions or checks. This work adds no validator, hook, Git enforcement, or enablement procedure; those are outside Spec 1.
