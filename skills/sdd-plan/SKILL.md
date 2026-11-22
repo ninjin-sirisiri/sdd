@@ -14,6 +14,13 @@ even though it lives in `docs/sdd/specs/`, is not that spec and cannot authorize
 an implementation plan. If only a roadmap exists, return to sdd-design for the
 selected individual spec rather than planning the entire roadmap.
 
+Keep approved source documents and existing saved plans unchanged. If the spec
+is correct but a saved plan is deficient, write a new plan at a different path,
+with a new HTML companion and the same `**Spec:**` path. If a change would alter
+the approved spec's meaning, return to sdd-design for a new approved spec that
+identifies what it replaces and restates the requirements that still apply.
+Plan from that new spec in a new file; do not retrofit the old documents.
+
 ## Header (required, in this order)
 
 ```markdown
@@ -72,6 +79,63 @@ scope and dependencies. Carry dependencies that affect a task into its brief
 or context, with the owning canonical spec references; do not leave them only
 in the plan header or treat roadmap approval as approval of an unresolved
 contract. Plan only the approved individual spec, not the remaining roadmap.
+
+## Acceptance checks in each Task
+
+For a spec declaring `**Acceptance contract:**` `sdd-ac-v1`, use its
+`## Acceptance Criteria` as the source of conditions. An ID is scoped to the
+path in `**Spec:**`, not to the plan or to the ID alone. For every condition,
+name the relevant deliverable in the Task that owns it and put at least one
+verification in a responsible Task's `### Verification` subsection. Use the
+same single-line format as in the spec: `- `, a backticked ID (`AC-` plus at
+least two ASCII digits), `: `, and nonempty verification text. For example:
+
+```markdown
+### Verification
+
+- `AC-01`: Run the production route with recording test adapters; pass if it calls only the specified adapter, fail on any other selection, and capture the call trace.
+```
+
+Each check names the target, operation, pass/fail outcome, and evidence to
+retain. Add commands where useful; a concrete procedure can be specified
+before its command or test exists. Multiple Tasks may verify the same condition
+against their own deliverables; within one Task, combine that ID's checks into
+one item. Unknown IDs, references only in code examples, and checks left in an
+introductory mapping table or outside the responsible Task do not count. The
+existing Task boundaries carry these checks into the extracted briefs.
+
+For a confirmed pre-adoption approved spec without condition IDs, match the
+requirements to Task deliverables and their `### Verification` checks manually.
+Do not add IDs to the old spec or invent IDs for it in the plan. Tell the human
+that ID-based mechanical checking does not apply to this plan. Keep the same
+header, Global Constraints, and approval procedure. Do not infer legacy status
+from a missing declaration alone; clarify the input if its status is unclear.
+Use the declared format regardless of whether mechanical checking is enabled.
+
+## Before saving the plan
+
+Review the draft before writing either file:
+
+1. Walk the spec's conditions and trace each to a responsible Task's deliverable
+   and in-Task check (manually for a legacy spec). Fix missing, misplaced, or
+   mismatched checks.
+2. For each required result, prohibited substitute, and required evidence,
+   imagine an implementation that violates it. Name the check that would fail
+   and the observation that would make it fail. If a violating implementation
+   could pass, strengthen the check. Listing all the IDs is not enough.
+3. If the canonical spec does not answer an important question about behavior,
+   prohibitions, permission, completion evidence, or a downstream contract,
+   explain the gap and return to sdd-design. Do not pick an answer or save a
+   plan around the gap. If the spec does answer it, revise the draft and repeat
+   the review before saving.
+
+For “Parallel only from the first release; no production mock fallback,”
+check separately that the production route selects Parallel and that an
+injected Parallel failure produces the specified failure without invoking a
+fallback or returning mock results. A test that only observes a search result
+could pass with mock-only production code. A test double at the provider
+boundary is not a production fallback. Require real connections only when the
+spec calls for that evidence and the required permission has been granted.
 
 ## Agent-authored HTML and commit
 
