@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:abc41278003392744631341517a5cdacbe6d3f572ccb9e92f2a9076b0216ba6b">
+  <title>設計面談の合意と完了条件を plan に引き継ぐ</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#面談から保存前確認まで">面談から保存前確認まで</a></li>
+            <li><a href="#共有契約条件-id-と-task-内の検証">共有契約：条件 ID と Task 内の検証</a></li>
+            <li><a href="#plan-の保存判定と実行への引き継ぎ">plan の保存判定と実行への引き継ぎ</a></li>
+            <li><a href="#変更対象と検証">変更対象と検証</a></li>
+            <li><a href="#acceptance-criteria">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="設計面談の合意と完了条件を-plan-に引き継ぐ">設計面談の合意と完了条件を plan に引き継ぐ</h1>
+      <p class="metadata"><strong>Classification:</strong> architectural</p>
+      <p class="metadata"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong>Chosen approach:</strong> spec を完了条件の正本とし、plan の担当 Task に条件 ID と検証を置く。対応表を plan の冒頭に置いたり、別の仕様ファイルを設けたりしない。モデルは検証の妥当性を判断し、後続の機械チェックは文書の構造と対応関係を検査する。</p>
+      <p><a href="2026-11-22-design-intent-and-plan-check-roadmap.md">ロードマップ</a>の Spec 1 を扱う。<a href="2026-11-07-skill-judgment-and-handoff-design.md">判断と工程間の引き継ぎ</a>と<a href="2026-11-19-design-interview-history-design.md">設計履歴</a>のうち、この spec が明示する面談・完了条件・文書改訂の規則を更新する。その他の規則は維持する。</p>
+      <section aria-labelledby="目的と対象外">
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>重要な設計上の分岐を人に聞き、今回の完了条件を別セッションの Task まで落とさず渡す。</li>
+          <li>承認済みの旧 spec / plan の書き換え、過去文書の一括移行、新たな承認ゲート、<code>sdd-execute</code> による現行文書の自動探索は行わない。</li>
+          <li>validator、hook、Git 側の強制適用、<code>sdd-design</code> 開始時の有効・無効の確認と有効化処理はロードマップの Spec 2 が扱う。既存の設計履歴、Markdown と HTML の同期、Task 抽出形式、実行台帳、stacked PR の契約は変更しない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="面談から保存前確認まで">
+        <h2 id="面談から保存前確認まで">面談から保存前確認まで</h2>
+        <ol>
+          <li>リポジトリと承認済み文書で分かる事実を調べる。答えによって今回の利用者向け挙動、禁止事項、権限、完了判定、後続工程の契約が変わる未決事項を見つける。障害時や境界事例で解釈が分かれるなら、具体例を示して聞く。可逆的な内部判断はモデルが行う。</li>
+          <li>意味のある選択には、選択肢、おすすめとその理由を示し、自由回答を受け付ける。独立した質問は同じラウンドにまとめ、依存する質問は前提の回答後に聞く。回答で未決事項を見直し、重要な分岐が残っている間は確認を続ける。質問数のノルマや確定事項の聞き直しは設けない。</li>
+          <li>今回の完了条件と、それを満たすための前提・許可を区別する。沈黙、前提の不足、許可の未取得を、完了条件の緩和、代替、延期への同意にしない。今回の必須要件に必要な許可が未決なら、対象と影響を伝えて spec の保存を止める。実行できない要件があるときは、人が許可や範囲を決めるまで合意済みとして書かない。</li>
+          <li>保存前に、今回必須の結果、禁止する代替、完了の証拠と、将来の作業を分けて示し、既存の確認手順で同意を得る。回答が何を変更するか曖昧なら、元の案との違いを示して確認する。設計履歴の照合と欠落時の既存の扱いは変えない。</li>
+        </ol>
+      </section>
+      <section aria-labelledby="共有契約条件-id-と-task-内の検証">
+        <h2 id="共有契約条件-id-と-task-内の検証">共有契約：条件 ID と Task 内の検証</h2>
+        <ul>
+          <li>新規の個別 architectural spec の Markdown に、<code>**Acceptance contract:** </code> に続けてインラインコードの <code>sdd-ac-v1</code> を置く。トップレベルの <code>## Acceptance Criteria</code> セクションに、検証が必要な今回の条件を列挙する。bounded、spike、ロードマップには要求しない。形式の採用は機械チェックの有効・無効に依存しない。</li>
+          <li>条件の行は <code>- </code>、インラインコードの ID、<code>: </code>、空でない条件文の順とし、一項目を一行に書く。ID は <code>AC-</code> と 2 桁以上の ASCII 数字から成り、同じ spec 内で一意とする。ID の意味は <code>**Spec:**</code> が指す spec のパスと組み合わせて決まる。</li>
+          <li><code>## Acceptance Criteria</code> には、今回満たすべき挙動、禁止する代替、完了に必要な証拠のうち検証すべき条件を置く。背景、将来の希望、通常の作業メモまで ID 化しない。複数の結果を別々に確認する必要があるなら、別の条件に分ける。</li>
+          <li>plan は既存の <code>**Spec:**</code> と <code>## Task N:</code> 形式を維持する。担当 Task の <code>### Verification</code> 内に、spec と同じ書式で ID と検証を書き、同じ Task の成果物に結びつける。各条件に少なくとも一つの検証を割り当てる。複数 Task が一つの条件を検証してよいが、同じ Task 内では同じ ID の検証を一項目にまとめる。正本にない ID やコード例の中だけの参照は対応として数えない。</li>
+          <li>各検証は、何を確認し、どの結果なら合格・不合格と判断するかが分かるように書く。実行コマンドは必要に応じて示すが、コードやコマンドがまだなくても、対象、操作、期待結果、残す証拠を示せばよい。</li>
+          <li>Spec 2 はこの契約を検査する。未移行の既存 spec と、新形式なのに宣言や条件を落とした spec をどう見分けるかは、その適用境界に関わるため Spec 2 で保存拒否を設計するまでに決める。マーカーの欠落だけを根拠に、既存 spec の例外扱いにしてはならない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="plan-の保存判定と実行への引き継ぎ">
+        <h2 id="plan-の保存判定と実行への引き継ぎ">plan の保存判定と実行への引き継ぎ</h2>
+        <p><code>sdd-plan</code> は、今回の条件を担当 Task に割り当てたあと、spec に反する実装を出したときにどの検証が失敗するかを確認する。条件の抜けや、違反しても通る検証があれば保存前に案を直す。spec に答えがない重要な判断は補わず、設計に戻す。検証の記載や ID の対応があるだけでは、妥当性が確認できたことにはならない。</p>
+        <p>例として「初回から Parallel のみ。本番の模擬フォールバックなし」の plan では、本番用の経路が Parallel を選ぶことと、接続先が失敗した場合に模擬結果を返さないことを検証する。「検索結果が返ることをテストする」だけでは保存しない。テスト用の差し替えを本番の代替と混同しない。実通信は一律に要求せず、spec が実接続の証拠を求め、必要な許可がある場合に行う。</p>
+        <p>条件 ID がない導入前の承認済み spec からも plan を作成できる。旧 spec は編集せず、<code>sdd-plan</code> が条件と検証を照合し、ID による機械チェックは対象外だと伝える。既存の plan ヘッダ、Global Constraints、承認手順はこの場合も維持する。</p>
+        <p>承認済み spec の意味を変える場合は、新しい spec に置き換える旧文書と範囲を示す。新しい spec だけで、維持する条件も含めて今回の要件と完了条件が分かるようにする。それを参照する新しい plan を作る。spec が正しく plan だけに不備がある場合は、同じ spec を参照する新しい plan だけを作る。関連する旧文書を一括改訂しない。新 spec の範囲で既存の実装ファイルを変更することは妨げない。</p>
+        <p>実行する plan は人が指定する。実行中に出た設計変更の希望は現在の plan に差し込まず、完了後の次の spec で扱う。承認済み plan を続行できない事由や仕様に反した実装は、変更希望の持ち越しと区別し、既存の停止・完了判定を適用する。実行中に承認済み spec / plan を更新する指示は廃し、新しい plan への Task 完了記録の移送は行わない。</p>
+      </section>
+      <section aria-labelledby="変更対象と検証">
+        <h2 id="変更対象と検証">変更対象と検証</h2>
+        <ul>
+          <li>主な変更対象は <code>skills/sdd-design/SKILL.md</code> と <code>skills/sdd-plan/SKILL.md</code>。<code>skills/sdd-execute/SKILL.md</code>、<code>skills/sdd-execute/implementer-prompt.md</code>、<code>skills/sdd-finish/SKILL.md</code>、<code>README.md</code> では、過去文書の更新や工程間の引き継ぎに関する矛盾する指示を揃える。</li>
+          <li>使い捨ての利用側リポジトリで、曖昧な依頼を質問なしで保存しないこと、必須要件の許可が未決なら保存を止めること、明確な依頼で聞き直しを増やさないことを確認する。</li>
+          <li>Parallel の例では、ID が欠ける案だけでなく、ID が揃っていても模擬実装で通る案を <code>sdd-plan</code> が退けることを確認する。条件を満たす案では <code>task-brief</code> に担当する検証が残ることを確認する。旧 spec の例では、機械チェック対象外を明示し、旧ファイルを変更せず計画できることを確認する。実サービスや実データはこの試用に使わない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="acceptance-criteria">
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: 重要な未決事項は選択肢・おすすめ・理由とともに聞き、今回の必須要件に必要な許可が未決なら spec を保存しない。明示的に合意した範囲の代わりに模擬実装や延期を選ばない。</li>
+          <li><code>AC-02</code>: 新規の個別 architectural spec ではチェックの設定にかかわらず条件 ID を書き、対応する検証が担当 Task とその brief に届く。</li>
+          <li><code>AC-03</code>: 必須条件の抜けや、禁止された実装でも通る検証を含む plan 案を保存しない。ID の列挙だけを確認して完了扱いしない。</li>
+          <li><code>AC-04</code>: 旧 spec からの plan 作成では ID 検査の対象外を明示し、旧 spec / plan は書き換えない。意味を変える変更は新しい文書で扱い、実行中の変更希望は次の spec に送る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
