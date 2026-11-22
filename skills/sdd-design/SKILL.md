@@ -88,11 +88,10 @@ or repeat settled interviews just to backfill it.
 
 ## Interview
 
-The interview ends when you and the human share the goal, acceptance criteria,
-important constraints, and the decisions that affect later phases, or when a
-remaining item is unresolved and its impact is explicit. It does not end only
-when every implementation detail is decided. There is no required number or
-format of questions.
+Reassess what is unsettled after each round. Keep confirming important design
+branches until they are resolved, or pause with their impact explicit if they
+cannot be resolved now. A pause is not agreement or permission to save. Do not
+wait for every implementation detail to be decided.
 
 Confirm with the human:
 
@@ -119,13 +118,22 @@ did not object to a different question. Do not manufacture agreement for an item
 that blocks implementation.
 
 Ask only what changes the design and is still unsettled: user-facing behavior,
-acceptance criteria, important constraints, and contracts a later phase depends
-on. Combine independent topics into one round; sequence dependent ones, because
-the answer to the first changes the second. One question is fine when one
-decision is open. When a choice has meaningfully different options, present them
-with a recommendation and the reason, and accept a free-text answer that is none
-of them. Do not use a fixed form, do not wait for approval after each section,
-and do not set a minimum or maximum number of questions.
+prohibitions, permissions, acceptance criteria, and contracts a later phase
+depends on. Do not re-ask settled decisions. When a failure or edge case reveals
+different interpretations, use a concrete example to ask which should apply.
+Put independent decisions in the same round as separate questions; ask a
+dependent question only after its prerequisite is answered. For a meaningful
+choice, present the options, recommend one and explain why, and accept a
+free-text answer outside those options. Do not use a fixed questionnaire, wait
+for approval after each section, or set a question quota.
+
+Separate what must be true at completion from the prerequisites and permissions
+needed to make it true. Silence, missing prerequisites, or withheld permission
+do not authorize relaxing a requirement, substituting a mock or other
+alternative, or deferring it. If permission needed for a current mandatory
+requirement is unresolved, say what permission is needed and which requirement
+it blocks, and stop the spec save. Do not write an infeasible requirement as
+agreed while waiting for the human to decide permission or change the scope.
 
 ### Domain pressure
 
@@ -205,11 +213,14 @@ same arguments only after the person agrees that those pairs may be used.
 
 ### New documents
 
-Before writing a new spec Markdown, present the goal, completion criteria,
-non-goals, and important constraints in chat once, and get explicit
-confirmation. For a roadmap, present the split and order too. For a truly new
-roadmap, confirm the split and order before saving and keep the approval after
-saving. A chat outline is not a saved document.
+Before writing a new spec Markdown, present the goal, non-goals, and important
+constraints in chat. Distinguish the results required now, prohibited
+substitutes, and evidence of completion from future work. Get explicit
+confirmation of this understanding. If an answer is ambiguous about what it
+changes, show the difference from the previous proposal and confirm it before
+saving. For a roadmap, present the split and order too. For a truly new roadmap,
+confirm the split and order before saving and keep the approval after saving.
+A chat outline is not a saved document.
 
 Keep each important undecided item undecided, with its impact and the point
 where it must be resolved. Never write an assumption as a settled fact. If
@@ -217,12 +228,16 @@ nothing is unsettled, do not invent extra questions to fill the confirmation.
 
 ### Existing documents
 
-Do not rewrite an existing spec or roadmap until the target, the meaning being
-changed, and the impact on dependent work are explicitly agreed. History is
-evidence for that reconciliation; it does not outrank an approved document and
-is never a second authority for the shared contract. When a shared-contract
-change is agreed, reflect it in the owning spec, then align the affected
-dependent specs and plans.
+For a change to an approved spec's meaning, agree on the target, the meaning
+being changed, and the impact on dependent work. Use the new-document
+confirmation and save a new spec at a distinct path; identify the old document
+and the scope it replaces. The new spec must stand on its own for the current
+requirements and acceptance criteria, including the conditions that still
+apply. Leave the old spec Markdown and HTML and the old plans unchanged. A new
+plan references the new spec; do not bulk-revise related old documents. A
+roadmap meaning change still follows Spec roadmaps. History is evidence for
+reconciliation; it does not outrank an approved document and is never a second
+authority for the shared contract.
 
 An edit that does not change meaning, such as adding a link or fixing a typo,
 needs no new approval round. State what changes and why, then make it.
@@ -275,7 +290,7 @@ When starting a frontend or other later-phase design:
 - Do not re-ask facts that the spec, code, or tests already settle.
 - Confirm only important unresolved items, contradictions, or new requirements, and state their impact.
 - Reference the canonical spec path and the dependent scope in the later-phase spec. A summary or quoted constraint is fine, but do not edit the later-phase spec as an independent authority for the shared contract.
-- When a shared-contract change is agreed, update the canonical spec and align the affected later-phase specs and plans.
+- When a change to the approved shared contract is agreed, capture it in a new owning spec as described in Existing documents; do not rewrite the approved documents.
 - For UI-only changes, or changes with no later phase, do not require a fictional backend spec or new dependencies.
 
 If an existing earlier-phase spec has no dedicated shared-contract section,
@@ -347,9 +362,25 @@ probe is already specified.
 
 **Bounded:** Short design in chat. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. Yes: use using-git-worktrees, then implement there. No: implement in this checkout. Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. No spec file, no plan file.
 
-**Architectural:** If the interview did not already choose among 2–3 approaches, propose them now, recommended first. Present the settled design once; do not wait for approval after each section. Run Confirm before saving — for a new spec, the goal, completion criteria, non-goals, and important constraints; for an existing spec, the target, meaning changed, and impact. Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further spec edits are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
+**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Present the settled design once; do not wait for approval after each section. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 
 Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. Do not end the session with those only in chat.
+
+## Acceptance contract for new individual architectural specs
+
+In the Markdown, include the declaration `` **Acceptance contract:** `sdd-ac-v1` ``
+and a top-level `## Acceptance Criteria` section. Apply this format regardless
+of whether mechanical acceptance checks are enabled. It is not required for
+roadmaps, bounded changes, or spikes.
+
+Write each condition on one line in the form `` - `AC-01`: Nonempty condition ``:
+`- `, the inline-code ID, `: `, then nonempty condition text. IDs consist of
+`AC-` and at least two ASCII digits and are unique within the spec. An ID
+identifies a condition together with the spec path, not across specs by itself.
+List the current required behavior, prohibited substitutes, and evidence of
+completion that need verification. Give independently verifiable results
+separate conditions. Do not assign IDs to background, future wishes, or routine
+work notes.
 
 ## Pack root
 
