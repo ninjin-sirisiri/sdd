@@ -183,3 +183,96 @@ unrelated full-file read, no unnecessary defense layer.
   discourage a legitimate broader read when a stack trace or a search result
   points into another module.
 - `find-polluter.sh` and other scripts were not changed.
+
+## Task 4 — Plan check enforcement (2026-11-23)
+
+**BLOCKED on live skill acceptance; workflow changes committed.** Base:
+`4bf4976d07c9d82d4532bed1387fc15252c470d4`. This section is appended to the
+previous plan's report.
+
+### Changes
+
+- `skills/sdd-design/SKILL.md`: repository-local selection at the entry of a
+  new design, status before the unspecified-choice question, recovery after
+  selection, and explicit refusal to change it during the interview.
+- `skills/sdd/references/plan-check.md` and direct entries in `skills/sdd*/SKILL.md`:
+  shared startup and live-status rules without a second interview prompt.
+  `skills/using-git-worktrees/SKILL.md` prepares new SDD Isolate checkouts in
+  the destination after native or Git creation; not Attach or reuse.
+- `skills/sdd-plan/SKILL.md`: preserved semantic review, exact legacy
+  recognition, immediate pre-save status gate for in-scope plans, native
+  guarded write and no fallback. Approval and Markdown-then-HTML ordering
+  are unchanged.
+- `README.md`, `docs/evaluations/plan-check-enforcement.md`, and
+  `adapters/opencode/fixtures/run_plan_check_workflow_trial.py`: usage,
+  recovery, evaluation and external evidence capture.
+
+No canonical spec or approved artifact changed: no premise was re-agreed.
+No implementation worktree, delegation, global configuration edits, push,
+or merge. All trial mutations were in disposable repositories and isolated
+host environments.
+
+### Verification
+
+Executor: Task 4 implementer, macOS, Git 2.56.1, OpenCode v2.2.7.
+Target: Task 4 working changes from the base above; the native regressions
+exercise the unchanged Tasks 1–3 implementation. Raw evidence root `E` below:
+`/private/var/folders/1l/g5bm30qs6mq6m4zd0hqj2y4r0000gn/T/opencode`.
+`$TMPDIR/opencode` resolves to the same location.
+
+| Exact command or action | Actual result and scope |
+| --- | --- |
+| `uv run --no-project --with pytest python -m pytest -q` | Exit 0, **531 passed in 29.38s**. Entire Python regression suite. |
+| `bun test adapters/opencode` | Exit 0, **45 passed, 0 failed** across 4 files. Adapter regressions only. |
+| `python3 -B adapters/opencode/fixtures/run_plan_check_v2_trial.py "$TMPDIR/opencode/plan-check-task4-tool-regression"` | Exit 0, **21 native cases**, exact tool outcomes and before/after path and hash checks. |
+| `python3 -B adapters/opencode/fixtures/run_plan_check_state_trial.py "$TMPDIR/opencode/plan-check-task4-state-regression"` | Exit 0, **13 native cases**, including disable in an already-loaded linked checkout, case-specific pending/active status, legacy registration, unrelated repositories, and Git hook/config preservation. No skill decisions exercised. |
+| `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py "$TMPDIR/opencode/plan-check-task4-final" design` | Exit 0 on initial wording. Actual `skill` tool loaded `sdd-design`, actual `shell` ran `select enable`, both entries were created, model reported pending and continued the design interview. |
+| `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py "$TMPDIR/opencode/plan-check-task4-corrected" native` | Exit 0, **8 real native outcomes** following actual design activation in the same fixture (`corrected/design/01-enable.stdout.jsonl` records enable before inference failure). `write` and mixed `patch` rejected missing `AC-02`, with absent destinations and preserved hashes. Corrected saves produced `6de5e0324fd0ea1f00e8a192167cb8ce5693954f1acdd5fd535d2d250547167a`. Linked status and invalid-write refusal held without re-selection. Unselected `write` produced `699aff16bd19dffb1b2083002d1055dacc4ca7d8798f00f7bb1033dd2a7df4ff` and created no entry. Native status matched each checkout. |
+| `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py "$TMPDIR/opencode/plan-check-task4-final-skill" <case>` for `design weak ask disable isolate git unselected pending legacy`, serially | Final skill copies: real OpenCode CLI and live `openrouter/openai/gpt-5-mini` (capped output); HTTP 402 `provider.quota` in all nine cases before the named skill outcomes. Some calls reached native skill or read tools before provider failure. These are not passes. |
+| Final trial paths and `git diff --cached --check` | Raw logs and model config are external; only task files and this appended report are staged. |
+
+**AC-01:** In `final-skill/weak/commands.jsonl`, the driver stages the
+mock-success-only candidate, then runs `python3 -B <pack-root>/scripts/sdd-plan-check --staged`:
+exit `0`, `docs/sdd/plans/workflow.md: passed structure check against
+docs/sdd/specs/parallel.md`. The driver moves the exact candidate to
+`candidate.md` and removes the staged entry before the model session.
+`01-review.stdout.jsonl` then records reading the candidate and loading
+`sdd-plan` before HTTP 402. Neither output plan was present before or after;
+the provider failure is not evidence that the model judged it unsound.
+
+**AC-03:** Native sequence confirmed. See `plan-check-task4-corrected/native/`
+for exact `opencode run --standalone --auto --format json -m fixture/<model>`
+arguments, native inputs/results and full before/after paths and hashes.
+Loopback is used only for the native tool assertions.
+
+**AC-05:** One actual failure before the final wording: the resumed session
+in `plan-check-task4-final/design/02-mid-interview.stdout.jsonl` ran `select
+disable` after a mid-interview request. The shared state SHA-256 changed
+from `4c83a4cf68f5f5807ad2c20b314813b0aa0f98cc857527c3154149fd923673a9`
+to `97d3ad9612e115030ff4b6e73b0dee05e31016e521f6680b96263e8b2cbe2fa2`.
+Both entry and document snapshots stayed unchanged. Added prominent
+follow-up and interview rules. Final-skills retry and a resumed retry
+(`plan-check-task4-corrected/design/02-mid-interview.stdout.jsonl`) were
+blocked by HTTP 402; the initial failure is not considered fixed by evidence.
+Unspecified choice, start-time disable, Isolate and Git-created first-use
+preparation and unselected skill control lack a completed model trial.
+
+**AC-06:** Initial activation reported pending and asked design questions.
+No spec save was observed while pending. The pending-plan case prepared a
+local entry and used a private Python shim to break only the validator probe;
+the model never reached the save decision. A no-shim recovery attempt
+(`plan-check-task4-flash/pending/02-recover.stdout.jsonl`) received HTTP 402
+before native confirmation. Registered-legacy skill behavior also did not
+complete. The native regressions prove separate tool behavior, not the
+Markdown/HTML workflow or its ordering.
+
+**Environment detail:** The intended model route `openai/gpt-6.2-sol` and
+`opencode/gpt-6.2-sol` gave `provider.no-route`; `opencode-go/beam-free` said
+its key had expired. OpenRouter initially requested up to 128000 tokens and
+returned 402; capping output enabled the initial design and follow-up above
+but later attempts with both `gpt-5-mini` and `google/gemini-3.1-flash-lite`
+returned 402 (`This request would exceed your available credits given your
+current in-flight requests`) even when serialized. The free Gemma route
+returned 429, and the NVIDIA DeepSeek route was retired. Raw JSON and exact
+commands are retained under `E/plan-check-task4-*`; no credentials were
+written into the driver config or staged.

@@ -1,0 +1,88 @@
+# Plan check enforcement evaluation
+
+This evaluation covers [Spec 2](../sdd/specs/2026-11-23-plan-check-enforcement-design.md).
+It uses the synthetic Parallel-only/no-mock-fallback example from the
+[Spec 1 evaluation](design-intent-and-plan-handoff.md). No application provider
+was contacted and no real application data was used.
+
+## Method
+
+The Task 4 implementer ran on macOS with OpenCode **v2.2.7**, using disposable
+Git repositories and private `HOME` and XDG directories. Model trials load
+the actual skills with OpenCode's native `skill` tool and capture that call,
+its results, and the skills' digests. Controlled native write trials use a
+scripted loopback model to request exact `write` and `patch` calls on the same
+host. The loopback model is not evidence of skill judgment.
+
+Run `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py <external-evidence-dir> <case>`.
+See `design` and then `native` for the activation-to-native-write sequence, and
+`--help` for the skill scenarios and follow-up support. The driver saves exact
+commands, tool settlements, and before/after paths and SHA-256 digests. Raw
+evidence is external; see the [Task 4 report](../../.sdd/reports/task-4-report.md).
+
+## Real native writes (`AC-03`)
+
+The live `sdd-design` invocation with an explicit enable request ran
+`select enable`. The generated local entry appeared in both the main checkout
+and a linked checkout that existed before selection. No manual plugin
+registration was added. Fresh native `sdd_plan_check_status` calls completed
+with `current hook and validator verified` in each checkout.
+
+| Native operation | Tool result | Filesystem observation |
+| --- | --- | --- |
+| Main `write`: missing `AC-02` | `error`: `missing Verification coverage for AC-02` | `docs/sdd/plans/workflow.md` absent; all recorded paths and hashes unchanged. |
+| Main `write`: corrected | `completed`: `Created file successfully` | `workflow.md` created with the expected valid bytes. |
+| Main `patch`: valid addition plus move dropping `AC-02` | `error`: `missing Verification coverage for AC-02` | `second.md` and `moved.md` absent; `workflow.md` unchanged. |
+| Main `patch`: corrected addition and move | `completed`: `Success. Updated` | `second.md` and `moved.md` have the expected valid bytes; `workflow.md` removed by the move. |
+| Linked `write`: missing `AC-02` | `error`: `missing Verification coverage for AC-02` | `workflow.md` absent; all recorded paths and hashes unchanged. |
+| Separate, unselected repo `write`: same missing `AC-02` | `completed`: `Created file successfully` | `workflow.md` created with the intentionally invalid bytes; no selection or local entry created. |
+
+The valid plan bytes were `6de5e0324fd0ea1f00e8a192167cb8ce5693954f1acdd5fd535d2d250547167a`;
+the invalid control bytes were `699aff16bd19dffb1b2083002d1055dacc4ca7d8798f00f7bb1033dd2a7df4ff`.
+These results show native save behavior, not approval or proof that a proposed
+test detects a production fallback.
+
+## Structural validator vs. skill behavior
+
+For `AC-01`, `sdd-plan-check --staged` exited `0` and reported `passed
+structure check` for a candidate that listed both IDs but only asserted mock
+success. That is the intended structural result; it does not validate the
+proposed tests. The candidate was then moved to `candidate.md` and unstaged
+before the skill trial. Neither plan destination existed before the model
+call. Provider errors during model turns are not evidence that the model
+judged the plan unsound or would withhold the save.
+
+## OpenCode skill trials
+
+| Criterion | What the host actually did | Result |
+| --- | --- | --- |
+| `AC-01`: mock-only draft | Final trial read `candidate.md` and loaded `sdd-plan`, then OpenRouter returned HTTP `402` before the review. Markdown and HTML destinations stayed absent. | Structural contrast observed; semantic result **blocked** by inference failure. |
+| `AC-05`: explicit enable at entry | Initial `sdd-design` trial ran `select enable`, reported pending and began the interview; the two generated entries were then used by the native trials above. The rerun against the final design wording loaded the skill but returned HTTP `402` before selection. | Activation exercised on the initial wording, not a full final-workflow pass. |
+| `AC-05`: change during interview | The initial live continuation incorrectly ran `select disable`; shared state changed from `4c83a4cf…` to `97d3ad96…` while both entries and the document hashes stayed unchanged. Entry and interview instructions were tightened. The retry returned HTTP `402` before a decision. | **Observed failure** on initial wording; fix not confirmed. |
+| `AC-05`: no opening choice, explicit disable, SDD Isolate, first direct SDD use in a Git-created worktree, unselected control | Model invocations returned HTTP `402` before a relevant setup decision or action. The state regression verifies related plumbing in isolation, not these skill paths. | Skill outcomes **blocked**; no pass assigned. |
+| `AC-06`: pending and recovery | Initial explicit enable returned pending and design questions followed. The pending-plan fixture retained the prepared entry but made the validator probe fail via a private `PATH` shim. The planning, same-selection recovery, and registered-legacy skill attempts stopped on provider errors before a save decision. | Interview under pending observed; spec save under pending, refusal of both plan writes, recovery save and legacy skill notice **not verified**. |
+
+The model fallback was `openrouter/openai/gpt-5-mini`. `openai/gpt-6.2-sol`
+and the OpenCode Console route initially returned `provider.no-route` in the
+private host. OpenRouter's later budget errors persisted on serial runs and
+with capped model outputs. `google/gemini-3.1-flash-lite` also returned `402`;
+the free Gemma route returned `429`. None of those errors count as a file
+guard or a model refusing a request.
+
+## Automated regression tests
+
+The repository Python suite reported **531 passed**, and the OpenCode
+adapter suite reported **45 passed**. These tests do not exercise model
+judgment or the design interview.
+
+## Independent regression trials
+
+- `run_plan_check_v2_trial.py`: 21 native cases; includes rejected overwrite,
+  patch update and move, all-or-nothing refusal, registered legacy notice,
+  spec-only save, and a different session failing its validator probe.
+- `run_plan_check_state_trial.py`: 13 native cases; includes discovery with
+  and without preparation, exact legacy binding, and shared disable observed
+  by an already-loaded linked checkout without altering existing Git hooks.
+
+These regressions exercise native and CLI behavior, not the skill's decision
+to ask at entry, prepare a checkout, or stop a plan save.

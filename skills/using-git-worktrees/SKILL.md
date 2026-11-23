@@ -63,7 +63,7 @@ Honor any existing declared preference without asking. If the user declines cons
 
 #### 1a. Native Worktree Tools (preferred)
 
-The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree`, `WorktreeCreate`, a `/worktree` command, or a `--worktree` flag. If you do, use it and skip to Step 2.
+The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree`, `WorktreeCreate`, a `/worktree` command, or a `--worktree` flag. If you do, use it and continue at Step 1c.
 
 Native tools handle directory placement, branch creation, and cleanup automatically. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
 
@@ -113,6 +113,20 @@ cd "$path"
 ```
 
 **Creation failure:** If `git worktree add` fails — permission, sandbox denial, unusable path — stop. Report the failure and the attempted path. Ask the human to choose an alternative isolation mechanism or explicitly allow work in the current checkout. Do not run setup, tests, or edits in place without that permission. An explicit instruction from the human that already allows in-place work in this session is the only exception; a creation failure is not permission.
+
+#### 1c. Prepare the plan check for a new SDD checkout
+
+Immediately after successful Isolate creation (native or Git) for SDD, run
+`python3 -B <pack-root>/scripts/sdd-plan-check-state prepare` with the **new
+checkout** as the working directory. Use the directory returned by the native
+tool or the path just created by Git, not the checkout you left. `<pack-root>`
+is the directory containing `skills/` and `scripts/`. Do not ask again or run
+`select`. Unselected or disabled repos are left unprepared.
+
+Report preparation failures and any reload needed to confirm live activation;
+use `<pack-root>/skills/sdd/references/plan-check.md` for recovery. Preparation
+is not proof of activation and is not an extra gate for project setup. This
+step is only for successful creation in Isolate, not Attach, reuse, or browsing.
 
 ### Step 2: Project Setup
 

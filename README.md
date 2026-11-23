@@ -93,7 +93,72 @@ array, silently enforces nothing.
 
 The built-in OpenCode `write` tool has no `bootstrap_paths` argument. For a missing or metadata-less Target companion, the plugin invokes the bounded `bootstrap` check internally before the write, so no host-specific argument is required.
 
-`html-docs doctor` still reports the V1 registration path for setup diagnosis. The host registrations are opt-in. The pack does not install host configuration automatically. The examples live under `adapters/`; copy or link the required adapter and registration into the consuming repository without changing the paths expected by `html-docs doctor`.
+`html-docs doctor` still reports the V1 registration path for setup diagnosis. HTML host registrations are opt-in and are not installed automatically. The examples live under `adapters/`; copy or link the required adapter and registration into the consuming repository without changing the paths expected by `html-docs doctor`. The separate plan check below prepares its own registration after you opt in.
+
+## Plan Check
+
+At the start of `sdd-design` in OpenCode V2, ask to **enable the plan check**
+or **disable the plan check** in the opening request, or answer the setup
+question before the interview. This is the only point at which the selection
+changes. Unselected is disabled. Enable prepares the current checkout and
+existing linked worktrees without manual plugin registration. SDD prepares
+later worktrees created through its isolation flow at creation, and Git-created
+worktrees at their first SDD startup. A direct edit before this preparation
+is not protected.
+
+The choice and any legacy registrations live in `sdd-plan-check.json` in the
+Git common directory and are shared across linked worktrees, not clones.
+The generated `.opencode/plugins/sdd-plan-check/index.ts` is checkout-local
+and excluded via Git's local `info/exclude`; don't force-add it. No global
+configuration, existing registration, or Git hook is overwritten.
+Disabling leaves the generated files in place but takes effect on the next
+target write, even in an already-loaded worktree.
+
+The statuses are **disabled**, **activation pending**, and **enabled**.
+From the consuming checkout, inspect or repair without changing the choice:
+
+```bash
+python3 -B <pack-root>/scripts/sdd-plan-check-state status --json
+python3 -B <pack-root>/scripts/sdd-plan-check-state prepare
+```
+
+The CLI reports local preparation, not live activation. Resolve any reported
+collision or ignore override without overwriting existing settings, then
+retry `prepare`. If the tool is missing or fails, address its diagnostic and
+use OpenCode's `/reload` or reopen in the target checkout. Only a successful
+`sdd_plan_check_status` call in that checkout and session confirms the hook
+and validator. Pending does not block design or spec saves, but `sdd-plan`
+does not save either file of an in-scope plan until confirmation. Once active
+it saves the Markdown with native `write` or `patch`; it does not bypass a
+refusal.
+
+For an individual spec approved before adoption with no acceptance contract,
+review the exact Markdown bytes and explicitly confirm their SHA-256 before
+registering the spec from the consuming checkout:
+
+```bash
+python3 -B <pack-root>/scripts/sdd-plan-check-state register-legacy \
+  'docs/sdd/specs/<spec>.md' --confirm-sha256 '<reviewed-sha256>'
+```
+
+Only the matching path and bytes skip the condition-ID check. Keep manual
+coverage review and the existing approval process. Do not modify old specs to
+register them.
+
+To check staged plan Markdown explicitly, regardless of OpenCode selection:
+
+```bash
+python3 -B <pack-root>/scripts/sdd-plan-check --staged
+```
+
+This reads plans and their referenced specs from the index, not unstaged
+edits. It exits `0` for a pass or skip (see the diagnostic), `1` for invalid
+documents, and `2` for an operational error. You can call it from CI or an
+existing Git hook; no Git hook is installed. OpenCode's save guard covers only
+changed plan Markdown via `write` or `patch`, not deletion-only edits, specs
+saved alone, shell writes, external editors, other tools, or other hosts. The
+check verifies structure and ID coverage, not the quality of verification,
+approval of the spec, or completion of a Task.
 
 ## Design History
 

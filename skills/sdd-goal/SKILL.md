@@ -8,6 +8,9 @@ argument-hint: "<completion condition>"
 
 Announce: "I'm using sdd-goal."
 
+Follow the startup step in `<pack-root>/skills/sdd/references/plan-check.md` in
+the consuming checkout.
+
 This is the portable analog of Claude Code `/goal`: a condition, then keep working until it holds. It does not install a Stop hook and does not replace Claude Code's native `/goal` overlay.
 
 ## Condition

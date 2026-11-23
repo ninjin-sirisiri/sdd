@@ -11,6 +11,7 @@ Do not invoke Superpowers subagent-driven-development. Do not pin a model name. 
 
 ## Preconditions
 
+- Follow the startup step in `<pack-root>/skills/sdd/references/plan-check.md` in the consuming checkout.
 - Require the human to specify the approved plan file path. If missing, stop and ask for it. Use that path throughout; do not discover a newer plan or substitute another one.
 - If `.gitignore` has no `.sdd/` line, append it and commit only `.gitignore`.
 - Scan the plan once for contradictions or Global Constraints conflicts. Ask them in one batch. If none, say nothing.

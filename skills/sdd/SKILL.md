@@ -33,6 +33,11 @@ Format templates live at `<pack-root>/docs/formats/`. Scripts live at `<pack-roo
 
 Do not run sdd-execute without a plan file. Do not run architectural implementation without a spec file.
 
+When the routed SDD skill owns startup, let that skill handle plan-check setup
+once; do not repeat `sdd-design`'s entry question. For work handled here without
+a routed SDD skill, follow the startup step in
+`<pack-root>/skills/sdd/references/plan-check.md`.
+
 ## Judgment
 
 Confirm with the human only for unagreed user-facing behavior, permissions and

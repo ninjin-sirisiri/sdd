@@ -20,6 +20,10 @@ If the request is any of the following, stop. Do not touch git. Do not create a 
 
 Do not call `gh pr create` or `gh pr merge` at any later step.
 
+For the initial checkout only, follow the startup step in
+`<pack-root>/skills/sdd/references/plan-check.md`; do not use the Attach path
+as a plan-check setup trigger.
+
 ## Evaluate
 
 Use receiving-code-review. Do not implement unsound items.

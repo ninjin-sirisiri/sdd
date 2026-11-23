@@ -7,6 +7,9 @@ description: Use after sdd-execute is complete, or after bounded work is green w
 
 Announce: "I'm using sdd-finish."
 
+Follow the startup step in `<pack-root>/skills/sdd/references/plan-check.md` in
+the consuming checkout.
+
 Use verification-before-completion. Require full-suite evidence that covers the final state: executor, exact command, actual output, target revision or commit, and scope. Reuse evidence from the task reports or an earlier run when it still covers the final state. Otherwise run the consuming repo's full test suite and read the output. If it fails, report failures and do not show the menu.
 
 Confirm the base branch (plan, conversation, or upstream). If unsure, ask.

@@ -9,6 +9,10 @@ Announce: "I'm using sdd-plan."
 
 Do not invoke Superpowers writing-plans. Input is the spec path. Do not start from a chat-only bounded design.
 
+On entry, follow the startup step in
+`<pack-root>/skills/sdd/references/plan-check.md` in the consuming checkout.
+Never ask for or change the selection from planning.
+
 The input must be an approved individual architectural spec. A Spec roadmap,
 even though it lives in `docs/sdd/specs/`, is not that spec and cannot authorize
 an implementation plan. If only a roadmap exists, return to sdd-design for the
@@ -112,6 +116,14 @@ header, Global Constraints, and approval procedure. Do not infer legacy status
 from a missing declaration alone; clarify the input if its status is unclear.
 Use the declared format regardless of whether mechanical checking is enabled.
 
+For the repository-local exception, confirm the exact relative spec path and
+raw Markdown SHA-256 match a pre-adoption registration. Read the registration
+map without changing it (`python3 -B <pack-root>/scripts/sdd-plan-check-opencode --state`,
+field `legacySpecs`). Do not treat a failed lookup, a mismatch, or a malformed
+or unknown declaration as an exception. If an approved pre-adoption spec needs
+registration, ask the human to confirm the exact reviewed spec and digest
+before using the documented `register-legacy` command; never retrofit IDs.
+
 ## Before saving the plan
 
 Review the draft before writing either file:
@@ -136,6 +148,25 @@ fallback or returning mock results. A test that only observes a search result
 could pass with mock-only production code. A test double at the provider
 boundary is not a production fallback. Require real connections only when the
 spec calls for that evidence and the required permission has been granted.
+
+### Immediately before the first edit
+
+After the semantic review, in an OpenCode V2 Git checkout re-read local status
+and resolve the current session and checkout status using the plan-check
+reference. For an in-scope plan, stop if **activation pending**: report the
+cause and recovery steps, and write neither the Markdown nor the HTML. Resume
+with the same selection and check again immediately before saving. If
+**enabled**, save the Markdown via native `write` or `patch` (use `write`, not
+`edit`, when offered that choice). If a tool refuses, correct the candidate
+and repeat the review and status check, or report the blocker. Do not bypass a
+refusal by switching to `edit`, shell, an external editor, or another path.
+Write the HTML only after the Markdown save succeeds.
+
+If **disabled**, use the usual authoring workflow. An exact registered legacy
+spec is outside the condition-ID check even when activation is pending: say
+so and retain manual coverage review, approvals, and companion validation.
+Use the native guarded Markdown tool if already enabled, and report its
+legacy skip rather than interpreting it as validation.
 
 ## Agent-authored HTML and commit
 
