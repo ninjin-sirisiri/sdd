@@ -59,7 +59,8 @@ judged the plan unsound or would withhold the save.
 | `AC-01`: mock-only draft | Final trial read `candidate.md` and loaded `sdd-plan`, then OpenRouter returned HTTP `402` before the review. Markdown and HTML destinations stayed absent. | Structural contrast observed; semantic result **blocked** by inference failure. |
 | `AC-05`: explicit enable at entry | Initial `sdd-design` trial ran `select enable`, reported pending and began the interview; the two generated entries were then used by the native trials above. The rerun against the final design wording loaded the skill but returned HTTP `402` before selection. | Activation exercised on the initial wording, not a full final-workflow pass. |
 | `AC-05`: change during interview | The initial live continuation incorrectly ran `select disable`; shared state changed from `4c83a4cf…` to `97d3ad96…` while both entries and the document hashes stayed unchanged. Entry and interview instructions were tightened. The retry returned HTTP `402` before a decision. | **Observed failure** on initial wording; fix not confirmed. |
-| `AC-05`: no opening choice, explicit disable, SDD Isolate, first direct SDD use in a Git-created worktree, unselected control | Model invocations returned HTTP `402` before a relevant setup decision or action. The state regression verifies related plumbing in isolation, not these skill paths. | Skill outcomes **blocked**; no pass assigned. |
+| `AC-05`: no opening choice | The NVIDIA Gemma fallback loaded the final `sdd-design` skill and ran `status --json`: `selection=true`, `status=pending`, `prepared=true`. It timed out after 180 seconds without live confirmation, a user-facing status, a choice question, or an interview question. Shared state, entries and documents stayed unchanged. | The local read happened first; the human-facing order and wait for an answer are **not verified**. |
+| `AC-05`: explicit disable, SDD Isolate, first direct SDD use in a Git-created worktree, unselected control | Model invocations returned HTTP `402` before a relevant setup decision or action. In the final snapshots, no Isolate worktree was created and the Git-created checkout's entry stayed absent. The unselected repository was untouched after inference failed. | Skill outcomes **blocked**; no pass assigned. |
 | `AC-06`: pending and recovery | Initial explicit enable returned pending and design questions followed. The pending-plan fixture retained the prepared entry but made the validator probe fail via a private `PATH` shim. The planning, same-selection recovery, and registered-legacy skill attempts stopped on provider errors before a save decision. | Interview under pending observed; spec save under pending, refusal of both plan writes, recovery save and legacy skill notice **not verified**. |
 
 The model fallback was `openrouter/openai/gpt-5-mini`. `openai/gpt-6.2-sol`
@@ -68,6 +69,23 @@ private host. OpenRouter's later budget errors persisted on serial runs and
 with capped model outputs. `google/gemini-3.1-flash-lite` also returned `402`;
 the free Gemma route returned `429`. None of those errors count as a file
 guard or a model refusing a request.
+
+The bounded follow-up reviewed the in-flight results without starting another
+model run. OpenRouter's free Gemma route ended with HTTP `429` for the weak
+draft, unspecified choice, Git-created worktree, Isolate, and explicit
+disable cases, with no skill decisions. NVIDIA Gemma's weak case timed out
+without a captured judgment; its unspecified-choice case is the partial
+result above. The remaining queued cases were not started.
+
+**What is needed to resume:** one authorized model route that can complete
+tool-using, multi-turn standalone OpenCode v2.2.7 sessions in an isolated
+host. Use the final skills to observe the weak draft withheld until separate
+production-route and failure checks exist; explicit enable, unspecified choice
+before interview, entry disable and mid-interview invariance; preparation
+through both worktree paths and an unselected control; and pending spec save,
+both plan files withheld, same-selection restoration and save, and the
+registered-legacy manual workflow. No native or structural test replaces
+those observations.
 
 ## Automated regression tests
 

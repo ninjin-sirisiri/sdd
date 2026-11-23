@@ -276,3 +276,47 @@ current in-flight requests`) even when serialized. The free Gemma route
 returned 429, and the NVIDIA DeepSeek route was retired. Raw JSON and exact
 commands are retained under `E/plan-check-task4-*`; no credentials were
 written into the driver config or staged.
+
+### Bounded follow-up — final-revision evidence review
+
+**BLOCKED.** Task 4 implementer reviewed captured macOS / OpenCode v2.2.7
+evidence against implementation commit `cedb8ca`; no workflow code or
+canonical specification changed in the follow-up.
+
+- For the nine `E/plan-check-task4-final-skill/*` cases, compared the saved
+  skill and reference digests with the corresponding working files, and
+  the `before` and `after` maps in every `*.evidence.json`. All hashes
+  matched the final instructions; all nine snapshots were unchanged. The
+  corresponding `*.stdout.jsonl` files all ended HTTP 402. No final-revision
+  semantic judgment, interview decision, worktree preparation, or plan save
+  can be inferred from those snapshots.
+- The inherited command
+  `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py "$TMPDIR/opencode/plan-check-task4-nvidia-gemma" <case> --model nvidia/google/gemma-4-31b-it --key-env NVIDIA_API_KEY`
+  timed out after 180 seconds for `weak` (no captured judgment). For `ask`,
+  `01-ask.stdout.jsonl` records actual `skill` loading and a completed
+  `shell` call to `python3 -B <pack-root>/scripts/sdd-plan-check-state status --json`.
+  Output: `selection=true`, `status=pending`, `prepared=true`. The command
+  record has exit `124`; there is no subsequent hook confirmation, user-facing
+  status, choice question or interview. Evidence shows identical snapshots,
+  and matching final `sdd-design` and reference hashes. This confirms only
+  the ordering of the local read, not the unspecified-choice workflow.
+- The inherited OpenRouter free route
+  `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py "$TMPDIR/opencode/plan-check-task4-free" <case> --model 'openrouter/google/gemma-4-31b-it:free'`
+  settled with HTTP 429 for `weak`, `ask`, `git`, `isolate` and `disable`;
+  no edit, question, or skill judgment appears in their streams. Stopped
+  the two inherited loop controllers without terminating the active case
+  processes; their final artifacts were included after they settled.
+  Remaining queued cases were not started. No viable route was demonstrated,
+  so no new model run, credential install, config change, or integration.
+
+Still missing: **AC-01**, actual rejection of mock-only verification before
+save and separate production routing and non-fallback checks; **AC-05**,
+final-revision explicit start enable and disable, status then question with
+no opening choice, unchanged selection during an interview, both worktree
+preparation paths, and an unselected SDD control; **AC-06**, interview/spec
+save under pending, refusal of both plan files, live confirmation then save
+on the same selection, and the registered-legacy notice/manual workflow.
+The earlier mid-interview failure remains unresolved by evidence. The
+minimal requirement to resume is an authorized model route with enough
+availability to finish tool-using, multi-turn OpenCode v2.2.7 standalone
+sessions in disposable fixtures. The earlier native AC-03 result stands.
