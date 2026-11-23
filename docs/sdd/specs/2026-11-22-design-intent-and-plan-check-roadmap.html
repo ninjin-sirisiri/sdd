@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:2155a0df04a21b2dc7ca629f4b14793112f84207ace30d17cf429d48fa8d4edf">
+  <meta name="sdd-source-digest" content="sha256:7c4c84ddd20e461e3d821cce16a5fe4cf2c24a79f2233d8e16d74c2f230f1138">
   <title>設計の合意を plan に引き継ぐためのロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -44,7 +44,7 @@
         <h2 id="spec-の分割と設計順">Spec の分割と設計順</h2>
         <section>
           <h3 id="spec-1--設計面談と-plan-の引き継ぎ">Spec 1 — 設計面談と plan の引き継ぎ</h3>
-          <p class="metadata"><strong>状態:</strong> <a href="2026-11-22-design-intent-and-plan-handoff-design.md">Spec 1 の設計文書</a>を作成済み。レビュー待ち。</p>
+          <p class="metadata"><strong>状態:</strong> <a href="2026-11-22-design-intent-and-plan-handoff-design.md">Spec 1 の設計文書</a>に沿った実装と試用結果を <code>main</code> に反映済み。</p>
           <ul>
             <li>重要な未決事項は、意味のある選択肢・おすすめ・理由を示して確認し、自由回答も受け付ける。独立した論点はまとめ、依存する論点は回答後に聞く。質問数のノルマや、確定済み事項の聞き直しは設けない。</li>
             <li>今回の完了条件と、それを満たすために必要な前提・許可を区別する。未確定の前提・許可を理由に、条件を弱めたり、代替や延期を合意済みにしたりしない。今回の必須要件に必要な許可が未決なら、spec の保存を止める。</li>
@@ -54,7 +54,7 @@
         </section>
         <section>
           <h3 id="spec-2--validatoropencode-hookリポジトリ単位の有効化">Spec 2 — validator・OpenCode hook・リポジトリ単位の有効化</h3>
-          <p class="metadata"><strong>状態:</strong> 未作成。Spec 1 の文書契約に依存する。</p>
+          <p class="metadata"><strong>状態:</strong> <a href="2026-11-23-plan-check-enforcement-design.md">Spec 2 の設計文書</a>を作成済み。レビュー待ち。</p>
           <ul>
             <li>共通 validator で条件と Task・検証の対応を検査する。対応が欠けた新規 plan を OpenCode の対象書き込み経路で保存前に拒否し、同じ検査を Git 側でも実行できるようにする。初回の保存拒否は OpenCode で実機確認する。</li>
             <li><code>sdd-design</code> に「チェックを有効化したい」と伝えれば、手作業で設定を編集せず、対象リポジトリの自分の環境だけに導入できる。同じリポジトリの別 worktree では有効化のやり直しを不要にする。</li>
@@ -66,8 +66,8 @@
       <section aria-labelledby="依存関係と未決事項">
         <h2 id="依存関係と未決事項">依存関係と未決事項</h2>
         <ol>
-          <li><strong>次は Spec 1 のレビュー。</strong> Spec 1 が、検査対象となる条件と Task・検証への対応の文書契約を所有する。</li>
-          <li><strong>Spec 2 はその契約の承認後に設計する。</strong> Spec 2 は契約を参照して検査し、独自の要件定義は持たない。保存前に拒否できる書き込み経路、Git 側で補完する範囲、有効化の状態を確認する方法、新形式の記載漏れと旧形式の区別は Spec 2 で決める。</li>
+          <li><strong>先に Spec 1 で文書契約を定める。</strong> Spec 1 が、検査対象となる条件と Task・検証への対応の文書契約を所有する。</li>
+          <li><strong>次に Spec 2 でその契約の検査を設計する。</strong> Spec 2 は契約を参照して検査し、独自の要件定義は持たない。保存前に拒否できる書き込み経路、Git 側で補完する範囲、有効化の状態を確認する方法、新形式の記載漏れと旧形式の区別は Spec 2 が定める。次は Spec 2 のレビュー。</li>
         </ol>
       </section>
       <section aria-labelledby="対象外">
