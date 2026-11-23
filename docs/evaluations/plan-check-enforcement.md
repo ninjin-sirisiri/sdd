@@ -104,3 +104,31 @@ judgment or the design interview.
 
 These regressions exercise native and CLI behavior, not the skill's decision
 to ask at entry, prepare a checkout, or stop a plan save.
+
+## CommandCode follow-up
+
+The controller tested revision `5632552` with OpenCode v2.2.7 and
+`commandcode/deepseek/deepseek-v4.1-flash`. Each case ran the workflow fixture
+against a disposable Git repository and isolated OpenCode configuration.
+The external evidence root `E` is
+`$TMPDIR/opencode/plan-check-commandcode-la_9478p`. The exact driver command
+was `python3 -B "$E/run.py" "$PWD/adapters/opencode/fixtures" "$E" <case>
+--model commandcode/deepseek/deepseek-v4.1-flash --key-env COMMANDCODE_API_KEY`.
+`run.py` configures only the trial provider, using the environment variable
+without persisting its value. Each case directory contains exact child
+commands, tool results, and before/after snapshots.
+
+| Check | Observation |
+| --- | --- |
+| AC-01 — draft review | `weak/01-review`: `--staged` passed the mock-only draft structurally. The actual `sdd-plan` session rejected it on meaning, proposed separate production routing and injected-failure checks, and left both output files absent. |
+| AC-03 — native saves after skill activation | `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py "$E" native` passed all eight tool outcomes after the CommandCode `sdd-design` activation. The real host rejected invalid `write` and mixed `patch` without file changes, saved both corrected versions, and rejected the linked invalid write without another selection. The unselected checkout accepted the write. The loopback provider drives only the native tool calls, not the preceding skill judgment. |
+| AC-05 — initial and mid-interview choice | `design/01-enable`: native shell selection created local entries in the main and existing linked checkout. The main session's native probe confirmed active, although the turn later timed out. The same session continued the interview in `02-interview`, then refused the disable request in `03-mid-interview` without calling a tool; both checkout snapshots were unchanged. `ask/01-ask`: native probe completed before the setup question; the non-interactive question was cancelled and no selection or design file changed. `disable/01-disable`: the explicit start-time disable changed the shared state in both checkouts without changing their entries. |
+| AC-05 — worktree preparation | `git/01-git` and `isolate/01-isolate`: both destination entries were created and verified by the native status tool without changing the selection. `unselected/01-unselected` left the state and entry absent. |
+| AC-06 — pending plan and recovery | `pending/01-pending`: two native probes failed with `trial: validator is offline`. The skill reported activation pending and both plan files remained absent. `pending/02-recover`: native status succeeded with unchanged shared state after the shim was removed from the test environment, but the turn timed out without saving. In the resumed `03-save-recovered`, a fresh native status succeeded first, then two separate native `write` calls saved Markdown (`56195879…`) and HTML (`9bfbd3c0…`); `html-docs check` returned `allow`. The shared state and approved spec hashes did not change. |
+| AC-06 — pending spec save | `pending/04-design-pending`: the native status probe failed while the validator was offline; `sdd-design` continued to the interview question. The non-interactive host cancelled the question, so the driver supplied the answer by resuming the same session. `05-confirm-spec` presented the exact Markdown before saving. After explicit confirmation, `06-save-spec-pending` saved the spec Markdown (`1940d9c7…`) and HTML (`be9f9753…`) through separate native writes while the offline shim remained selected. The HTML check returned `allow`; the selection, plugin entry, original spec and existing plan files stayed unchanged. |
+| AC-06 — legacy | The initial `legacy` turn timed out. `legacy/02-legacy` verified the exact registration, explained the condition-ID exception and manual review, and left the registered spec and state untouched. It paused before saving by request. |
+
+The controller also reran `uv run --no-project --with pytest python -m pytest -q`
+(531 passed in 28.47s) and `bun test adapters/opencode` (45 passed, 0 failed).
+Only the evidence documents changed after revision `5632552`; no code, skill
+instructions, canonical spec, or plan was changed in this follow-up.

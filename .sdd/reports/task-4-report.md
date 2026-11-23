@@ -320,3 +320,20 @@ The earlier mid-interview failure remains unresolved by evidence. The
 minimal requirement to resume is an authorized model route with enough
 availability to finish tool-using, multi-turn OpenCode v2.2.7 standalone
 sessions in disposable fixtures. The earlier native AC-03 result stands.
+## Task 4 — CommandCode verification completed
+
+**DONE.** Controller verification covered the Task 4 implementation at
+`5632552`; the follow-up changes only this report and the tracked evaluation.
+No canonical spec or plan changed, and no shared contract was changed.
+
+- Exact invocation, local evidence paths, outcomes, and scope for AC-01,
+  AC-03, AC-05, and AC-06 are in
+  `docs/evaluations/plan-check-enforcement.md`, “CommandCode follow-up”.
+- The controller ran the full Python suite
+  (`uv run --no-project --with pytest python -m pytest -q`: 531 passed in
+  28.47s), the adapter suite (`bun test adapters/opencode`: 45 passed), and
+  the OpenCode v2.2.7 native trial after real CommandCode skill activation
+  (8 expected tool outcomes with path and byte comparisons).
+- Live skill checks are based on actual tool calls, responses and filesystem
+  snapshots. Cancelled non-interactive questions and timed-out turns are
+  distinguished from the later observations made after resuming.
