@@ -55,18 +55,7 @@ def tool_state(output, tool):
     return matches[0]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("out", type=Path, help="a new evidence directory outside the pack")
-    args = parser.parse_args()
-    out = args.out.resolve()
-    if out == PACK or PACK in out.parents:
-        parser.error("use a directory outside the pack")
-    out.mkdir()
-    version = subprocess.check_output(["opencode", "--version"], text=True).strip()
-    print(version, flush=True)
-    cases = {}
-
+def provider(cases):
     class API(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -79,6 +68,8 @@ def main():
                 case["provider"].append({"path": self.path, "available": available})
                 tool, arguments = case["call"]
                 if tool in available and not any(m["role"] == "tool" for m in messages):
+                    if before_tool := case.pop("before_tool", None):
+                        before_tool(available)
                     tool_calls = [{"index": 0, "id": "call_trial", "type": "function",
                                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]
             packet = {"id": "trial", "object": "chat.completion.chunk", "created": 0, "model": body.get("model")}
@@ -97,7 +88,22 @@ def main():
         def log_message(self, *_):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), API) as server:
+    return API
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path, help="a new evidence directory outside the pack")
+    args = parser.parse_args()
+    out = args.out.resolve()
+    if out == PACK or PACK in out.parents:
+        parser.error("use a directory outside the pack")
+    out.mkdir()
+    version = subprocess.check_output(["opencode", "--version"], text=True).strip()
+    print(version, flush=True)
+    cases = {}
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), provider(cases)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
 
         def run(label, tool, payload, *, expected, text, changed=None, broken=False, unloaded=False, disabled=False,

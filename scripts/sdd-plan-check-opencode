@@ -4,48 +4,12 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-import stat
 import sys
 
 from sddlib.plan_check import is_plan_path, validate_plan
-
-
-def read_regular(root: Path, path: str) -> bytes | None:
-    # Do not follow a symlink introduced between checking the path and opening
-    # it. Directory descriptors also keep traversal relative to this checkout.
-    if os.open not in os.supports_dir_fd:
-        # Windows does not provide openat through Python.
-        candidate = root / path
-        if candidate.resolve() != candidate:
-            raise OSError("symlink in reference path; use regular Markdown in this checkout")
-        try:
-            if not stat.S_ISREG(candidate.lstat().st_mode) or candidate.stat().st_nlink != 1:
-                raise OSError("expected a regular Markdown file")
-            return candidate.read_bytes()
-        except FileNotFoundError:
-            return None
-
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        *parents, name = path.split("/")
-        for parent in parents:
-            child = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd)
-            fd = child
-        file_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-        with os.fdopen(file_fd, "rb") as handle:
-            info = os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise OSError("expected an independent regular Markdown file")
-            return handle.read()
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise OSError(f"cannot open regular Markdown without following symlinks ({exc})") from exc
-    finally:
-        os.close(fd)
+from sddlib.plan_check_files import read_regular
+from sddlib.plan_check_state import load_state
 
 
 def main() -> None:
@@ -87,4 +51,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--state"]:
+        try:
+            state = load_state(Path.cwd())
+        except OSError as exc:
+            sys.exit(str(exc))
+        print(json.dumps({"enabled": state.selection is True, "legacySpecs": state.legacy_specs}))
+    else:
+        main()

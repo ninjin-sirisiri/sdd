@@ -50,6 +50,12 @@ def is_plan_path(path: str) -> bool:
     return _PLAN_PATH.fullmatch(path) is not None
 
 
+def is_spec_path(path: str) -> bool:
+    """Whether a canonical path names an individual spec, not a roadmap."""
+    name = path.rsplit("/", 1)[-1]
+    return bool(_SPEC_PATH.fullmatch(path)) and name != "roadmap.md" and not name.endswith("-roadmap.md")
+
+
 def _display_path(path: str) -> str:
     return path if path.isprintable() else repr(path)
 
@@ -96,8 +102,7 @@ def _spec_reference(lines: list[tuple[int, str]]) -> tuple[int, str]:
         if field is None:
             raise _InvalidDocument("expected one repository-relative path in **Spec:**", line=number)
         path = field[1] or field[2]
-        name = path.rsplit("/", 1)[-1]
-        if not _SPEC_PATH.fullmatch(path) or name == "roadmap.md" or name.endswith("-roadmap.md"):
+        if not is_spec_path(path):
             raise _InvalidDocument(
                 f"{path} is not an individual spec path; use docs/sdd/specs/*.md", line=number
             )
@@ -107,10 +112,14 @@ def _spec_reference(lines: list[tuple[int, str]]) -> tuple[int, str]:
     return reference
 
 
+def _declarations(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    return [(number, line) for number, line in lines if _CONTRACT_MARKER.match(line)]
+
+
 def _conditions(
     path: str, lines: list[tuple[int, str]], *, registered: bool
 ) -> list[str] | None:
-    declarations = [(number, line) for number, line in lines if _CONTRACT_MARKER.match(line)]
+    declarations = _declarations(lines)
     if not declarations:
         if registered:
             return None
@@ -290,6 +299,12 @@ def check_staged(
     cwd: Path, *, legacy_specs: Mapping[str, str] | None = None
 ) -> list[Result]:
     """Select changed plan destinations and read both documents only from the index."""
+    return _check_staged(cwd, lambda _: legacy_specs)
+
+
+def _check_staged(
+    cwd: Path, load_registrations: Callable[[Path], Mapping[str, str] | None]
+) -> list[Result]:
     try:
         root = Path(os.fsdecode(_git(cwd, "rev-parse", "--show-toplevel").removesuffix(b"\n")))
         # Treat renames as deletion + addition: only the destination is a candidate.
@@ -300,10 +315,15 @@ def check_staged(
     except OSError as exc:
         return [Result(Status.ERROR, f"sdd-plan-check: cannot select staged plans: {exc}")]
 
+    paths = [path for path in map(os.fsdecode, changed.split(b"\0")) if is_plan_path(path)]
+    if not paths:
+        return [Result(Status.SKIP, "sdd-plan-check: skipped; no changed staged plans")]
+    try:
+        legacy_specs = load_registrations(root)
+    except OSError as exc:
+        return [Result(Status.ERROR, f"sdd-plan-check: cannot read plan check state: {exc}")]
     results = []
-    for path in map(os.fsdecode, changed.split(b"\0")):
-        if not is_plan_path(path):
-            continue
+    for path in paths:
         try:
             contents = _read_index(root, path)
             if contents is None:
@@ -314,14 +334,16 @@ def check_staged(
         results.append(
             validate_plan(path, contents, lambda ref: _read_index(root, ref), legacy_specs=legacy_specs)
         )
-    return results or [Result(Status.SKIP, "sdd-plan-check: skipped; no changed staged plans")]
+    return results
 
 
 def main(argv: list[str] | None = None) -> int:
+    from .plan_check_state import load_state
+
     parser = argparse.ArgumentParser(description="Check staged SDD plans against the staged spec.")
     parser.add_argument("--staged", action="store_true", required=True)
     parser.parse_args(argv)
-    results = check_staged(Path.cwd())
+    results = _check_staged(Path.cwd(), lambda root: load_state(root).legacy_specs)
     for result in results:
         print(result.diagnostic, file=sys.stderr if result.status == Status.ERROR else sys.stdout)
     return max(result.exit_code for result in results)
