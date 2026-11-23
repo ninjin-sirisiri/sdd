@@ -256,3 +256,38 @@ the first pass. This report replaced it; the old text is in git history at
   for Task 3 as a scope difference.
 - Case C approvals reached resume sessions only through `--append-answer`; every
   resume record has `answer_injected: true` and the composed prompt SHA.
+
+---
+
+## Plan check enforcement — Task 2: Reject invalid native OpenCode writes before mutation (2026-11-23)
+
+**DONE** on base `ee1d51f326993240fda40e2c3df3f7b812a520fb`. This section is appended to the prior plan's report.
+
+### Implementation and Task 3 handoff
+
+- `adapters/opencode/plan_check_v2_plugin.ts`: registers V2 `execute.before` for native `write` and `patch`. It previews the whole selected batch, then throws if any resulting plan fails. The checkout is `ctx.location.project.directory` (not `.canonical`); relative tool paths use `ctx.location.directory`. The status tool, `sdd_plan_check_status`, takes `{}` and returns `Plan check enabled: <checkout> (current hook and validator verified)` only with a fresh same-invocation hook proof and successful validator fixture; a disabled selection is distinct. A missing tool or tool error cannot prove enabled. `SKIP` from a registered legacy spec is surfaced in the successful native tool's output via `execute.after`.
+- `adapters/opencode/plan_check_patch.ts`: read-only preview of the v2.2.7 patch dialect, including moves, repeated hunks, context/EOF, whitespace and punctuation matching, and BOM behavior. The hook validates before handing control back to the unmodified host executor. Native permissions and later formatting remain OpenCode's; this is not a filesystem transaction or a guard against outside tools, concurrent out-of-band writes, or another plugin changing arguments after the hook. Host changes to patch preparation need a parity recheck.
+- `scripts/sdd-plan-check-opencode`: private read-only JSON bridge, invoking Task 1's `is_plan_path` and `validate_plan`; it reads referenced regular Markdown from the checkout and rejects a referenced spec changed in the same patch. `scripts/sdd-plan-check --staged` is untouched.
+- Task 3 can write a **local** entrypoint importing `createPlanCheckV2Plugin` and default-export `createPlanCheckV2Plugin({ loadState })`. `loadState(checkout)` returns or resolves `{ enabled: boolean, legacySpecs?: Record<string, string> }`; throw for unreadable or invalid state, return `{ enabled: false }` for disabled/unselected. The callback is read on each status call and before validating selected changed plan candidates; no state or success is cached across calls. The activation/install policy and `sdd-plan` workflow are still Task 3's responsibility. No canonical premise changed; the specification and dependent restatements are unchanged.
+
+### Verification
+
+Executor: Task 2 implementer in the assigned checkout. Target: the added adapter, helper, Python bridge, and fixtures in this task commit. The host runner uses isolated disposable Git repositories, private HOME/XDG locations, and a scripted loopback provider; no service credentials, project installation, or global configuration edits.
+
+| Command | Actual result and scope |
+|---|---|
+| `bun test adapters/opencode/plan_check_v2_plugin.test.ts` before implementation | Exit 1: missing adapter import, 0 pass. |
+| `bun test --coverage adapters/opencode/plan_check_v2_plugin.test.ts` | Exit 0: 6 passed; 94.84% lines and 92.71% functions across both adapter modules. AC-03/06 hooks, exact candidate/skip behavior, nested location, simultaneous spec edits, symlinks, unsafe candidates, missing Python, cross-session proof refusal, fresh activation and failure states. |
+| `bun test adapters/opencode` | Exit 0: 45 passed in four files, including existing adapter regressions. |
+| `uv run --no-project --with pytest python -m pytest -q` | Exit 0: 517 passed in 25.33s; existing Python regressions, including Task 1's shared validator/staged behavior. |
+| `npm exec --yes --package=typescript --package=@types/bun -- sh -c 'root=$(dirname "$(dirname "$(command -v tsc)")"); tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --allowImportingTsExtensions --skipLibCheck --typeRoots "$root/@types" --types bun adapters/opencode/plan_check_v2_plugin.test.ts'` | Exit 0, no diagnostics; strict check of the new TypeScript modules and tests. |
+| `python3 adapters/opencode/fixtures/run_plan_check_v2_trial.py "$TMPDIR/opencode/plan-check-task2-final-verification"` | Exit 0: 21 cases on **opencode v2.2.7**. Each runs `opencode run --standalone --auto --format json -m fixture/<trial-text-or-gpt-trial> trial-<case>` and asserts the actual native tool settlement and before/after paths and SHA-256 values; the unregistered status control asserts absence from tool discovery. |
+| `git diff --cached --check` | Exit 0, no output; staged task changes. |
+
+Raw evidence is external: `/private/var/folders/1l/g5bm30qs6mq6m4zd0hqj2y4r0000gn/T/opencode/plan-check-task2-final-verification/<case>/` (`evidence.json` with exact inputs, result, checkout, version, state, before/after hashes; `stdout.jsonl` and `stderr.txt`). `adapters/opencode/fixtures/run_plan_check_v2_trial.py` reproduces the cases. Initial provider fixture attempts that emitted no tool call were not counted.
+
+**AC-03 — native save guard.** The fixture omits only `AC-02` (no simulated production fallback); `AC-01` (Parallel on the first call) remains. Native `write` creation and overwrite, and native `patch` addition, fuzzy update, and move all returned `error` with `missing Verification coverage for AC-02` and the candidate path. In the mixed patch, the valid addition `docs/sdd/plans/new.md` and invalid move destination `docs/sdd/plans/moved draft.md` both remained absent. The source `docs/sdd/plans/existing.md` remained at `6de5e0324fd0ea1f00e8a192167cb8ce5693954f1acdd5fd535d2d250547167a` in all rejected cases. As a control, the same fuzzy removal with the guard disabled completed and produced the invalid bytes (`699aff16bd19dffb1b2083002d1055dacc4ca7d8798f00f7bb1033dd2a7df4ff`). The corrected `write` returned `Created file successfully`, and the corrected `patch` returned `Success. Updated` with the add and move; both resulting files were the exact expected valid bytes (`6de5e032…`), and the corrected move removed the source.
+
+Native `patch` with a referenced spec change, native `patch` with unmatched lines, and native `write` with missing Python returned errors (respectively `change docs/sdd/specs/parallel.md in a separate call`, `cannot find expected patch lines`, and `cannot run plan validator … posix_spawn '/nonexistent/sdd-python3'`) without changing paths or hashes. With Python missing, a spec-only `write`, unrelated `notes.txt` patch, byte-identical legacy plan `write`, and deletion-only patch still completed. A separately registered legacy fixture completed with the explicit `verify coverage manually` notice. No Parallel service was called; this verifies document structure and native pre-save behavior only.
+
+**AC-06 — runtime status.** `status-current` completed with `current hook and validator verified`. The independent session `status-other-session-broken` returned a `Plan check pending` error with the missing validator diagnostic despite the preceding success. `status-disabled` returned disabled; a checkout containing only config and no registration did not expose the status tool. All four status cases left plan/spec paths and hashes unchanged. The hook regression additionally rejected a different session reusing the exact successful proof and rejected status execution without a hook proof. Task 3 still owns mapping a missing tool or failed confirmation to the workflow's activation-pending state.

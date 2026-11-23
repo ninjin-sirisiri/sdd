@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Private JSON bridge for the V2 plugin; never writes project files."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+
+from sddlib.plan_check import is_plan_path, validate_plan
+
+
+def read_regular(root: Path, path: str) -> bytes | None:
+    # Do not follow a symlink introduced between checking the path and opening
+    # it. Directory descriptors also keep traversal relative to this checkout.
+    if os.open not in os.supports_dir_fd:
+        # Windows does not provide openat through Python.
+        candidate = root / path
+        if candidate.resolve() != candidate:
+            raise OSError("symlink in reference path; use regular Markdown in this checkout")
+        try:
+            if not stat.S_ISREG(candidate.lstat().st_mode) or candidate.stat().st_nlink != 1:
+                raise OSError("expected a regular Markdown file")
+            return candidate.read_bytes()
+        except FileNotFoundError:
+            return None
+
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        *parents, name = path.split("/")
+        for parent in parents:
+            child = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        file_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        with os.fdopen(file_fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise OSError("expected an independent regular Markdown file")
+            return handle.read()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise OSError(f"cannot open regular Markdown without following symlinks ({exc})") from exc
+    finally:
+        os.close(fd)
+
+
+def main() -> None:
+    request = json.load(sys.stdin)
+    legacy_specs = request["legacySpecs"]
+    root = Path.cwd().resolve()
+    batch = request.get("batch")
+    if batch is None:
+        # Exercise the same validator without requiring any documents to exist.
+        result = validate_plan(
+            "docs/sdd/plans/health.md",
+            b"# Health\n\n**Spec:** `docs/sdd/specs/health.md`\n\n"
+            b"## Task 1: Health\n\n### Verification\n\n- `AC-01`: Check health.\n",
+            lambda _: b"# Health\n\n**Acceptance contract:** `sdd-ac-v1`\n\n"
+            b"## Acceptance Criteria\n\n- `AC-01`: Health check.\n",
+            legacy_specs=legacy_specs,
+        )
+        results = [result]
+    else:
+        changed = set(batch["changedSpecs"])
+
+        def read_spec(path: str) -> bytes | None:
+            if path in changed:
+                raise OSError(f"change {path} in a separate call before saving the plan")
+            return read_regular(root, path)
+
+        results = []
+        for candidate in batch["candidates"]:
+            path = candidate["path"]
+            if not is_plan_path(path):
+                raise ValueError(f"unexpected non-plan path in native validation: {path!r}")
+            results.append(validate_plan(
+                path, candidate["content"].encode("utf-8"), read_spec, legacy_specs=legacy_specs,
+            ))
+    print(json.dumps({"protocol": 1, "results": [
+        {"status": result.status.value, "diagnostic": result.diagnostic}
+        for result in results
+    ]}))
+
+
+if __name__ == "__main__":
+    main()
