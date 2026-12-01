@@ -19,14 +19,14 @@ class PolicyExecutionError(RuntimeError):
     """The common policy CLI could not return a valid result."""
 
 
-def target_source_paths(paths: list[str]) -> list[str]:
+def target_source_paths(paths: list[str], root: Path | None = None) -> list[str]:
     """Select Target Markdown paths for a pre-edit Write operation."""
 
-    root = Path.cwd().resolve()
+    root = (root or Path.cwd()).resolve()
     selected: list[str] = []
     for raw_path in paths:
         try:
-            relative = Path(raw_path).resolve(strict=False).relative_to(root)
+            relative = (root / raw_path).resolve(strict=False).relative_to(root)
         except (OSError, RuntimeError, ValueError):
             continue
         if relative == Path("CONTEXT.md"):
@@ -53,12 +53,13 @@ def target_source_paths(paths: list[str]) -> list[str]:
 def _invoke_cli(
     arguments: list[str],
     input_text: str | None = None,
+    cwd: Path | None = None,
 ) -> dict[str, Any]:
     command = [sys.executable, str(PACK_ROOT / "scripts" / "html-docs"), *arguments]
     try:
         completed = subprocess.run(
             command,
-            cwd=Path.cwd(),
+            cwd=cwd or Path.cwd(),
             input=input_text,
             text=True,
             capture_output=True,
@@ -97,13 +98,19 @@ def _invoke_cli(
     return result
 
 
-def invoke_policy(request: dict[str, Any]) -> dict[str, Any]:
+def invoke_policy(request: dict[str, Any], cwd: Path | None = None) -> dict[str, Any]:
     """Invoke the shared edit policy CLI without involving a shell."""
 
-    return _invoke_cli(["edit-check"], json.dumps(request, ensure_ascii=False))
+    return _invoke_cli(["edit-check"], json.dumps(request, ensure_ascii=False), cwd)
 
 
-def invoke_validation(paths: list[str]) -> dict[str, Any]:
+def invoke_validation(paths: list[str], cwd: Path | None = None) -> dict[str, Any]:
     """Validate current Target companions without treating the event as an edit."""
 
-    return _invoke_cli(["validate", *paths])
+    return _invoke_cli(["validate", *paths], cwd=cwd)
+
+
+def invoke_bootstrap(paths: list[str], cwd: Path | None = None) -> dict[str, Any]:
+    """Ask which companions of existing Target sources may be authored first."""
+
+    return _invoke_cli(["bootstrap", *paths], cwd=cwd)

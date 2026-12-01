@@ -1,0 +1,14 @@
+{
+  "name": "sdd",
+  "description": "Local marketplace for installing the SDD pack in Claude Code",
+  "owner": {
+    "name": "sdd"
+  },
+  "plugins": [
+    {
+      "name": "sdd",
+      "source": "./",
+      "description": "Spec-driven development plus Superpowers TDD, debugging, verification, and review skills"
+    }
+  ]
+}

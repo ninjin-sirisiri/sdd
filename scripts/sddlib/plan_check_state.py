@@ -23,6 +23,9 @@ ENTRY = ".opencode/plugins/sdd-plan-check/index.ts"
 EXCLUDE = "info/exclude"
 RULE = f"/{ENTRY}".encode()
 DIGEST = re.compile(r"[0-9a-f]{64}")
+OPENCODE = "opencode"
+CLAUDE_CODE = "claude-code"
+CONFIRM = "sdd-plan-check-state confirm"
 
 
 @dataclass(frozen=True)
@@ -205,11 +208,15 @@ def _worktrees(root: Path):
     yield from sorted(paths - {root})
 
 
-def _report(root: Path, state: State, *, as_json: bool) -> None:
+def _report(root: Path, state: State, *, as_json: bool, host: str) -> None:
     ready = False
     if not state.selection:
         status = "disabled"
         reason = "explicitly disabled" if state.selection is False else "unselected"
+    elif host == CLAUDE_CODE:
+        # The pack's registered hooks need no per-checkout files.
+        status, ready = "pending", True
+        reason = f"run {CONFIRM} in this Claude Code session; only the hook's own message confirms it"
     else:
         status = "pending"
         try:
@@ -250,7 +257,13 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("--json", action="store_true")
     select = commands.add_parser("select", help="apply the human's choice at sdd-design entry only")
     select.add_argument("choice", choices=("enable", "disable"))
-    commands.add_parser("prepare", help="prepare only this checkout using the existing choice")
+    prepare = commands.add_parser("prepare", help="prepare only this checkout using the existing choice")
+    for command in (status, select, prepare):
+        command.add_argument("--host", choices=(OPENCODE, CLAUDE_CODE), default=OPENCODE,
+                             help="host whose readiness applies; claude-code needs no checkout files")
+    confirm = commands.add_parser("confirm", help="ask the Claude Code hook to confirm activation in this session")
+    confirm.add_argument("--host", choices=(CLAUDE_CODE,), default=CLAUDE_CODE,
+                         help="accepted for symmetry; only Claude Code confirms this way")
     register = commands.add_parser("register-legacy", help="record one explicitly confirmed pre-adoption approved spec")
     register.add_argument("path")
     register.add_argument("--confirm-sha256", required=True, help="attest approval of exactly these reviewed bytes")
@@ -259,7 +272,14 @@ def main(argv: list[str] | None = None) -> int:
         root = _git_path(Path.cwd(), "--show-toplevel")
         common = _common_dir(root)
         if args.command == "status":
-            _report(root, _read_state(common), as_json=args.json)
+            _report(root, _read_state(common), as_json=args.json, host=args.host)
+            return 0
+        if args.command == "confirm":
+            # The attestation must come from the host hook, never from this process.
+            choice = "enabled" if _read_state(common).selection else "disabled"
+            print(f"Local selection for {root}: {choice}.")
+            print("This output is not a confirmation. Only the message attached to this command by the "
+                  "Claude Code PreToolUse hook confirms the plan check; without it, activation is pending.")
             return 0
         with _mutation(common):
             state = _read_state(common)
@@ -273,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
                 _save(common, state, choice)
                 state = choice
             failed = False
-            if state.selection:
+            if state.selection and args.host == OPENCODE:
                 targets = _worktrees(root) if args.command == "select" else (root,)
                 for target in targets:
                     try:
@@ -281,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
                     except OSError as exc:
                         failed = True
                         print(f"Plan check pending: {target}: {exc}; resolve and retry prepare", file=sys.stderr)
-            _report(root, state, as_json=False)
+            _report(root, state, as_json=False, host=args.host)
             return int(failed)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"Plan check pending: {exc}", file=sys.stderr)

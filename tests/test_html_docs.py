@@ -592,6 +592,12 @@ def test_bootstrap_rejects_omitted_and_non_target_paths(tmp_path: Path) -> None:
         assert result(process)["decision"] == "deny"
 
 
+@pytest.fixture(autouse=True)
+def isolated_claude_settings(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Doctor reads the person's Claude Code settings; tests must not.
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config")))
+
+
 def test_doctor_reports_three_registration_states_without_writing(tmp_path: Path) -> None:
     process = run_cli(tmp_path, "doctor")
 

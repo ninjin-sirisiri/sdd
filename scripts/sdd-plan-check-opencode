@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from sddlib.plan_check import is_plan_path, validate_plan
+from sddlib.plan_check import health_check, is_plan_path, validate_plan
 from sddlib.plan_check_files import read_regular
 from sddlib.plan_check_state import load_state
 
@@ -18,16 +18,7 @@ def main() -> None:
     root = Path.cwd().resolve()
     batch = request.get("batch")
     if batch is None:
-        # Exercise the same validator without requiring any documents to exist.
-        result = validate_plan(
-            "docs/sdd/plans/health.md",
-            b"# Health\n\n**Spec:** `docs/sdd/specs/health.md`\n\n"
-            b"## Task 1: Health\n\n### Verification\n\n- `AC-01`: Check health.\n",
-            lambda _: b"# Health\n\n**Acceptance contract:** `sdd-ac-v1`\n\n"
-            b"## Acceptance Criteria\n\n- `AC-01`: Health check.\n",
-            legacy_specs=legacy_specs,
-        )
-        results = [result]
+        results = [health_check(legacy_specs)]
     else:
         changed = set(batch["changedSpecs"])
 

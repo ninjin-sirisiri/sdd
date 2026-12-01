@@ -2,8 +2,8 @@
 
 The store lives at ``<checkout>/.sdd/design-history.sqlite3``. It records the
 raw question text, the options in presentation order, and the value the host
-actually delivered. The model never writes these rows; the OpenCode adapter
-forwards host events and tool results to this module.
+actually delivered. The model never writes these rows; the OpenCode and Claude
+Code adapters forward host events and tool results to this module.
 
 Write access requires a Git precheck: the database and its sidecar files must
 be ignored by Git and must not be tracked. Search never creates or modifies
@@ -29,6 +29,11 @@ SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 SCHEMA_VERSION = 1
 
 HOST = "opencode-v2"
+CLAUDE_HOST = "claude-code"
+
+# Claude Code hooks ship with the pack, so recording needs its own per-checkout
+# opt-in. It lives in the Git directory and can never be committed or cloned.
+CLAUDE_OPT_IN = "sdd-design-history-claude-code"
 
 # Imported past logs are not a host event stream. Their `host` and `source`
 # values must stay distinguishable from every `opencode.*` live source so a
@@ -195,6 +200,57 @@ def git_precheck(checkout: Path | str, db: Path | str | None = None) -> Precheck
         ignored=ignored,
         tracked=tracked,
     )
+
+
+def git_precheck_ok(checkout: Path | str) -> bool:
+    try:
+        git_precheck(checkout)
+    except GitPrecheckError:
+        return False
+    return True
+
+
+def _claude_opt_in_path(checkout: Path | str) -> Path:
+    root = Path(checkout).expanduser()
+    completed = _git(root, ["rev-parse", "--git-path", CLAUDE_OPT_IN])
+    if completed.returncode:
+        raise GitPrecheckError(
+            "not-a-git-checkout",
+            f"design history requires a Git checkout: {root}: {completed.stderr.strip()}",
+        )
+    path = Path(completed.stdout.removesuffix("\n"))
+    return path if path.is_absolute() else root / path
+
+
+def claude_recording_enabled(checkout: Path | str) -> bool:
+    return _claude_opt_in_path(checkout).is_file()
+
+
+def set_claude_recording(checkout: Path | str, enabled: bool) -> dict[str, Any]:
+    """Turn Claude Code recording on or off for one checkout."""
+
+    start = Path(checkout).expanduser().resolve()
+    path = _claude_opt_in_path(start)
+    # Hooks record at the checkout root, whichever directory this ran from.
+    toplevel = _git(start, ["rev-parse", "--show-toplevel"])
+    if toplevel.returncode:
+        raise GitPrecheckError("not-a-git-checkout", f"not a Git work tree: {start}")
+    root = Path(toplevel.stdout.removesuffix("\n")).resolve()
+    if enabled:
+        git_precheck(root)
+        path.write_text(f"enabled {utc_now()}\n", encoding="utf-8")
+    elif path.is_file():
+        path.unlink()
+        # A refused store cannot take the note; recording is off either way.
+        if database_path(root).exists() and git_precheck_ok(root):
+            record_status(
+                {
+                    "checkout": str(root),
+                    "status": STATE_STOPPED,
+                    "detail": "Claude Code recording was disabled",
+                }
+            )
+    return {"status": "ok", "host": CLAUDE_HOST, "checkout": str(root), "enabled": enabled}
 
 
 def _schema_sql() -> str:
@@ -676,6 +732,10 @@ def record_reply(payload: dict[str, Any]) -> dict[str, Any]:
     if state_override is not None and state_override not in ANSWER_STATES:
         raise DesignHistoryError(f"unsupported answer state: {state_override}")
     record_missing = bool(payload.get("recordMissing"))
+    # A host that reports a different state per question sends them by field key.
+    states = payload.get("states") or {}
+    if not isinstance(states, dict) or any(value not in ANSWER_STATES for value in states.values()):
+        raise DesignHistoryError("states must map answer keys to supported answer states")
     recorded: list[str] = []
     omitted: list[str] = []
     unanswered: list[str] = []
@@ -687,6 +747,7 @@ def record_reply(payload: dict[str, Any]) -> dict[str, Any]:
         if not rows:
             raise DesignHistoryError("form is not registered with any question")
         mapped, unregistered = _answer_map_by_question(rows, answers)
+        mapped_states = _answer_map_by_question(rows, states)[0]
         for key in unregistered:
             connection.execute(
                 "INSERT INTO design_omission (form_pk, question_pk, question_id, reason, recorded_at) "
@@ -708,7 +769,7 @@ def record_reply(payload: dict[str, Any]) -> dict[str, Any]:
                 if _insert_answer(
                     connection,
                     int(row["id"]),
-                    state=state_override or STATE_ANSWERED,
+                    state=mapped_states.get(question_id) or state_override or STATE_ANSWERED,
                     value=value,
                     source=source,
                     delivery=delivery,
@@ -1056,6 +1117,27 @@ def record_payload(payload: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def unsettled_forms(checkout: Path | str, session_id: str, host: str) -> list[str]:
+    """Form IDs of one host session that have no recorded outcome. Read-only."""
+
+    root = Path(checkout).expanduser().resolve()
+    path = database_path(root)
+    if not path.exists():
+        return []
+    connection = _connect_readonly(path)
+    try:
+        rows = connection.execute(
+            "SELECT f.form_id FROM design_form f WHERE f.checkout = ? AND f.session_id = ? "
+            "AND f.host = ? AND f.state = ? AND NOT EXISTS ("
+            "SELECT 1 FROM design_question q JOIN design_answer a ON a.question_pk = q.id "
+            "WHERE q.form_pk = f.id) ORDER BY f.id",
+            (str(root), session_id, host, STATE_ACTIVE),
+        ).fetchall()
+    finally:
+        connection.close()
+    return [str(row["form_id"]) for row in rows]
+
+
 def _connect_readonly(path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
@@ -1326,7 +1408,12 @@ def status_report(*, checkout: Path | str, db: Path | str | None = None) -> dict
         "git": None,
         "recorder": None,
         "counts": None,
+        "claudeCode": None,
     }
+    try:
+        report["claudeCode"] = {"enabled": claude_recording_enabled(root)}
+    except GitPrecheckError:
+        pass
     try:
         precheck = git_precheck(root, db)
         report["git"] = {
@@ -1366,6 +1453,7 @@ __all__ = [
     "GitPrecheckError",
     "PrecheckResult",
     "ANSWER_STATES",
+    "CLAUDE_HOST",
     "HOST",
     "IMPORT_HOST",
     "IMPORT_LOG_LIMIT_BYTES",
@@ -1377,6 +1465,7 @@ __all__ = [
     "STATE_PARTIAL",
     "STATE_UNANSWERED",
     "answer_digest",
+    "claude_recording_enabled",
     "contains_secret",
     "database_path",
     "filter_pairs",
@@ -1386,6 +1475,8 @@ __all__ = [
     "record_import",
     "record_payload",
     "search",
+    "set_claude_recording",
     "status_report",
+    "unsettled_forms",
     "write_session",
 ]

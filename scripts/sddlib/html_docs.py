@@ -7,6 +7,7 @@ import subprocess
 import sys
 from typing import NoReturn
 
+from sddlib.claude_registration import claude_registration
 from sddlib.html_policy import (
     RECEIPT_DIRECTORY,
     GitChange,
@@ -416,6 +417,29 @@ def _bootstrap(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     return policy_result, 0 if policy_result["decision"] == "allow" else 1
 
 
+def _doctor(root: Path) -> dict[str, object]:
+    result = check_registrations(root)
+    claude = claude_registration(root)
+    if claude is None:
+        return result
+    registrations = [
+        claude if item["host"] == "claude" else item
+        for item in result["registrations"]  # type: ignore[attr-defined]
+    ]
+    failed = [item["message"] for item in registrations if item["status"] != "enabled"]
+    return {
+        **result,
+        "decision": "deny" if failed else "allow",
+        "message": (
+            "Host registration check failed: " + " ".join(failed)
+            if failed
+            else "Cursor, Claude Code, and OpenCode registrations are enabled."
+        ),
+        "paths": [item["path"] for item in registrations],
+        "registrations": registrations,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     if not arguments or arguments[0] not in {
@@ -454,7 +478,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")
-            policy_result = check_registrations(root)
+            policy_result = _doctor(root)
             code = 0 if policy_result["decision"] == "allow" else 1
     except PolicyInputError as exc:
         policy_result, code = exc.result, exc.exit_code

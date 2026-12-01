@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -81,6 +82,9 @@ def test_stdin_fixtures_map_host_decisions(
             assert output["hookEventName"] == "PostToolUse"
             assert output["additionalContext"] == "All requested HTML companions are valid."
             assert "permissionDecision" not in output
+        elif expected == "allow":
+            # "allow" would skip the permission prompt, so the hook stays silent.
+            assert "permissionDecision" not in output
         else:
             assert output["permissionDecision"] == expected
 
@@ -148,7 +152,7 @@ def test_claude_post_tool_use_uses_feedback_schema_for_policy_failure(
     monkeypatch.setattr(
         claude,
         "invoke_validation",
-        lambda _paths: {"decision": "deny", "message": "companion is invalid"},
+        lambda _paths, **_: {"decision": "deny", "message": "companion is invalid"},
     )
 
     result = claude.handle_payload(
@@ -205,7 +209,7 @@ def test_non_target_file_edits_remain_available(tmp_path: Path) -> None:
 def test_policy_timeout_or_failure_denies_html_edit(
     monkeypatch: pytest.MonkeyPatch, module: Any
 ) -> None:
-    def fail(_request: object) -> dict[str, str]:
+    def fail(_request: object, **_: object) -> dict[str, str]:
         raise module.PolicyExecutionError("the policy timed out")
 
     monkeypatch.setattr(module, "invoke_policy", fail)
@@ -253,13 +257,21 @@ def test_registration_examples_use_required_markers() -> None:
     for entries in cursor_config["hooks"].values():
         assert entries[0]["command"] == "adapters/cursor/html_docs_hook.py"
 
-    claude_config = json.loads(
-        (ROOT / "hooks/hooks.json").read_text(encoding="utf-8")
-    )
-    assert set(claude_config["hooks"]) == {"PreToolUse", "PostToolUse"}
-    for groups in claude_config["hooks"].values():
-        assert groups[0]["matcher"] == "Edit|Write|MultiEdit|NotebookEdit"
-        assert (
-            groups[0]["hooks"][0]["command"]
-            == "${CLAUDE_PLUGIN_ROOT}/adapters/claude/html_docs_hook.py"
-        )
+    for relative, prefix in (
+        ("hooks/hooks.json", '"${CLAUDE_PLUGIN_ROOT}"'),
+        ("adapters/claude/hooks.json.example", '"$CLAUDE_PROJECT_DIR"'),
+    ):
+        claude_config = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+        assert set(claude_config["hooks"]) == {
+            "PreToolUse", "PostToolUse", "SessionStart", "UserPromptSubmit", "Stop", "SessionEnd",
+        }
+        for event in ("PreToolUse", "PostToolUse"):
+            group = claude_config["hooks"][event][0]
+            assert group["matcher"] == "Edit|Write|MultiEdit|NotebookEdit"
+            assert group["hooks"][0]["command"] == f"{prefix}/adapters/claude/html_docs_hook.py"
+        for groups in claude_config["hooks"].values():
+            for group in groups:
+                for handler in group["hooks"]:
+                    assert handler["command"].startswith(f"{prefix}/adapters/claude/")
+                    script = ROOT / handler["command"].removeprefix(f"{prefix}/")
+                    assert script.is_file() and os.access(script, os.X_OK), script

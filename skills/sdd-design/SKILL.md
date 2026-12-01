@@ -9,7 +9,7 @@ Do not invoke the Superpowers plugin, grill-with-docs, grilling, or domain-model
 
 Announce: "I'm using sdd-design."
 
-## Entry: choose the OpenCode plan check
+## Entry: choose the plan check
 
 **Only at a new design's entry.** In a follow-up turn, including a resumed or
 reloaded interview, skip this whole entry section. If the human asks to
@@ -17,25 +17,29 @@ enable or disable during that design, tell them it can be changed at the
 start of a new `sdd-design`; continue this design without running `select`.
 
 In a Git checkout, follow the startup step in
-`<pack-root>/skills/sdd/references/plan-check.md`. In OpenCode V2, handle the
-choice once at this design's entry, before any design interview questions:
+`<pack-root>/skills/sdd/references/plan-check.md`. In OpenCode V2 or Claude
+Code, handle the choice once at this design's entry, before any design interview
+questions. On Claude Code, add `--host claude-code` to the commands below:
 
 1. If the human explicitly says enable or disable the plan check in the opening
-   request, use that choice. Otherwise resolve and show the current OpenCode
-   status first, then ask whether to enable or disable it. Wait for the answer
+   request, use that choice. Otherwise resolve and show the current status
+   first, then ask whether to enable or disable it. Wait for the answer
    before the interview even if the repository already has a selection. This is
-   a setup question, separate from the recorded design interview.
+   a setup question, separate from the recorded design interview; do not mark it
+   with a design case.
 2. Apply that choice with
    `python3 -B <pack-root>/scripts/sdd-plan-check-state select enable` or
    `python3 -B <pack-root>/scripts/sdd-plan-check-state select disable`.
-   Enable prepares this checkout and existing linked worktrees. Exit `1` means
+   On OpenCode, enable prepares this checkout and existing linked worktrees;
+   Claude Code needs no preparation. Exit `1` means
    the choice was saved but one or more preparations failed; report those paths.
    Exit `2` means an operational error; re-read status rather than assuming the
    choice changed. After either selection, run `status --json` again. If it
-   reports a prepared, enabled selection, call `sdd_plan_check_status` with
-   `{}` in this checkout now if the tool is available. If the tool is absent
-   or does not confirm this checkout, show **activation pending** and the
-   recovery steps from the reference. Disable leaves local files in place; it
+   reports a prepared, enabled selection, confirm it in this checkout now as the
+   reference describes for this host: `sdd_plan_check_status` with `{}` on
+   OpenCode, or the `confirm` command and the hook's message on Claude Code. If
+   the confirmation is unavailable or does not name this checkout, show
+   **activation pending** and the recovery steps from the reference. Disable leaves local files in place; it
    takes effect for subsequent target writes across linked worktrees,
    including loaded sessions.
 3. Close the setup decision before starting the interview. Continue the
@@ -213,9 +217,18 @@ Where this checkout records design history, search the case before writing:
 <pack-root>/scripts/design-history search --case <case>
 ```
 
-Ask design questions through the recording form (`design_question`) when the
-host provides it, and use the case ID you searched. A question asked only in
-free chat is not recorded, so it cannot be reconciled later.
+Ask design questions through the recording form when the host provides it, and
+use the case ID you searched. A question asked only in free chat is not
+recorded, so it cannot be reconciled later.
+
+- OpenCode V2: the `design_question` tool.
+- Claude Code: `AskUserQuestion` with
+  `metadata: {"source": "sdd-design:<case>"}`. Leave the answer fields to the
+  person. The hook's message after the reply says whether it was recorded; a
+  `NOT recorded` or `not enabled` message means it was not. Recording needs a
+  per-checkout opt-in,
+  `python3 -B <pack-root>/scripts/design-history enable --host claude-code`.
+  Run it only when the person asks for recording.
 
 Use `--query` for a topic and `--question-id` for one question. Search the case
 this design will use, and treat another case's answer as unrelated evidence

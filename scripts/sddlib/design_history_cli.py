@@ -7,6 +7,8 @@ Subcommands:
 - ``record``: write one host payload (``register``, ``reply``, ``cancel``,
   ``status``) from a host adapter's stdin. Imports never take this path.
 - ``git-check``: verify the Git ignore/untracked precheck without writing.
+- ``enable`` / ``disable``: opt this checkout in or out of Claude Code
+  recording. Run only on the person's request.
 - ``import-preview``: report the excerpt pairs a named log would contribute and
   the exact reason every other pair is excluded. Writes nothing.
 - ``import-confirm``: save exactly those previewed pairs. This is the only
@@ -41,6 +43,7 @@ from sddlib.design_history import (
     git_precheck,
     record_payload,
     search,
+    set_claude_recording,
     status_report,
 )
 from sddlib.design_history_import import (
@@ -59,11 +62,15 @@ commands:
   status [--json]
   record [--db PATH]
   git-check [--db PATH]
+  enable --host claude-code
+  disable --host claude-code
   import-preview --log FILE --case CASE [--db PATH]
   import-confirm --log FILE --case CASE [--db PATH]
 
 Search, status, and import-preview only read. Search and import-preview never
-create the database. import-preview reports the excerpt pairs that would be
+create the database. enable and disable opt this checkout in or out of Claude
+Code recording; OpenCode is opted in by registering its plugin instead.
+import-preview reports the excerpt pairs that would be
 imported and the exact reason every other pair is excluded. import-confirm is
 the only command that saves an import; a preview is not consent.
 
@@ -246,6 +253,24 @@ def _git_check(argv: list[str]) -> int:
     return EXIT_OK
 
 
+def _opt_in(argv: list[str], enabled: bool) -> int:
+    options, rest = _parse_options(argv)
+    if rest:
+        raise DesignHistoryError(f"unexpected argument: {rest[0]}")
+    if set(options) != {"host"} or options["host"] != "claude-code":
+        raise DesignHistoryError("enable and disable require exactly --host claude-code")
+    _emit(set_claude_recording(Path.cwd(), enabled))
+    return EXIT_OK
+
+
+def _enable(argv: list[str]) -> int:
+    return _opt_in(argv, True)
+
+
+def _disable(argv: list[str]) -> int:
+    return _opt_in(argv, False)
+
+
 def _import_options(argv: list[str]) -> tuple[str, str, str | None]:
     options, rest = _parse_options(argv)
     if rest:
@@ -278,6 +303,8 @@ COMMANDS = {
     "status": _status,
     "record": _record,
     "git-check": _git_check,
+    "enable": _enable,
+    "disable": _disable,
     "import-preview": _import_preview,
     "import-confirm": _import_confirm,
 }

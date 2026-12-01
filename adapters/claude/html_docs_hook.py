@@ -2,55 +2,31 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import Any
 
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ADAPTERS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ADAPTERS))
+sys.path.insert(0, str(ADAPTERS.parent / "scripts"))
+from _claude_paths import absolute_path, checkout_of, relative_inside, session_directory
 from _policy import (
     AdapterInputError,
     PolicyExecutionError,
+    invoke_bootstrap,
     invoke_policy,
     invoke_validation,
     target_source_paths,
 )
+from sddlib.html_policy import PolicyInputError, resolve_target
 
 
 EVENTS = {"PreToolUse", "PostToolUse"}
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "notebookPath")
 LIST_KEYS = ("edits", "files", "changes")
-KNOWN_FIELDS = {
-    "session_id",
-    "transcript_path",
-    "cwd",
-    "hook_event_name",
-    "event",
-    "tool_name",
-    "tool_input",
-    "tool_response",
-    "tool_use_id",
-    "permission_mode",
-    "agent_id",
-    "agent_type",
-    "model",
-    "reason",
-    "source",
-    "prompt",
-    "last_assistant_message",
-    "stop_hook_active",
-    "duration",
-    "duration_ms",
-    "bootstrap_paths",
-    "new_source_paths",
-}
-
-
-def _check_fields(payload: dict[str, Any]) -> None:
-    unknown = sorted(set(payload) - KNOWN_FIELDS)
-    if unknown:
-        raise AdapterInputError("payload contains unknown field(s): " + ", ".join(unknown))
 
 
 def _event_name(payload: dict[str, Any]) -> str:
@@ -104,7 +80,6 @@ def _options(payload: dict[str, Any], tool_input: dict[str, Any] | None = None) 
 def request_from_payload(payload: Any) -> tuple[str, dict[str, Any] | None]:
     if not isinstance(payload, dict):
         raise AdapterInputError("Claude hook input must be a JSON object")
-    _check_fields(payload)
     event = _event_name(payload)
     tool = payload.get("tool_name")
     if not isinstance(tool, str) or not tool:
@@ -129,14 +104,79 @@ def request_from_payload(payload: Any) -> tuple[str, dict[str, Any] | None]:
 
 def _response(event: str, decision: str, reason: str) -> dict[str, Any]:
     output: dict[str, str] = {"hookEventName": event}
-    if event == "PostToolUse":
-        output["additionalContext"] = reason
-    else:
-        output["permissionDecision"] = decision
+    if event != "PostToolUse" and decision == "deny":
+        output["permissionDecision"] = "deny"
         output["permissionDecisionReason"] = reason
+    else:
+        # Never answer "allow": that would skip the person's permission prompt.
+        output["additionalContext"] = reason
     return {
         "hookSpecificOutput": output
     }
+
+
+def _locate(base: Path, raw_path: str) -> tuple[Path, str] | None:
+    """Return ``(root, relative path)`` when a path names a Target document."""
+
+    if Path(raw_path).suffix.casefold() not in {".md", ".html"}:
+        return None
+    path = absolute_path(base, raw_path)
+    checkout = checkout_of(path.parent)
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    roots = [checkout[0] if checkout else None, Path(project) if project else None, base]
+    for root in dict.fromkeys(root for root in roots if root is not None):
+        relative = relative_inside(path, root)
+        if relative is None:
+            continue
+        try:
+            target = resolve_target(root, relative)
+        except PolicyInputError:
+            # Let the common policy report why a document path is unusable.
+            if relative.parts[0] != "docs" and relative.stem != "CONTEXT":
+                continue
+        else:
+            if target is None:
+                continue
+        return root, relative.as_posix()
+    return None
+
+
+def _bootstrap_grant(root: Path, paths: list[str]) -> list[str]:
+    """Companions a Write may author first; its schema cannot carry this itself."""
+
+    companions = {
+        path[: -len(".html")] + ".md": path
+        for path in paths
+        if path.endswith(".html") and (root / (path[: -len(".html")] + ".md")).is_file()
+    }
+    if not companions:
+        return []
+    result = invoke_bootstrap(list(companions), cwd=root)
+    if result["decision"] != "allow":
+        return []
+    return [path for path in companions.values() if path in result.get("paths", [])]
+
+
+def _check(
+    event: str,
+    tool: str,
+    root: Path,
+    paths: list[str],
+    options: dict[str, list[str]],
+) -> dict[str, Any]:
+    html_paths = [path for path in paths if path.casefold().endswith(".html")]
+    if event == "PostToolUse" and html_paths:
+        return invoke_validation(html_paths, cwd=root)
+    request: dict[str, Any] = {"operation": "edit", "paths": paths, **options}
+    if tool == "Write":
+        new_sources = [*options.get("new_source_paths", []), *target_source_paths(paths, root)]
+        if new_sources:
+            request["new_source_paths"] = list(dict.fromkeys(new_sources))
+        if event == "PreToolUse" and "bootstrap_paths" not in request:
+            granted = _bootstrap_grant(root, paths)
+            if granted:
+                request["bootstrap_paths"] = granted
+    return invoke_policy(request, cwd=root)
 
 
 def handle_payload(payload: Any) -> dict[str, Any]:
@@ -146,16 +186,27 @@ def handle_payload(payload: Any) -> dict[str, Any]:
     try:
         event, request = request_from_payload(payload)
         if request is None:
-            return _response(event, "allow", "No synchronized target documents are affected.")
-        html_paths = (
-            [path for path in request["paths"] if path.casefold().endswith(".html")]
-            if event == "PostToolUse"
-            else []
+            return {}
+        base = session_directory(payload)
+        groups: dict[Path, list[str]] = {}
+        for raw_path in request["paths"]:
+            located = _locate(base, raw_path)
+            if located is not None:
+                groups.setdefault(located[0], []).append(located[1])
+        if not groups:
+            return {}
+        options = _options(payload, payload.get("tool_input", {}))
+        results = [
+            _check(event, payload["tool_name"], root, paths, options)
+            for root, paths in groups.items()
+        ]
+        decision = "deny" if any(result["decision"] == "deny" for result in results) else "allow"
+        reason = " ".join(
+            result["message"]
+            for result in results
+            if isinstance(result.get("message"), str) and result["message"]
         )
-        result = invoke_validation(html_paths) if html_paths else invoke_policy(request)
-        message = result.get("message", "")
-        reason = message if isinstance(message, str) and message else "The html-docs policy completed."
-        return _response(event, result["decision"], reason)
+        return _response(event, decision, reason or "The html-docs policy completed.")
     except (AdapterInputError, PolicyExecutionError) as exc:
         return _response(
             event,

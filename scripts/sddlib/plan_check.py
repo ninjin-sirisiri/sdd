@@ -266,6 +266,18 @@ def validate_plan(
     return Result(Status.PASS, f"{plan_path}: passed structure check against {spec_path}")
 
 
+def health_check(legacy_specs: Mapping[str, str] | None = None) -> Result:
+    """Exercise the validator without requiring any documents to exist."""
+    return validate_plan(
+        "docs/sdd/plans/health.md",
+        b"# Health\n\n**Spec:** `docs/sdd/specs/health.md`\n\n"
+        b"## Task 1: Health\n\n### Verification\n\n- `AC-01`: Check health.\n",
+        lambda _: b"# Health\n\n**Acceptance contract:** `sdd-ac-v1`\n\n"
+        b"## Acceptance Criteria\n\n- `AC-01`: Health check.\n",
+        legacy_specs=legacy_specs,
+    )
+
+
 def _git(cwd: Path, *args: str) -> bytes:
     command = ["git", "--no-replace-objects", "--literal-pathspecs", *args]
     try:

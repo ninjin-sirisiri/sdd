@@ -37,7 +37,7 @@ transfer Task completion records to it.
 ## Host
 
 - Cursor: Task tool, fresh subagent, no inherited chat.
-- Claude Code: Agent tool, fresh subagent, no inherited chat.
+- Claude Code: Agent tool, fresh subagent, no inherited chat. Do not use a fork; it inherits this chat. An agent running in the background is unfinished until its completion notice arrives: do not judge the Task or start the next one before then.
 - If the host cannot isolate a subagent, stop with `HOST_SUBAGENT_UNAVAILABLE`. Do not implement in this controller session.
 
 ## Workspace
