@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:a6042e12dc3ee7d5a55027af632ccb3bd7e7e0ff69b61c614df50315d8c31a66">
+  <meta name="sdd-source-digest" content="sha256:197a23f1924a1a8af0578b4f9d65ed0a966ec57fb47e2d13e9063c83c2aa623b">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -93,13 +93,14 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。Spec 1 から Spec 8 は、まだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正は実装済みで、Spec 1 は設計書を作成済み、Spec 2 から Spec 8 は、まだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
             <li>目的と範囲: 前の plan の実行記録が、別の plan の実行に混ざらないようにする。</li>
             <li>完了の目安: 別の plan の記録があっても Task が飛ばない。</li>
             <li>進め方: このロードマップの承認後、チャットで短い設計を示し、承認を得てから実装する。</li>
+            <li>状態: 承認を得て実装し、<code>sdd-improvements</code> ブランチにコミット済み。</li>
           </ul>
         </section>
         <section>
@@ -107,6 +108,7 @@
           <ul>
             <li>目的と範囲: 固定した課題、採点、変更前後の比較、費用の上限を定める。</li>
             <li>完了の目安: 現状の結果が比較の基準として残る。</li>
+            <li>状態: <a href="2026-12-02-eval-foundation-design.md">Spec 1 の設計書</a>を作成し、承認済み。</li>
           </ul>
         </section>
         <section>
@@ -164,7 +166,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、4、5、6、7、8 の順。次に扱うのは先行修正で、次に設計する spec は Spec 1。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、4、5、6、7、8 の順。次に扱うのは Spec 1 の plan の作成で、次に設計する spec は Spec 2。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
