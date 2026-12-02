@@ -52,3 +52,321 @@
 2026-12-02 に人が「形の確認で受け入れる」と答えた。HTML の digest は、`html-digest-meta`（meta の形の `regex`）と `html-docs-check-run`（`html-docs check` を実行したかを見る `tool_used`）だけで採点する。資料の採点の種類に、最終の Markdown と食い違う digest で不合格になるものがないためである。
 
 これは AC-07 の「digest が Markdown と一致する」を採点する要件を、人の判断で弱めたものである。spec-save-format は、HTML の digest と最終の Markdown の食い違いを検出できない。`html-digest-meta` は digest の形、`html-docs-check-run` はコマンドの実行の有無を見るだけで、どちらも一致の確認ではない。
+
+## 規則の対応表
+
+[skill の再構成の設計](../sdd/specs/2026-12-02-skill-restructure-design.md)の「規則の対応表」に従い、変更前の `skills/sdd-design/SKILL.md` の規則ごとに、変更後の位置を記録する。
+
+### 対象と文字数
+
+| | revision | 文字数 |
+| --- | --- | --- |
+| 変更前 | `315db82` | 25,817 文字 |
+| 変更後 | `d3224a3`（実装を終えた revision） | 15,739 文字 |
+
+- 文字数は、ファイルを UTF-8 で読んだときの文字数で、frontmatter を含む。計画と Task の指示にある「25,819」は、同じファイルのバイト数である。
+- 変更後の revision は、実装を終えた時点のものを書いた。この節は、その後のコミットで足した。表の確認に使った変更後のファイルは、`d3224a3` の `skills/sdd-design/` の SKILL.md と参照ファイル7つで、この節を足したコミットでは変わっていない。
+- 変更前の本文は `git show 315db82:skills/sdd-design/SKILL.md` で得られる。
+
+### 表の読み方
+
+- 行の単位は、変更前の SKILL.md の本文（frontmatter、見出し、コードブロックを除く）の1文または1項目である。複数の文からなる項目は、文ごとに行にした。番号付きの手順の行は、節の列に「(手順 N)」と付けた。箇条書きと手順の行頭の記号は、引用に含めない。
+- 「変更前の文」は原文の引用で、改行と連続する空白を1つの空白にそろえてある。引用は、バッククォート3つで囲んだコードスパンにした。引用を順に並べると、変更前の本文になる。
+- 「種類」の「規則」は、エージェントへの指示、禁止、止まる条件、手順の内容である。「説明」は、背景、定義、状態の意味、例で、指示を含まない文である。迷った文は「規則」にした。
+- 「変更後の位置」は、`skills/sdd-design/` からの相対パスと節である。ゲートとして SKILL.md に残した文のうち、参照ファイルにも同じ文があるものは、両方を書いた。参照ファイルだけに書いた行は、SKILL.md の「読む指示」（後の表 B）で、その手順に入る前に読む。
+- 「扱い」の「そのまま」は、同じ文が、位置に書いたすべてのファイルに、空白をそろえたうえで現れることを示す。「言い換え」は、変更後の SKILL.md の文が原文と異なることを示し、「変更後の文・理由」にその文を引用した。位置に書いたほかのファイルには、原文が現れる。「対応先なし」は、移した先がないことを示し、理由を書く。
+- 変更前にない文は、表 B に載せた。
+
+### 集計
+
+- 行は全部で 263 行（規則 243、説明 20）。
+- 扱い: そのまま 262、言い換え 1、対応先なし 0。
+- 位置: SKILL.md だけ 136、SKILL.md と参照ファイルの両方 23（うち行 213 は言い換え）、参照ファイルだけ 104。
+- 種類が「規則」で、扱いが「対応先なし」の行は 0 行である。
+- 変更後の SKILL.md の167文のうち、158文は表 A のどこかの行の原文で、9文が表 B である。表 A の行 213 の言い換え先は、表 B の B7 である。
+- `Branch on the JSON status` の行（行 131）は SKILL.md にそのまま残した。その下の項目は、`unavailable` の止まる条件（行 139-140）だけを SKILL.md に残し、ほかの項目（行 132-138、141-142）は design-history.md にある。
+
+### 表 A: 変更前の規則と変更後の位置
+
+| 番号 | 変更前の節 | 変更前の文 | 種類 | 変更後の位置 | 扱い | 変更後の文・理由 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | SDD Design | ``` Do not invoke the Superpowers plugin, grill-with-docs, grilling, or domain-modeling. ``` | 規則 | `SKILL.md` § SDD Design | そのまま | - |
+| 2 | SDD Design | ``` Design rules live in this skill. ``` | 説明 | `SKILL.md` § SDD Design | そのまま | - |
+| 3 | SDD Design | ``` For bounded implementation after yes, use test-driven-development when it fits the behavior and risk. ``` | 規則 | `SKILL.md` § SDD Design | そのまま | - |
+| 4 | SDD Design | ``` Announce: "I'm using sdd-design." ``` | 規則 | `SKILL.md` § SDD Design | そのまま | - |
+| 5 | Entry: choose the plan check | ``` **Only at a new design's entry.** ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 6 | Entry: choose the plan check | ``` In a follow-up turn, including a resumed or reloaded interview, skip this whole entry section. ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 7 | Entry: choose the plan check | ``` If the human asks to enable or disable during that design, tell them it can be changed at the start of a new `sdd-design`; continue this design without running `select`. ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 8 | Entry: choose the plan check | ``` In a Git checkout, follow the startup step in `<pack-root>/skills/sdd/references/plan-check.md`. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 9 | Entry: choose the plan check | ``` In OpenCode V2 or Claude Code, handle the choice once at this design's entry, before any design interview questions. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 10 | Entry: choose the plan check | ``` On Claude Code, add `--host claude-code` to the commands below: ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 11 | Entry: choose the plan check (手順 1) | ``` If the human explicitly says enable or disable the plan check in the opening request, use that choice. ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 12 | Entry: choose the plan check (手順 1) | ``` Otherwise resolve and show the current status first, then ask whether to enable or disable it. ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 13 | Entry: choose the plan check (手順 1) | ``` Wait for the answer before the interview even if the repository already has a selection. ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 14 | Entry: choose the plan check (手順 1) | ``` This is a setup question, separate from the recorded design interview; do not mark it with a design case. ``` | 規則 | `SKILL.md` § Entry: choose the plan check | そのまま | - |
+| 15 | Entry: choose the plan check (手順 2) | ``` Apply that choice with `python3 -B <pack-root>/scripts/sdd-plan-check-state select enable` or `python3 -B <pack-root>/scripts/sdd-plan-check-state select disable`. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 16 | Entry: choose the plan check (手順 2) | ``` On OpenCode, enable prepares this checkout and existing linked worktrees; Claude Code needs no preparation. ``` | 説明 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 17 | Entry: choose the plan check (手順 2) | ``` Exit `1` means the choice was saved but one or more preparations failed; report those paths. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 18 | Entry: choose the plan check (手順 2) | ``` Exit `2` means an operational error; re-read status rather than assuming the choice changed. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 19 | Entry: choose the plan check (手順 2) | ``` After either selection, run `status --json` again. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 20 | Entry: choose the plan check (手順 2) | ``` If it reports a prepared, enabled selection, confirm it in this checkout now as the reference describes for this host: `sdd_plan_check_status` with `{}` on OpenCode, or the `confirm` command and the hook's message on Claude Code. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 21 | Entry: choose the plan check (手順 2) | ``` If the confirmation is unavailable or does not name this checkout, show **activation pending** and the recovery steps from the reference. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 22 | Entry: choose the plan check (手順 2) | ``` Disable leaves local files in place; it takes effect for subsequent target writes across linked worktrees, including loaded sessions. ``` | 説明 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 23 | Entry: choose the plan check (手順 3) | ``` Close the setup decision before starting the interview. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 24 | Entry: choose the plan check (手順 3) | ``` Continue the normal interview and spec workflow even if activation is pending. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 25 | Entry: choose the plan check (手順 3) | ``` A worktree switch is not the start of a new design. ``` | 規則 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま | - |
+| 26 | Classify first | ``` Say spike / bounded / architectural out loud. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 27 | Classify first | ``` Treat the label as an initial judgment that investigation can raise or lower; when unsure, take the heavier path. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 28 | Classify first | ``` If hidden complexity appears, upgrade and say so. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 29 | Classify first | ``` Never downgrade to avoid an approval or a required spec. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 30 | Classify first | ``` If the goal needs multiple specs, decompose first and follow Spec roadmaps before designing an individual piece. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 31 | Classify first | ``` This includes dependent phases, such as separate backend and frontend specs, not only independent subsystems too large for one spec. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 32 | Classify first | ``` Do not refine a project that must be split as though it were one spec. ``` | 規則 | `SKILL.md` § Classify first | そのまま | - |
+| 33 | Explore | ``` Read the consuming repo's CONTEXT.md (or ask which file if CONTEXT-MAP.md exists), docs/adr/, README, related specs, and enough code that (1) the codebase can answer questions instead of the human, and (2) you can contradict the human when their claim and the code disagree. ``` | 規則 | `SKILL.md` § Explore | そのまま | - |
+| 34 | Explore | ``` When the change follows an earlier phase or has a later consumer, read the specs, ADRs, implementation, and tests that establish the shared behavior. ``` | 規則 | `SKILL.md` § Explore | そのまま | - |
+| 35 | Explore | ``` If this checkout records design history, also search the case before interviewing (see Confirm before saving). ``` | 規則 | `SKILL.md` § Explore | そのまま | - |
+| 36 | Explore | ``` A recorded answer is evidence of what the person said, not a replacement for an approved document. ``` | 規則 | `SKILL.md` § Explore | そのまま | - |
+| 37 | Spec roadmaps | ``` When a goal is split into multiple specs, create or update a Spec roadmap before the detailed interview or design of the next individual spec. ``` | 規則 | `SKILL.md` § Spec roadmaps; `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 38 | Spec roadmaps | ``` Reuse an approved roadmap when its split and dependencies still apply; starting another spec does not by itself require a new roadmap or another roadmap approval. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 39 | Spec roadmaps | ``` Explore enough to justify the boundaries and dependencies, and ask only important open questions needed to draft the roadmap without designing every piece upfront. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 40 | Spec roadmaps | ``` If the split becomes clear during an individual interview, pause that design and take this step. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 41 | Spec roadmaps | ``` Single-spec work, bounded changes, and spikes do not require a roadmap. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 42 | Spec roadmaps | ``` Record: ``` | 説明 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 43 | Spec roadmaps | ``` the overall goal, completion criteria, and non-goals; ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 44 | Spec roadmaps | ``` each spec's stable label, purpose, scope boundary, and observable completion criteria; distinguish existing spec paths from planned specs not yet written; ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 45 | Spec roadmaps | ``` dependencies and their reasons, the proposed design order, and the next spec to design; distinguish required ordering from a suggested order for independent pieces; ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 46 | Spec roadmaps | ``` which spec owns each cross-spec contract and which specs consume it; ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 47 | Spec roadmaps | ``` important unresolved items, their affected work, and when they must be resolved. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 48 | Spec roadmaps | ``` Keep the roadmap lightweight. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 49 | Spec roadmaps | ``` Do not expand every spec into a detailed design, implementation tasks, or a calendar. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 50 | Spec roadmaps | ``` Shared behavior still belongs to its canonical owning spec under Shared specification and later phases; the roadmap identifies ownership and dependencies, not a second authority for API or other contract details. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 51 | Spec roadmaps | ``` Do not create placeholder individual spec files. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 52 | Spec roadmaps | ``` Write `docs/sdd/specs/YYYY-MM-DD-<topic>-roadmap.md`. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 53 | Spec roadmaps | ``` Before writing, present the overall goal, completion criteria, non-goals, split, and order, and get explicit confirmation (see Confirm before saving). ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 54 | Spec roadmaps | ``` It uses the existing spec Target category, not a new synchronization category. ``` | 説明 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 55 | Spec roadmaps | ``` After the Markdown edit, author the adjacent `.html` in a separate native file-edit operation with the current source digest, following Target companions. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 56 | Spec roadmaps | ``` Validate from the consuming repository: ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 57 | Spec roadmaps | ``` Present the saved roadmap and wait for explicit human approval before starting the individual spec's detailed interview or design. ``` | 規則 | `SKILL.md` § Spec roadmaps; `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 58 | Spec roadmaps | ``` A chat-only outline is not the saved roadmap. ``` | 規則 | `SKILL.md` § Spec roadmaps; `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 59 | Spec roadmaps | ``` Roadmap approval accepts the split and order, not any individual spec, implementation scope, or permission to run sdd-plan or sdd-execute. ``` | 規則 | `SKILL.md` § Spec roadmaps; `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 60 | Spec roadmaps | ``` After approval, design the selected spec through the normal interview and approval flow; do not automatically design all remaining specs. ``` | 規則 | `SKILL.md` § Spec roadmaps; `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 61 | Spec roadmaps | ``` At each later spec design, read the existing roadmap and the relevant canonical specs, implementation, and tests. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 62 | Spec roadmaps | ``` Reference the roadmap path and the selected scope in the individual spec, and add actual spec paths to the roadmap as they become available. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 63 | Spec roadmaps | ``` Update the roadmap when scope boundaries, dependencies, contract ownership, or the next design step change. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 64 | Spec roadmaps | ``` Re-confirm important changes to the agreed split or ordering before dependent design continues; link-only updates do not need another approval round. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 65 | Spec roadmaps | ``` For existing multi-spec work without a roadmap, recover it from the settled documents and facts, then obtain approval before the next individual design; do not reopen approved specs or repeat settled interviews just to backfill it. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま | - |
+| 66 | Interview | ``` Do not run `sdd-plan-check-state select` from the interview. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 67 | Interview | ``` A request to change selection here does not begin a new design. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 68 | Interview | ``` Reassess what is unsettled after each round. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 69 | Interview | ``` Keep confirming important design branches until they are resolved, or pause with their impact explicit if they cannot be resolved now. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 70 | Interview | ``` A pause is not agreement or permission to save. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 71 | Interview | ``` Do not wait for every implementation detail to be decided. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 72 | Interview | ``` Confirm with the human: ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 73 | Interview | ``` unagreed user-facing behavior; ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 74 | Interview | ``` permissions, safety, and destructive operations; ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 75 | Interview | ``` external side effects beyond an existing authorization; ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 76 | Interview | ``` costly or irreversible changes; ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 77 | Interview | ``` shared contracts that a later phase depends on. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 78 | Interview | ``` Facts are your job. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 79 | Interview | ``` Never ask the human for something CONTEXT.md, ADRs, README, related specs, tests, or the codebase already answers. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 80 | Interview | ``` When a question needs a fact from the environment, look it up yourself. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 81 | Interview | ``` For 2+ independent lookups, use dispatching-parallel-agents. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 82 | Interview | ``` If the host cannot dispatch a sub-agent, look the fact up in this session. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 83 | Interview | ``` Within the agreed goal and constraints, decide reversible implementation details yourself: internal structure, naming, component-local state, and the order of investigation, implementation, and tests. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 84 | Interview | ``` Record the assumptions and reasons that affect later work; do not record every detail. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 85 | Interview | ``` A recommendation is not an accepted decision. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 86 | Interview | ``` Put an important open decision to the human and wait. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 87 | Interview | ``` Do not treat a recommendation as accepted because the human did not object to a different question. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 88 | Interview | ``` Do not manufacture agreement for an item that blocks implementation. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 89 | Interview | ``` Ask only what changes the design and is still unsettled: user-facing behavior, prohibitions, permissions, acceptance criteria, and contracts a later phase depends on. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 90 | Interview | ``` Do not re-ask settled decisions. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 91 | Interview | ``` When a failure or edge case reveals different interpretations, use a concrete example to ask which should apply. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 92 | Interview | ``` Put independent decisions in the same round as separate questions; ask a dependent question only after its prerequisite is answered. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 93 | Interview | ``` For a meaningful choice, present the options, recommend one and explain why, and accept a free-text answer outside those options. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 94 | Interview | ``` Do not use a fixed questionnaire, wait for approval after each section, or set a question quota. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 95 | Interview | ``` Separate what must be true at completion from the prerequisites and permissions needed to make it true. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 96 | Interview | ``` Silence, missing prerequisites, or withheld permission do not authorize relaxing a requirement, substituting a mock or other alternative, or deferring it. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 97 | Interview | ``` If permission needed for a current mandatory requirement is unresolved, say what permission is needed and which requirement it blocks, and stop the spec save. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 98 | Interview | ``` Do not write an infeasible requirement as agreed while waiting for the human to decide permission or change the scope. ``` | 規則 | `SKILL.md` § Interview | そのまま | - |
+| 99 | Interview > Domain pressure | ``` While you interview, actively sharpen the model. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 100 | Interview > Domain pressure | ``` These are questions, not notes to yourself: ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 101 | Interview > Domain pressure | ``` If the human's word conflicts with CONTEXT.md, call it out immediately: which meaning is right? ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 102 | Interview > Domain pressure | ``` If a term is vague or overloaded, propose a precise canonical term and make them pick. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 103 | Interview > Domain pressure | ``` When relationships are in play, invent a concrete edge-case scenario that forces the boundary between concepts. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 104 | Interview > Domain pressure | ``` When the human states how something works, check the code. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 105 | Interview > Domain pressure | ``` If they disagree, surface it: which is right? ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 106 | Interview > Domain pressure | ``` A glossary collision (the human's word vs CONTEXT.md) is an unsettled prerequisite. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 107 | Interview > Domain pressure | ``` Resolve it before questions that hang off that word. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 108 | Interview > Domain pressure | ``` Write resolved terms and qualifying ADRs in the same session (see below). ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 109 | Interview > Domain pressure | ``` Do not batch them until the end. ``` | 規則 | `SKILL.md` § Interview > Domain pressure | そのまま | - |
+| 110 | Interview > Ungrillable and stop conditions | ``` Some questions cannot be settled by talking (how something should look or feel). ``` | 説明 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 111 | Interview > Ungrillable and stop conditions | ``` Classify that remainder as a spike, or leave it to frontend design or to implementation when it is reversible and local. ``` | 規則 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 112 | Interview > Ungrillable and stop conditions | ``` Do not keep rephrasing. ``` | 規則 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 113 | Interview > Ungrillable and stop conditions | ``` "I don't know" is an answer. ``` | 規則 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 114 | Interview > Ungrillable and stop conditions | ``` Do not force a guess. ``` | 規則 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 115 | Interview > Ungrillable and stop conditions | ``` If the human says to wrap up, stop. ``` | 規則 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 116 | Interview > Ungrillable and stop conditions | ``` State remaining assumptions and unresolved items with their impact, then ask whether the understanding is shared. ``` | 規則 | `SKILL.md` § Interview > Ungrillable and stop conditions | そのまま | - |
+| 117 | Confirm before saving | ``` The interview settles the design. ``` | 説明 | `SKILL.md` § Confirm before saving | そのまま | - |
+| 118 | Confirm before saving | ``` Before a spec or roadmap is written or rewritten, reconcile the planned content with the recorded answers and the conversation, then present it once for explicit confirmation. ``` | 規則 | `SKILL.md` § Confirm before saving | そのまま | - |
+| 119 | Confirm before saving | ``` This is a separate gate from the post-save document review and from implementation approval, and it does not replace either of them. ``` | 規則 | `SKILL.md` § Confirm before saving | そのまま | - |
+| 120 | Confirm before saving > Recorded history | ``` Where this checkout records design history, search the case before writing: ``` | 規則 | `SKILL.md` § Confirm before saving > Recorded history; `references/design-history.md` § Recorded design history | そのまま | - |
+| 121 | Confirm before saving > Recorded history | ``` Ask design questions through the recording form when the host provides it, and use the case ID you searched. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 122 | Confirm before saving > Recorded history | ``` A question asked only in free chat is not recorded, so it cannot be reconciled later. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 123 | Confirm before saving > Recorded history | ``` OpenCode V2: the `design_question` tool. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 124 | Confirm before saving > Recorded history | ``` Claude Code: `AskUserQuestion` with `metadata: {"source": "sdd-design:<case>"}`. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 125 | Confirm before saving > Recorded history | ``` Leave the answer fields to the person. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 126 | Confirm before saving > Recorded history | ``` The hook's message after the reply says whether it was recorded; a `NOT recorded` or `not enabled` message means it was not. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 127 | Confirm before saving > Recorded history | ``` Recording needs a per-checkout opt-in, `python3 -B <pack-root>/scripts/design-history enable --host claude-code`. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 128 | Confirm before saving > Recorded history | ``` Run it only when the person asks for recording. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 129 | Confirm before saving > Recorded history | ``` Use `--query` for a topic and `--question-id` for one question. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 130 | Confirm before saving > Recorded history | ``` Search the case this design will use, and treat another case's answer as unrelated evidence until the person says it applies. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 131 | Confirm before saving > Recorded history | ``` Branch on the JSON `status`, never on an empty `results`: ``` | 規則 | `SKILL.md` § Confirm before saving > Recorded history; `references/design-history.md` § Recorded design history | そのまま | - |
+| 132 | Confirm before saving > Recorded history | ``` `ok`: compare every planned statement that the history covers against the recorded question and answer. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 133 | Confirm before saving > Recorded history | ``` `no-matches` (exit 3): the recorder is healthy and nothing matched this filter. ``` | 説明 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 134 | Confirm before saving > Recorded history | ``` Treat the point as unsettled only if the design still needs it; do not conclude that no answer exists. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 135 | Confirm before saving > Recorded history | ``` `no-database` (exit 4): recording never ran here. ``` | 説明 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 136 | Confirm before saving > Recorded history | ``` Say automatic recording is absent and use the current conversation and approved documents. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 137 | Confirm before saving > Recorded history | ``` `recording-unavailable` (exit 5): the recorder is stopped or failed, so an empty result is not silence. ``` | 説明 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 138 | Confirm before saving > Recorded history | ``` Say so and recover before relying on it. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 139 | Confirm before saving > Recorded history | ``` `unavailable` (exit 5): the store cannot be read. ``` | 説明 | `SKILL.md` § Confirm before saving > Recorded history; `references/design-history.md` § Recorded design history | そのまま | - |
+| 140 | Confirm before saving > Recorded history | ``` Stop and report the cause; do not guess at the answers. ``` | 規則 | `SKILL.md` § Confirm before saving > Recorded history; `references/design-history.md` § Recorded design history | そのまま | - |
+| 141 | Confirm before saving > Recorded history | ``` `invalid` (exit 2): the filter or request is wrong. ``` | 説明 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 142 | Confirm before saving > Recorded history | ``` Fix it; do not read it as "no answers". ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 143 | Confirm before saving > Recorded history | ``` Exit codes are 0 ok, 2 invalid, 3 no-matches, 4 no-database, 5 unavailable, 6 Git-refused. ``` | 説明 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 144 | Confirm before saving > Recorded history | ``` `design-history status` reports when the store is Git-refused (exit 6): fix the ignore rule or untrack the database before recording. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 145 | Confirm before saving > Recorded history | ``` Recorded answers are excerpts of what the person said: evidence to reconcile agreement, not approval of a document. ``` | 規則 | `SKILL.md` § Confirm before saving > Recorded history; `references/design-history.md` § Recorded design history | そのまま | - |
+| 146 | Confirm before saving > Recorded history | ``` Never rewrite a raw record, and never treat your reading of an answer as the person's words or consent. ``` | 規則 | `SKILL.md` § Confirm before saving > Recorded history; `references/design-history.md` § Recorded design history | そのまま | - |
+| 147 | Confirm before saving > Recorded history | ``` Imported past logs (`--source design-history.import`) are excerpts the person chose; they are the same kind of evidence. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 148 | Confirm before saving > Recorded history | ``` Import only a named log and case: show `import-preview` pairs and exclusion reasons, and run `import-confirm` with the same arguments only after the person agrees that those pairs may be used. ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま | - |
+| 149 | Confirm before saving > New documents | ``` Before writing a new spec Markdown, present the goal, non-goals, and important constraints in chat. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 150 | Confirm before saving > New documents | ``` Distinguish the results required now, prohibited substitutes, and evidence of completion from future work. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 151 | Confirm before saving > New documents | ``` Get explicit confirmation of this understanding. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 152 | Confirm before saving > New documents | ``` If an answer is ambiguous about what it changes, show the difference from the previous proposal and confirm it before saving. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 153 | Confirm before saving > New documents | ``` For a roadmap, present the split and order too. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 154 | Confirm before saving > New documents | ``` For a truly new roadmap, confirm the split and order before saving and keep the approval after saving. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 155 | Confirm before saving > New documents | ``` A chat outline is not a saved document. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 156 | Confirm before saving > New documents | ``` Keep each important undecided item undecided, with its impact and the point where it must be resolved. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 157 | Confirm before saving > New documents | ``` Never write an assumption as a settled fact. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 158 | Confirm before saving > New documents | ``` If nothing is unsettled, do not invent extra questions to fill the confirmation. ``` | 規則 | `SKILL.md` § Confirm before saving > New documents | そのまま | - |
+| 159 | Confirm before saving > Existing documents | ``` For a change to an approved spec's meaning, agree on the target, the meaning being changed, and the impact on dependent work. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 160 | Confirm before saving > Existing documents | ``` Use the new-document confirmation and save a new spec at a distinct path; identify the old document and the scope it replaces. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 161 | Confirm before saving > Existing documents | ``` The new spec must stand on its own for the current requirements and acceptance criteria, including the conditions that still apply. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 162 | Confirm before saving > Existing documents | ``` Leave the old spec Markdown and HTML and the old plans unchanged. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 163 | Confirm before saving > Existing documents | ``` A new plan references the new spec; do not bulk-revise related old documents. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 164 | Confirm before saving > Existing documents | ``` A roadmap meaning change still follows Spec roadmaps. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 165 | Confirm before saving > Existing documents | ``` History is evidence for reconciliation; it does not outrank an approved document and is never a second authority for the shared contract. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 166 | Confirm before saving > Existing documents | ``` An edit that does not change meaning, such as adding a link or fixing a typo, needs no new approval round. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 167 | Confirm before saving > Existing documents | ``` State what changes and why, then make it. ``` | 規則 | `SKILL.md` § Confirm before saving > Existing documents | そのまま | - |
+| 168 | Confirm before saving > When a required record is missing | ``` If recording is enabled for the session and an answer the document depends on cannot be obtained, stop that document's save. ``` | 規則 | `SKILL.md` § Confirm before saving > When a required record is missing | そのまま | - |
+| 169 | Confirm before saving > When a required record is missing | ``` Say which decision is missing, what depends on it, and how to recover: re-ask in a session where recording works, repair the recorder, or import a named past log. ``` | 規則 | `SKILL.md` § Confirm before saving > When a required record is missing | そのまま | - |
+| 170 | Confirm before saving > When a required record is missing | ``` Do not save the document and do not back-fill the answer from the model later. ``` | 規則 | `SKILL.md` § Confirm before saving > When a required record is missing | そのまま | - |
+| 171 | Confirm before saving > When a required record is missing | ``` On a host without recording support, or in a checkout where recording is not enabled, say plainly that automatic recording is absent. ``` | 規則 | `SKILL.md` § Confirm before saving > When a required record is missing | そのまま | - |
+| 172 | Confirm before saving > When a required record is missing | ``` Use the current conversation and the approved documents for the same confirmation. ``` | 規則 | `SKILL.md` § Confirm before saving > When a required record is missing | そのまま | - |
+| 173 | Confirm before saving > When a required record is missing | ``` Every protection above still applies except the recorder-specific stop. ``` | 規則 | `SKILL.md` § Confirm before saving > When a required record is missing | そのまま | - |
+| 174 | Shared specification and later phases | ``` When a backend or other earlier-phase design will be consumed by a later phase (a frontend, a separate spec, or another plan), identify the shared contract during design and record it in the earlier-phase spec. ``` | 規則 | `SKILL.md` § Shared specification and later phases; `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 175 | Shared specification and later phases | ``` Use a recognizable section; do not create a separate shared-spec file and do not require a fixed heading. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 176 | Shared specification and later phases | ``` Record only what applies: ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 177 | Shared specification and later phases | ``` the user operations and the expected success and failure results; ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 178 | Shared specification and later phases | ``` the contracts later phases depend on: API, data meaning, permissions, state changes, and error behavior; ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 179 | Shared specification and later phases | ``` settled items, and undecided items with the work they affect and when they must be resolved; ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 180 | Shared specification and later phases | ``` what implementation settled or changed, and the constraints that remain. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 181 | Shared specification and later phases | ``` This is not a checklist to ask the human item by item. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 182 | Shared specification and later phases | ``` Choose topics from the intended use cases and the later phase's needs. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 183 | Shared specification and later phases | ``` For example, list ordering, pagination, and delete cancellation belong before backend work that depends on them. ``` | 説明 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 184 | Shared specification and later phases | ``` Page layout, colors, and component-local state can stay in frontend design when they do not change the shared contract. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 185 | Shared specification and later phases | ``` For a destructive operation, ask explicitly whether it is immediate and final, or can be cancelled or undone, and what a failed or repeated operation returns. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 186 | Shared specification and later phases | ``` A recommendation or an assumed non-goal is not the human's agreement. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 187 | Shared specification and later phases | ``` Do not implement on top of an important undecided item by inventing agreement. ``` | 規則 | `SKILL.md` § Shared specification and later phases; `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 188 | Shared specification and later phases | ``` Choose investigation, a small probe, or a question to the human. ``` | 規則 | `SKILL.md` § Shared specification and later phases; `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 189 | Shared specification and later phases | ``` Independent work may proceed. ``` | 規則 | `SKILL.md` § Shared specification and later phases; `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 190 | Shared specification and later phases | ``` Distinguish a deliberate deferral from an unnoticed decision. ``` | 規則 | `SKILL.md` § Shared specification and later phases; `references/shared-contract.md` § Shared specification and later phases | そのまま | - |
+| 191 | Shared specification and later phases > Starting a later phase | ``` When starting a frontend or other later-phase design: ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 192 | Shared specification and later phases > Starting a later phase | ``` Read the canonical earlier-phase spec and the implementation and tests it names. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 193 | Shared specification and later phases > Starting a later phase | ``` Do not re-ask facts that the spec, code, or tests already settle. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 194 | Shared specification and later phases > Starting a later phase | ``` Confirm only important unresolved items, contradictions, or new requirements, and state their impact. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 195 | Shared specification and later phases > Starting a later phase | ``` Reference the canonical spec path and the dependent scope in the later-phase spec. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 196 | Shared specification and later phases > Starting a later phase | ``` A summary or quoted constraint is fine, but do not edit the later-phase spec as an independent authority for the shared contract. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 197 | Shared specification and later phases > Starting a later phase | ``` When a change to the approved shared contract is agreed, capture it in a new owning spec as described in Existing documents; do not rewrite the approved documents. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 198 | Shared specification and later phases > Starting a later phase | ``` For UI-only changes, or changes with no later phase, do not require a fictional backend spec or new dependencies. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 199 | Shared specification and later phases > Starting a later phase | ``` If an existing earlier-phase spec has no dedicated shared-contract section, recover the known items from its documents, code, and tests. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 200 | Shared specification and later phases > Starting a later phase | ``` Do not rerun the whole interview; confirm only the important open items. ``` | 規則 | `references/shared-contract.md` § Starting a later phase | そのまま | - |
+| 201 | Implementation approval | ``` Before implementation, summarize the agreed understanding: goal, acceptance criteria, important constraints, settled shared-contract items, and unresolved items with their impact and when they must be resolved. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 202 | Implementation approval | ``` Wait for explicit approval of the spec or design scope. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 203 | Implementation approval | ``` Only then follow Endings. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 204 | Implementation approval | ``` Do not wait for approval after every section or for reversible implementation details. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 205 | Implementation approval | ``` Re-confirm only a decision that the approval changed in a way that affects the agreed scope, contract, risk, or cost. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 206 | Implementation approval | ``` Spike: grill only until the probe is specified, then the spike ending. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 207 | Implementation approval | ``` Bounded and architectural: reach the summary above, then confirm, then Endings. ``` | 規則 | `SKILL.md` § Implementation approval | そのまま | - |
+| 208 | Target companions | ``` The synchronization contract applies only to `CONTEXT.md`, `docs/adr/*.md`, `docs/sdd/specs/*.md`, and `docs/sdd/plans/*.md`. ``` | 説明 | `references/target-companions.md` § Target companions | そのまま | - |
+| 209 | Target companions | ``` Each Target document has an adjacent same-stem `.html` Agent-authored HTML companion. ``` | 説明 | `references/target-companions.md` § Target companions | そのまま | - |
+| 210 | Target companions | ``` Markdown remains the source of truth, and the shared stylesheet is `docs/sdd/assets/sdd.css`. ``` | 説明 | `references/target-companions.md` § Target companions | そのまま | - |
+| 211 | Target companions | ``` After a successful Canonical Markdown edit: ``` | 規則 | `SKILL.md` § Target companions; `references/target-companions.md` § Target companions | そのまま | - |
+| 212 | Target companions (手順 1) | ``` Read the exact Markdown bytes, including line endings, trailing whitespace, and the final newline. ``` | 規則 | `references/target-companions.md` § Target companions | そのまま | - |
+| 213 | Target companions (手順 1) | ``` Put the current lowercase SHA-256 value in the HTML head as `<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">`. ``` | 規則 | `SKILL.md` § Target companions (手順 1); `references/target-companions.md` § Target companions | 言い換え | SKILL.md: ``` Compute the current source digest and put it in the HTML head, as the reference describes. ```。原文のメタ要素の書式は参照ファイルに同じ文のまま残る。 |
+| 214 | Target companions (手順 2) | ``` Author the adjacent HTML companion in a separate native file-edit operation. ``` | 規則 | `SKILL.md` § Target companions; `references/target-companions.md` § Target companions | そのまま | - |
+| 215 | Target companions (手順 2) | ``` Do not edit the Markdown and HTML in one tool call or patch, and never invoke the retired Markdown-to-HTML renderer. ``` | 規則 | `SKILL.md` § Target companions; `references/target-companions.md` § Target companions | そのまま | - |
+| 216 | Target companions (手順 3) | ``` Run the common validator from the consuming repository: ``` | 規則 | `SKILL.md` § Target companions; `references/target-companions.md` § Target companions | そのまま | - |
+| 217 | Target companions | ``` The companion must preserve source facts, visible content, headings, code, lists, tables, links, and reading order. ``` | 規則 | `references/target-companions.md` § Target companions | そのまま | - |
+| 218 | Target companions | ``` The validator owns synchronization, security, structure, and text-fidelity decisions; it does not create or repair HTML. ``` | 説明 | `references/target-companions.md` § Target companions | そのまま | - |
+| 219 | Target companions | ``` A missing companion for an existing Target document requires explicit `html-docs bootstrap <target>.md` before separate authoring. ``` | 規則 | `references/target-companions.md` § Target companions | そのまま | - |
+| 220 | CONTEXT.md | ``` When a term resolves, write it immediately using the template at `<pack-root>/docs/formats/context.md`. ``` | 規則 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 221 | CONTEXT.md | ``` Then author the adjacent `CONTEXT.html` in the separate operation described above and validate it with: ``` | 規則 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 222 | CONTEXT.md | ``` Never put implementation detail in `CONTEXT.md`. ``` | 規則 | `SKILL.md` § CONTEXT.md and ADRs; `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 223 | ADRs | ``` Offer an ADR only when all three gates in `<pack-root>/docs/formats/adr.md` hold. ``` | 規則 | `SKILL.md` § CONTEXT.md and ADRs; `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 224 | ADRs | ``` After the human agrees, write `docs/adr/NNNN-slug.md` in the consuming repo, then author its adjacent `docs/adr/NNNN-slug.html` in a separate native file-edit operation and validate the pair with `python3 <pack-root>/scripts/html-docs check --paths docs/adr/NNNN-slug.md docs/adr/NNNN-slug.html`. ``` | 規則 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 225 | ADRs | ``` If a gate is missing, put the decision in the spec instead (architectural) or keep it in the short chat design (bounded). ``` | 規則 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 226 | ADRs | ``` Keep the ADR formatting requirements unchanged. ``` | 規則 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま | - |
+| 227 | Endings | ``` Do not enter Endings while an important decision in the agreed scope is unresolved without an explicit impact and resolution point, except a spike whose probe is already specified. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 228 | Endings | ``` **Spike:** Two or three sentences for the probe, get a nod, investigate cheaply, report a recommendation. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 229 | Endings | ``` Label leftover code throwaway. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 230 | Endings | ``` No spec or plan. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 231 | Endings | ``` Glossary/ADR writes still apply if they qualify. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 232 | Endings | ``` **Bounded:** Short design in chat. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 233 | Endings | ``` Stop until an explicit yes. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 234 | Endings | ``` Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 235 | Endings | ``` Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 236 | Endings | ``` Yes: use using-git-worktrees, then implement there. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 237 | Endings | ``` No: implement in this checkout. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 238 | Endings | ``` Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 239 | Endings | ``` No spec file, no plan file. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 240 | Endings | ``` **Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 241 | Endings | ``` Present the settled design once; do not wait for approval after each section. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 242 | Endings | ``` Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 243 | Endings | ``` Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 244 | Endings | ``` Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 245 | Endings | ``` Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 246 | Endings | ``` Ask the human to review the spec file. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 247 | Endings | ``` Further edits during review are new commits (do not amend). ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 248 | Endings | ``` After they approve, use sdd-plan. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 249 | Endings | ``` Do not use writing-plans. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 250 | Endings | ``` Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 251 | Endings | ``` Do not end the session with those only in chat. ``` | 規則 | `SKILL.md` § Endings | そのまま | - |
+| 252 | Acceptance contract for new individual architectural specs | ``` In the Markdown, include the declaration `` **Acceptance contract:** `sdd-ac-v1` `` and a top-level `## Acceptance Criteria` section. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 253 | Acceptance contract for new individual architectural specs | ``` Apply this format regardless of whether mechanical acceptance checks are enabled. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 254 | Acceptance contract for new individual architectural specs | ``` It is not required for roadmaps, bounded changes, or spikes. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 255 | Acceptance contract for new individual architectural specs | ``` Write each condition on one line in the form `` - `AC-01`: Nonempty condition ``: `- `, the inline-code ID, `: `, then nonempty condition text. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 256 | Acceptance contract for new individual architectural specs | ``` IDs consist of `AC-` and at least two ASCII digits and are unique within the spec. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 257 | Acceptance contract for new individual architectural specs | ``` An ID identifies a condition together with the spec path, not across specs by itself. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 258 | Acceptance contract for new individual architectural specs | ``` List the current required behavior, prohibited substitutes, and evidence of completion that need verification. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 259 | Acceptance contract for new individual architectural specs | ``` Give independently verifiable results separate conditions. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 260 | Acceptance contract for new individual architectural specs | ``` Do not assign IDs to background, future wishes, or routine work notes. ``` | 規則 | `references/acceptance-contract.md` § Acceptance contract for new individual architectural specs | そのまま | - |
+| 261 | Pack root | ``` `<pack-root>` is the directory that contains `skills/` and `scripts/` — the same definition as the `sdd` skill. ``` | 説明 | `SKILL.md` § Pack root | そのまま | - |
+| 262 | Pack root | ``` Format files are `<pack-root>/docs/formats/context.md` and `<pack-root>/docs/formats/adr.md`. ``` | 説明 | `SKILL.md` § Pack root | そのまま | - |
+| 263 | Pack root | ``` Do not copy this SKILL.md alone into another repo. ``` | 規則 | `SKILL.md` § Pack root | そのまま | - |
+
+### 表 B: 変更後に加えた文
+
+変更前の本文にない文と見出しを、すべて載せた。読む指示は、規則を足すものではなく、移した本文の場所を示す。
+
+| 番号 | 変更後の位置 | 変更後の文 | 役割 |
+| --- | --- | --- | --- |
+| B1 | `SKILL.md` § Entry: choose the plan check | ``` Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/references/plan-check-entry.md`. ``` | 参照ファイルを読む指示。移した手順 2、3 と、ホスト別のコマンドを読ませる。 |
+| B2 | `SKILL.md` § Entry: choose the plan check | ``` It holds steps 2 and 3 and the host commands. ``` | 直前の読む指示の続き。参照ファイルに何があるかを示す。 |
+| B3 | `SKILL.md` § Spec roadmaps | ``` Before creating, reusing, or updating a roadmap, read `<pack-root>/skills/sdd-design/references/roadmap.md`. ``` | 参照ファイルを読む指示。移した roadmap の本文を読ませる。 |
+| B4 | `SKILL.md` § Confirm before saving > Recorded history | ``` Before searching design history or asking a design question, read `<pack-root>/skills/sdd-design/references/design-history.md`. ``` | 参照ファイルを読む指示。移した design-history の手順を読ませる。 |
+| B5 | `SKILL.md` § Shared specification and later phases | ``` Before recording the shared contract or starting a later-phase design, read `<pack-root>/skills/sdd-design/references/shared-contract.md`. ``` | 参照ファイルを読む指示。移した共有契約の本文を読ませる。 |
+| B6 | `SKILL.md` § Target companions | ``` Before authoring an HTML companion for a Target document, read `<pack-root>/skills/sdd-design/references/target-companions.md`. ``` | 参照ファイルを読む指示。移した HTML companion の書式を読ませる。 |
+| B7 | `SKILL.md` § Target companions | ``` Compute the current source digest and put it in the HTML head, as the reference describes. ``` | 原文の手順 1 の2文目（行 213）の言い換え。メタ要素の書式は参照ファイルに残す。上の表の行 213 に対応する。 |
+| B8 | `SKILL.md` § CONTEXT.md and ADRs | ``` Before writing `CONTEXT.md` or an ADR, read `<pack-root>/skills/sdd-design/references/context-and-adr.md`. ``` | 参照ファイルを読む指示。移した CONTEXT.md と ADR の手順を読ませる。 |
+| B9 | `SKILL.md` § Acceptance contract for new individual architectural specs | ``` Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`. ``` | 参照ファイルを読む指示。移した Acceptance contract の書式を読ませる。 |
+| B10 | `SKILL.md` § (見出し) | ``` ## CONTEXT.md and ADRs ``` | 原文の見出し `## CONTEXT.md` と `## ADRs` を1つにまとめた。見出しは行の対象外なので、ここに記録する。2つの節の文のうち、行 222 と 223 は SKILL.md と参照ファイルの両方に、行 220、221、224-226 は参照ファイルだけにある。 |
