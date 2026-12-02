@@ -23,14 +23,16 @@
 | `llm` で digest の一致を判定させる | モデルはハッシュを計算できない |
 | 採点を足さず、準備スクリプトや後処理でハッシュを比べる | `scaffold_script` は実行の前にしか動かない。資料に後処理の指定はなく、custom-code graders もない |
 
-最終の Markdown と食い違う digest の HTML で不合格になる採点は、資料の範囲では見つからなかった。digest の形だけを見る採点で代えて完了にはしない。
+最終の Markdown と食い違う digest の HTML で不合格になる採点は、資料の範囲では見つからなかった。形の採点は一致の確認ではない。人の判断は次の「人に相談した結果」に記録した。
 
 ### 確認できていないこと
 
-- `claude plugin eval init --bare <名前>` の雛形は確認していない。この実行環境では、シェルが `claude plugin eval` を含む呼び出しを拒否した。回避は試みていない。
-- コピーした pack で `--case '__no_such_case__'` を付けた読み込みの確認は、同じ理由で実行していない。
+- `claude plugin eval init --bare <名前>` の雛形は確認していない。worktree の隔離の確認が、`eval` という語を含むコマンドを拒否した。これは権限の規則ではない。回避は試みていない。
+- コピーした pack で `--case '__no_such_case__'` を付けた読み込みの確認も、同じ理由でまだ実行していない。人または実行を管理する側の判断を待っている。
 - `match: "contains"` は資料に載っていない。資料にあるのは既定（見つかれば合格）と `not_contains`、`count:N` である。`case.yaml` では `match` を省いて既定の「含む」にしている。
 
 ### 人に相談した結果
 
-未記録。実行する側が人に相談し、その答えを `[CONTEXT]` で渡す。答えが届いたら、この節に記録して AC-07 の確認を続ける。
+2026-12-02 に人が「形の確認で受け入れる」と答えた。HTML の digest は、`html-digest-meta`（meta の形の `regex`）と `html-docs-check-run`（`html-docs check` を実行したかを見る `tool_used`）だけで採点する。資料の採点の種類に、最終の Markdown と食い違う digest で不合格になるものがないためである。
+
+これは AC-07 の「digest が Markdown と一致する」を採点する要件を、人の判断で弱めたものである。spec-save-format は、HTML の digest と最終の Markdown の食い違いを検出できない。`html-digest-meta` は digest の形、`html-docs-check-run` はコマンドの実行の有無を見るだけで、どちらも一致の確認ではない。
