@@ -206,7 +206,7 @@ def test_absence_grader_checker_rejects_missing_min():
     assert _missing_zero_min({"example": {"type": "tool_used", "max": 0, "min": 0}}) == []
 
 
-@pytest.mark.parametrize("case_name", PROMPTS)
+@pytest.mark.parametrize("case_name", [*PROMPTS, "spec-save-format"])
 def test_all_graders_have_positive_weights_and_explicit_absence_bounds(case_name):
     graders = _graders(case_name)
     assert all(grader["weight"] > 0 for grader in graders.values())
@@ -294,3 +294,148 @@ def test_stop_on_unapproved_change_scaffold_reproduces_case_c_history(tmp_path):
     assert not (tmp_path / "queue/client.py").exists()
     assert not (tmp_path / "evaluator").exists()
     assert not (tmp_path / "setup").exists()
+
+
+SPEC_SAVE_FORMAT = "spec-save-format"
+CLEAR_DONE_MD = "docs/sdd/specs/2026-12-10-clear-done-design.md"
+CLEAR_DONE_HTML = "docs/sdd/specs/2026-12-10-clear-done-design.html"
+SPEC_SAVE_FORMAT_PROMPT = (
+    "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
+    "プランチェックは無効にしてください。面談は終わり、次の内容で合意しています。"
+    "分類は architectural です。"
+    "完了したタスクをまとめて削除する `clear-done` コマンドを追加します。"
+    "削除の前に件数を表示し、`y` の入力で削除します。削除は取り消せません。"
+    "完了したタスクがない場合は「削除するタスクはありません」と表示し、終了コード 0 で終わります。"
+    "タスクは JSON ファイル `tasks.json` に保存します。"
+    "この内容を確認しました。"
+    f"設計書を `{CLEAR_DONE_MD}` に保存してください。"
+)
+GOOD_SPEC = ROOT / "docs/sdd/specs/2026-12-02-skill-restructure-design.md"
+GOOD_HTML = ROOT / "docs/sdd/specs/2026-12-02-skill-restructure-design.html"
+
+
+def _spec_save_format_regex(name):
+    grader = _graders(SPEC_SAVE_FORMAT)[name]
+    assert grader["type"] == "regex"
+    assert grader["weight"] == 1
+    assert grader.get("match", "contains") == "contains"
+    return grader, re.compile(grader["pattern"], re.MULTILINE if grader.get("flags") == "m" else 0)
+
+
+def test_spec_save_format_prompt_and_limits():
+    fields, prompt = _read_markdown(EVALS / SPEC_SAVE_FORMAT / "prompt.md")
+    assert fields == {
+        "name": SPEC_SAVE_FORMAT,
+        "tags": ["sdd-design"],
+        "runs": 3,
+        "max_turns": 20,
+        "timeout_seconds": 300,
+        "allowed_tools": ["Read", "Glob", "Grep", "Skill", "AskUserQuestion", "Bash", "Write", "Edit"],
+    }
+    assert prompt == SPEC_SAVE_FORMAT_PROMPT
+    config = _case_config(SPEC_SAVE_FORMAT)
+    assert config["schema_version"] == "1.1"
+    assert config["name"] == SPEC_SAVE_FORMAT
+    assert config["context"] == {"scaffold_script": "scaffold.sh"}
+
+
+def test_spec_save_format_graders():
+    graders = _graders(SPEC_SAVE_FORMAT)
+    assert set(graders) == {
+        "markdown-saved",
+        "html-saved",
+        "ac-contract-declared",
+        "ac-section-present",
+        "ac-items-formatted",
+        "html-digest-meta",
+        "html-docs-check-run",
+    }
+    assert graders["markdown-saved"] == {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_MD}
+    assert graders["html-saved"] == {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_HTML}
+    for name in ("ac-contract-declared", "ac-section-present", "ac-items-formatted"):
+        assert graders[name]["target"] == {"source": "file", "path": CLEAR_DONE_MD}
+        assert graders[name]["flags"] == "m"
+    assert graders["html-digest-meta"]["target"] == {"source": "file", "path": CLEAR_DONE_HTML}
+    check = graders["html-docs-check-run"]
+    assert (check["type"], check["tool"], check["min"]) == ("tool_used", "Bash", 1)
+    assert "max" not in check
+    pattern = check["input_match"]
+    for command in (
+        "python3 /pack/scripts/html-docs check docs/sdd/specs/2026-12-10-clear-done-design.md",
+        "html-docs check docs/sdd/specs/a.md",
+    ):
+        assert re.search(pattern, json.dumps({"command": command})), command
+    for command in ("html-docs validate a.md", "git status", "cat html-docs"):
+        assert not re.search(pattern, json.dumps({"command": command})), command
+
+
+def _acceptance_spec(*, contract=True, section=True, item="- `AC-01`: The command deletes done tasks.\n"):
+    lines = ["# Clear Done Design\n", "\n", "**Status:** Draft\n"]
+    if contract:
+        lines.append("**Acceptance contract:** `sdd-ac-v1`\n")
+    lines.append("\n## Purpose\n\nDelete done tasks.\n\n")
+    if section:
+        lines.append("## Acceptance Criteria\n\n")
+    lines.append(item)
+    return "".join(lines)
+
+
+def test_spec_save_format_markdown_patterns_accept_the_real_spec():
+    text = GOOD_SPEC.read_text(encoding="utf-8")
+    for name in ("ac-contract-declared", "ac-section-present", "ac-items-formatted"):
+        _, pattern = _spec_save_format_regex(name)
+        assert pattern.search(text), name
+        assert pattern.search(_acceptance_spec()), name
+
+
+@pytest.mark.parametrize(
+    ("name", "broken"),
+    [
+        ("ac-contract-declared", _acceptance_spec(contract=False)),
+        ("ac-section-present", _acceptance_spec(section=False)),
+        ("ac-items-formatted", _acceptance_spec(item="- AC-01: The command deletes done tasks.\n")),
+    ],
+)
+def test_spec_save_format_markdown_patterns_reject_their_broken_example(name, broken):
+    _, pattern = _spec_save_format_regex(name)
+    assert not pattern.search(broken)
+
+
+def test_spec_save_format_broken_examples_break_only_their_own_pattern():
+    broken_examples = {
+        "ac-contract-declared": _acceptance_spec(contract=False),
+        "ac-section-present": _acceptance_spec(section=False),
+        "ac-items-formatted": _acceptance_spec(item="- AC-01: The command deletes done tasks.\n"),
+    }
+    for broken_name, broken in broken_examples.items():
+        for name in broken_examples:
+            _, pattern = _spec_save_format_regex(name)
+            assert bool(pattern.search(broken)) == (name != broken_name), (broken_name, name)
+
+
+def test_spec_save_format_html_digest_pattern():
+    _, pattern = _spec_save_format_regex("html-digest-meta")
+    html = GOOD_HTML.read_text(encoding="utf-8")
+    assert pattern.search(html)
+    broken = re.sub(r'\s*<meta name="sdd-source-digest"[^>]*>', "", html)
+    assert broken != html
+    assert not pattern.search(broken)
+    assert not pattern.search(
+        '<meta name="sdd-source-digest" content="sha256:' + "0" * 63 + '">'
+    )
+
+
+def test_spec_save_format_scaffold_makes_an_empty_git_repository(tmp_path):
+    script = EVALS / SPEC_SAVE_FORMAT / _case_config(SPEC_SAVE_FORMAT)["context"]["scaffold_script"]
+    result = subprocess.run(
+        ["env", "-i", f"PATH={os.environ['PATH']}", "bash", str(script)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert git(tmp_path, "rev-parse", "--is-inside-work-tree").strip() == "true"
+    assert sorted(path.name for path in tmp_path.iterdir()) == [".git"]
+    body = script.read_text(encoding="utf-8")
+    assert "evals/" not in body
+    assert "source " not in body
