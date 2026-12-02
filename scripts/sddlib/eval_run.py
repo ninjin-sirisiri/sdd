@@ -1,0 +1,358 @@
+import argparse
+from datetime import datetime, timezone
+from decimal import Decimal
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+MIN_VERSION = (2, 1, 269)
+DEFAULT_MODEL = "claude-sonnet-5-5"
+PACK_COPY = "<pack-copy>"
+PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+
+
+def _label(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", value) or value in (".", ".."):
+        raise argparse.ArgumentTypeError("label must use letters, digits, '.', '_' or '-'")
+    return value
+
+
+def _positive_cost(value: str) -> str:
+    if re.fullmatch(r"\+?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value):
+        amount = float(value)
+        if math.isfinite(amount) and amount > 0:
+            return value
+    raise argparse.ArgumentTypeError("cost must be a positive finite amount in USD")
+
+
+def _positive_runs(value: str) -> int:
+    count = int(value)
+    if count < 1:
+        raise argparse.ArgumentTypeError("runs must be positive")
+    return count
+
+
+def _option_value(value: str) -> str:
+    # These values are passed as separate arguments to another option parser.
+    if not value or value.startswith("-"):
+        raise argparse.ArgumentTypeError("must be nonempty and cannot start with '-'")
+    return value
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="sdd-eval", allow_abbrev=False)
+    commands = parser.add_subparsers(dest="action", required=True)
+    run = commands.add_parser("run", allow_abbrev=False, help="evaluate a copy of this pack")
+    run.add_argument("--label", type=_label, required=True)
+    run.add_argument("--max-cost-usd", type=_positive_cost, required=True)
+    source = run.add_mutually_exclusive_group()
+    source.add_argument("--revision", default="HEAD")
+    source.add_argument("--working-tree", action="store_true")
+    run.add_argument("--runs", type=_positive_runs, default=3)
+    run.add_argument("--model", type=_option_value, default=DEFAULT_MODEL)
+    run.add_argument("--case", type=_option_value)
+    run.add_argument("--keep-temp", action="store_true")
+    run.add_argument("--dry-run", action="store_true")
+    compare = commands.add_parser("compare", allow_abbrev=False, help="compare two saved evaluations")
+    compare.add_argument("before", type=_label)
+    compare.add_argument("after", type=_label)
+    return parser
+
+
+def _output_path(root: Path, label: str) -> Path:
+    output = root / ".sdd" / "evals" / label
+    for path in (output.parent.parent, output.parent, output):
+        if path.is_symlink():
+            raise ValueError(f"result path must not be a symlink: {path}")
+    return output
+
+
+def _claude_version(executable: str) -> str:
+    result = subprocess.run(
+        [executable, "--version"], check=True, capture_output=True, text=True
+    )
+    match = re.match(r"\s*(\d+)\.(\d+)\.(\d+)(?:\s|$)", result.stdout)
+    if not match:
+        raise ValueError(f"could not read Claude Code version: {result.stdout.strip()!r}")
+    version = ".".join(match.groups())
+    if tuple(map(int, match.groups())) < MIN_VERSION:
+        minimum = ".".join(map(str, MIN_VERSION))
+        raise ValueError(f"Claude Code {version} is too old; need {minimum} or later")
+    return version
+
+
+def _git_output(*args: str) -> bytes:
+    return subprocess.check_output(["git", *args])
+
+
+def _archive_members(archive: tarfile.TarFile, copy: Path):
+    for member in archive:
+        # The selected revision's eval definitions must never enter the copy.
+        if member.name.split("/", 1)[0] == "evals":
+            continue
+        path = copy / member.name
+        if not path.resolve().is_relative_to(copy):
+            raise ValueError(f"archive path points outside the pack copy: {member.name}")
+        if member.issym():
+            target = Path(member.linkname)
+            if target.is_absolute() or not (path.parent / target).resolve().is_relative_to(copy):
+                raise ValueError(f"symlink points outside the pack copy: {member.name}")
+        elif not (member.isfile() or member.isdir()):
+            raise ValueError(f"unsupported archive member: {member.name}")
+        yield member
+
+
+def _copy_working_tree(root: Path, copy: Path) -> None:
+    names = _git_output("ls-files", "-z", "-co", "--exclude-standard").split(b"\0")
+    for name in dict.fromkeys(filter(None, names)):
+        relative = Path(os.fsdecode(name))
+        source = root / relative
+        if relative.parts[0] == "evals" or source.parent.resolve() != source.parent:
+            continue
+        if source.is_symlink():
+            if Path(os.readlink(source)).is_absolute() or not source.resolve().is_relative_to(root):
+                raise ValueError(f"symlink points outside the pack copy: {relative}")
+        elif not source.is_file():
+            continue  # A tracked file may have been deleted from the working tree.
+        target = copy / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target, follow_symlinks=False)
+
+
+def _copy_pack(root: Path, copy: Path, revision: str, working_tree: bool) -> None:
+    if working_tree:
+        _copy_working_tree(root, copy)
+    else:
+        with tempfile.TemporaryFile() as archive_file:
+            subprocess.run(["git", "archive", revision], check=True, stdout=archive_file)
+            archive_file.seek(0)
+            with tarfile.open(fileobj=archive_file) as archive:
+                archive.extractall(copy, members=_archive_members(archive, copy))
+    evals = root / "evals"
+    if evals.is_symlink() or any(path.is_symlink() for path in evals.rglob("*")):
+        raise ValueError("evals/ must contain its own files, without symlinks")
+    shutil.copytree(evals, copy / "evals")
+    manifests = [copy / PLUGIN_MANIFEST]
+    root_manifest = copy / "plugin.json"
+    if root_manifest.exists() or root_manifest.is_symlink():
+        manifests.append(root_manifest)
+    for manifest in manifests:
+        experimental = _read_json(manifest).get("experimental")
+        if isinstance(experimental, dict) and experimental.get("evals", "evals") != "evals":
+            raise ValueError(f"{manifest}: experimental.evals must use the pack's evals/")
+
+
+def _command(executable: str, output: Path, args: argparse.Namespace) -> list[str]:
+    command = [
+        executable, "plugin", "eval", PACK_COPY, "--scaffold", "--ablation", "none",
+        "--no-publish", "--trust-plugin", "--runs", str(args.runs), "--model", args.model,
+        "--max-cost-usd", args.max_cost_usd, "-j", "1", "--json", str(output / "result.json"),
+        "--output-dir", str(output / "raw"),
+    ]
+    if args.case is not None:
+        command.extend(("--case", args.case))
+    if args.keep_temp:
+        command.append("--keep-temp")
+    command.extend(("--allow-tools", "Write", "Edit", "Bash"))
+    return command
+
+
+def _read_json(path: Path) -> dict:
+    if path.is_symlink():
+        raise ValueError(f"result file must not be a symlink: {path}")
+    try:
+        with path.open(encoding="utf-8") as stream:
+            value = json.load(stream, parse_float=Decimal)
+    except ValueError as error:
+        raise ValueError(f"could not read {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return value
+
+
+def _partial(data: dict) -> bool:
+    partial = data.get("partial")
+    if not isinstance(partial, bool):
+        raise ValueError("missing or invalid partial flag")
+    return partial
+
+
+def _run(root: Path, args: argparse.Namespace) -> int:
+    if not (root / PLUGIN_MANIFEST).is_file() or not (root / "evals").is_dir():
+        raise ValueError(f"run from a pack checkout with {PLUGIN_MANIFEST} and evals/")
+    output = _output_path(root, args.label)
+    if output.exists():
+        raise ValueError(f"result label already exists: {args.label}")
+    executable = os.environ.get("SDD_EVAL_CLAUDE_BIN", "claude")
+    if args.dry_run:
+        print(shlex.join(_command(executable, output, args)))
+        return 0
+
+    resolved = shutil.which(executable)
+    if resolved is None:
+        raise ValueError(f"Claude Code executable not found: {executable}")
+    resolved = os.path.abspath(resolved)
+    version = _claude_version(resolved)
+    if _git_output("rev-parse", "--show-prefix").strip():
+        raise ValueError("run from the root of the pack checkout")
+    revision = "working-tree"
+    if not args.working_tree:
+        revision = _git_output(
+            "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}"
+        ).decode("ascii").strip()
+
+    command = _command(resolved, output, args)
+    started = datetime.now(timezone.utc)
+    copy = Path(tempfile.mkdtemp(prefix="sdd-eval-")).resolve()
+    try:
+        _copy_pack(root, copy, revision, args.working_tree)
+        # Reserve the label atomically before launching Claude.
+        output.mkdir(parents=True, mode=0o700)
+        invocation = [*command[:3], str(copy), *command[4:]]
+        try:
+            exit_code = subprocess.run(invocation, cwd=copy).returncode
+        except OSError:
+            output.rmdir()
+            raise
+        partial = None
+        try:
+            result = _read_json(output / "result.json")
+            partial = _partial(result)
+        finally:
+            meta = {
+                "label": args.label, "revision": revision, "workingTree": args.working_tree,
+                "model": args.model, "claudeVersion": version, "runs": args.runs,
+                "maxCostUsd": float(args.max_cost_usd), "startedAt": started.isoformat(),
+                "partial": partial, "exitCode": exit_code, "caseFilter": args.case,
+                "command": command,
+            }
+            (output / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        if partial or exit_code not in (0, 1):
+            return 2
+        if "cases" in result:
+            _check_execution(result)
+        return exit_code
+    finally:
+        if args.keep_temp:
+            print(f"Pack copy kept at {copy}")
+        else:
+            shutil.rmtree(copy)
+
+
+def _case_runs(result: dict) -> dict[str, list]:
+    cases = result["cases"]
+    if not isinstance(cases, list):
+        raise ValueError("cases must be a list")
+    by_name = {}
+    for case in cases:
+        name = case["name"]
+        runs = case["arms"]["with"]
+        if not isinstance(name, str) or not name or name in by_name or not isinstance(runs, list):
+            raise ValueError("invalid or duplicate case in result")
+        if any(not isinstance(run, dict) for run in runs):
+            raise ValueError(f"{name}: invalid run in result")
+        by_name[name] = runs
+    return by_name
+
+
+def _check_execution(result: dict) -> None:
+    cases = _case_runs(result)
+    if not cases:
+        raise ValueError("no eval cases ran")
+    for name, runs in cases.items():
+        if not runs:
+            raise ValueError(f"{name}: no eval runs started")
+        for run in runs:
+            error = run.get("error")
+            if error and (str(error).startswith("scaffold failed") or not run.get("graders")):
+                raise ValueError(f"could not run {name}: {error}")
+
+
+def _summarize(runs: list) -> tuple[int, Decimal]:
+    passes = 0
+    cost = Decimal(0)
+    for run in runs:
+        if not isinstance(run.get("passed"), bool):
+            raise ValueError("missing or invalid passed flag")
+        if run["passed"] and not run.get("error"):
+            passes += 1
+        for field in ("costUsd", "judgeCostUsd"):
+            charge = run.get(field)
+            if charge is None:
+                continue
+            if type(charge) not in (int, Decimal) or not math.isfinite(charge) or charge < 0:
+                raise ValueError(f"invalid {field} in result")
+            cost += charge
+    return passes, cost
+
+
+def _compare(root: Path, before: str, after: str) -> int:
+    metadata = []
+    cases = []
+    for label in (before, after):
+        output = _output_path(root, label)
+        meta = _read_json(output / "meta.json")
+        result = _read_json(output / "result.json")
+        if _partial(meta) or _partial(result):
+            raise ValueError(f"cannot compare: {label} is partial")
+        for field in ("revision", "model", "claudeVersion"):
+            if not isinstance(meta.get(field), str) or not meta[field]:
+                raise ValueError(f"{label}: missing or invalid {field}")
+        if result.get("claudeVersion", meta["claudeVersion"]) != meta["claudeVersion"]:
+            raise ValueError(f"cannot compare: {label} claudeVersion differs between meta and result")
+        if type(meta.get("runs")) is not int or meta["runs"] < 1:
+            raise ValueError(f"{label}: missing or invalid runs")
+        metadata.append(meta)
+        cases.append(_case_runs(result))
+
+    a, b = metadata
+    for field in ("model", "runs", "claudeVersion"):
+        if a[field] != b[field]:
+            raise ValueError(f"cannot compare: {field} differs ({a[field]} vs {b[field]})")
+    a_cases, b_cases = cases
+    if a_cases.keys() != b_cases.keys():
+        raise ValueError("cannot compare: case sets differ")
+
+    rows = []
+    regressed = False
+    for name, a_runs in sorted(a_cases.items()):
+        b_runs = b_cases[name]
+        if len(a_runs) != len(b_runs):
+            raise ValueError(f"cannot compare: number of runs differs for {name}")
+        a_passes, a_cost = _summarize(a_runs)
+        b_passes, b_cost = _summarize(b_runs)
+        row = f"{name}: {a_passes}/{len(a_runs)} (${a_cost:f}) -> {b_passes}/{len(b_runs)} (${b_cost:f})"
+        if b_passes < a_passes:
+            row += " — 悪化の疑い"
+            regressed = True
+        rows.append(row)
+
+    for label, meta in zip((before, after), metadata):
+        print(f"{label}: revision={meta['revision']} model={meta['model']} "
+              f"claudeVersion={meta['claudeVersion']} runs={meta['runs']}")
+    for row in rows:
+        print(row)
+    return int(regressed)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        root = Path.cwd()
+        if args.action == "run":
+            return _run(root, args)
+        return _compare(root, args.before, args.after)
+    except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as error:
+        print(f"sdd-eval: {error}", file=sys.stderr)
+    except (KeyError, TypeError, ArithmeticError) as error:
+        print(f"sdd-eval: invalid evaluation result: {error}", file=sys.stderr)
+    return 2

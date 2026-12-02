@@ -1,0 +1,415 @@
+from datetime import datetime
+import json
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from gitutil import git, init_repo
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "sdd-eval"
+MODEL = "claude-sonnet-5-5"
+
+
+def _write_json(path, data):
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _result(*passed, partial=False):
+    return {
+        "schemaVersion": 1,
+        "claudeVersion": "2.1.330",
+        "partial": partial,
+        "cases": [
+            {
+                "name": "approval-before-save",
+                "arms": {
+                    "with": [
+                        {
+                            "passed": passed_run,
+                            "costUsd": 0.126,
+                            "judgeCostUsd": 0.00015,
+                            "error": None,
+                        }
+                        for passed_run in passed
+                    ]
+                },
+            }
+        ],
+    }
+
+
+def _run(pack, *args):
+    return subprocess.run(
+        [str(SCRIPT), *args], cwd=pack, capture_output=True, text=True
+    )
+
+
+def _show(result):
+    print(f"exit={result.returncode}")
+    if result.stdout:
+        print(result.stdout.rstrip())
+    if result.stderr:
+        print(result.stderr.rstrip())
+
+
+def _calls(log):
+    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    print(f"fake claude calls: {json.dumps(calls, ensure_ascii=False)}")
+    return calls
+
+
+@pytest.fixture
+def pack(tmp_path):
+    repo = tmp_path / "pack"
+    repo.mkdir()
+    init_repo(repo)
+    (repo / ".gitignore").write_text(".sdd/\nignored.txt\n")
+    (repo / ".claude-plugin").mkdir()
+    _write_json(repo / ".claude-plugin" / "plugin.json", {"name": "example"})
+    (repo / "evals").mkdir()
+    (repo / "evals" / "historical.txt").write_text("old eval")
+    (repo / "tracked.txt").write_text("at revision")
+    (repo / "deleted.txt").write_text("at revision")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-m", "pack")
+
+    (repo / "evals" / "historical.txt").unlink()
+    (repo / "evals" / "current.txt").write_text("current eval")
+    (repo / "tracked.txt").write_text("in working tree")
+    (repo / "deleted.txt").unlink()
+    (repo / "untracked space.txt").write_text("in working tree")
+    (repo / "ignored.txt").write_text("ignored")
+    return repo
+
+
+@pytest.fixture(autouse=True)
+def fake_claude(tmp_path, monkeypatch):
+    fake = tmp_path / "fake-claude"
+    log = tmp_path / "calls.jsonl"
+    response = tmp_path / "fake-result.json"
+    _write_json(response, _result(True, True, True))
+    fake.write_text(
+        f"#!{sys.executable}\n"
+        """import json
+import os
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+record = {"args": args}
+if args[:2] == ["plugin", "eval"]:
+    copy = Path(args[2])
+    record["cwd"] = str(Path.cwd())
+    record["files"] = {
+        str(file.relative_to(copy)): file.read_text()
+        for file in copy.rglob("*.txt")
+    }
+with Path(os.environ["FAKE_CLAUDE_LOG"]).open("a") as log:
+    log.write(json.dumps(record) + "\\n")
+if args == ["--version"]:
+    print(os.environ.get("FAKE_CLAUDE_VERSION", "2.1.330") + " (Claude Code)")
+else:
+    result = Path(args[args.index("--json") + 1])
+    result.write_bytes(Path(os.environ["FAKE_CLAUDE_RESULT"]).read_bytes())
+    sys.exit(int(os.environ.get("FAKE_CLAUDE_EXIT", "0")))
+"""
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("SDD_EVAL_CLAUDE_BIN", str(fake))
+    monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
+    monkeypatch.setenv("FAKE_CLAUDE_RESULT", str(response))
+    return log, response
+
+
+@pytest.mark.parametrize(
+    ("options", "reason"),
+    [
+        ([], "the following arguments are required: --max-cost-usd"),
+        (["--max-cost-usd", "1", "--publish-report"], "unrecognized arguments"),
+        (["--max-cost-usd", "1", "--keep-t"], "unrecognized arguments"),
+        (["--max-cost", "1", "--max-cost-usd", "1"], "unrecognized arguments"),
+        (["--max-cost-usd", "nan"], "positive"),
+        (["--max-cost-usd", "1", "--case=--publish-report"], "--case"),
+        (["--max-cost-usd", "1", "--model=--publish-report"], "--model"),
+    ],
+)
+def test_refuses_arguments_without_calling_claude(pack, fake_claude, options, reason):
+    outcome = _run(pack, "run", "--label", "baseline", *options)
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert reason in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert not (pack / ".sdd").exists()
+
+
+@pytest.mark.parametrize("label", [".", "..", "../other", "two words"])
+def test_refuses_invalid_labels(pack, fake_claude, label):
+    outcome = _run(pack, "run", "--label", label, "--max-cost-usd", "1")
+    assert outcome.returncode == 2
+    assert "label" in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert not (pack / ".sdd").exists()
+
+
+def test_old_or_missing_claude_is_refused(pack, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_VERSION", "2.1.268")
+    command = ("run", "--label", "baseline", "--max-cost-usd", "1")
+    outcome = _run(pack, *command)
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "2.1.269" in outcome.stderr and "2.1.268" in outcome.stderr
+    assert _calls(fake_claude[0]) == [{"args": ["--version"]}]
+    assert not (pack / ".sdd").exists()
+
+    monkeypatch.setenv("SDD_EVAL_CLAUDE_BIN", str(pack / "not-a-claude"))
+    outcome = _run(pack, *command)
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "not-a-claude" in outcome.stderr
+    assert _calls(fake_claude[0]) == [{"args": ["--version"]}]
+    assert not (pack / ".sdd").exists()
+
+
+def test_run_requires_pack_checkout(tmp_path, fake_claude):
+    outcome = _run(tmp_path, "run", "--label", "baseline", "--max-cost-usd", "1")
+    assert outcome.returncode == 2
+    assert "pack checkout" in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert not (tmp_path / ".sdd").exists()
+
+
+def test_run_refuses_manifest_redirecting_evals(pack, fake_claude):
+    _write_json(
+        pack / ".claude-plugin" / "plugin.json",
+        {"name": "example", "experimental": {"evals": "different-cases"}},
+    )
+    outcome = _run(pack, "run", "--label", "redirected", "--max-cost-usd", "1", "--working-tree")
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "experimental.evals" in outcome.stderr
+    assert _calls(fake_claude[0]) == [{"args": ["--version"]}]
+    assert not (pack / ".sdd").exists()
+
+
+def test_existing_label_is_untouched(pack, fake_claude):
+    output = pack / ".sdd" / "evals" / "before"
+    output.mkdir(parents=True)
+    original = output / "result.json"
+    original.write_text("existing data")
+    outcome = _run(pack, "run", "--label", "before", "--max-cost-usd", "1")
+    assert outcome.returncode == 2
+    assert "already exists" in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert list(output.iterdir()) == [original]
+    assert original.read_text() == "existing data"
+
+
+def test_dry_run_previews_without_writes_or_claude(pack, fake_claude):
+    outcome = _run(
+        pack, "run", "--label", "preview", "--max-cost-usd", "0.25",
+        "--dry-run", "--case", "my case*", "--keep-temp",
+    )
+    _show(outcome)
+    assert outcome.returncode == 0
+    argv = shlex.split(outcome.stdout)
+    assert argv[1:4] == ["plugin", "eval", "<pack-copy>"]
+    assert argv[-7:] == ["--case", "my case*", "--keep-temp", "--allow-tools", "Write", "Edit", "Bash"]
+    assert "--no-publish" in argv
+    assert _calls(fake_claude[0]) == []
+    assert not (pack / ".sdd").exists()
+
+
+def test_run_archives_revision_and_replaces_its_evals(pack, fake_claude):
+    base = git(pack, "rev-parse", "HEAD").strip()
+    (pack / "new-head.txt").write_text("not in requested revision")
+    git(pack, "add", "new-head.txt")
+    git(pack, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-m", "new head")
+
+    outcome = _run(pack, "run", "--label", "before", "--max-cost-usd", "0.50", "--revision", "HEAD^")
+    _show(outcome)
+    assert outcome.returncode == 0, outcome.stderr
+    version, invocation = _calls(fake_claude[0])
+    assert version == {"args": ["--version"]}
+    copied_pack = Path(invocation["args"][2])
+    assert copied_pack != pack
+    assert Path(invocation["cwd"]) == copied_pack
+    assert invocation["files"] == {
+        "tracked.txt": "at revision",
+        "deleted.txt": "at revision",
+        "evals/current.txt": "current eval",
+    }
+    assert not copied_pack.exists()
+
+    output = pack / ".sdd" / "evals" / "before"
+    assert invocation["args"] == [
+        "plugin", "eval", str(copied_pack),
+        "--scaffold", "--ablation", "none", "--no-publish", "--trust-plugin",
+        "--runs", "3", "--model", MODEL, "--max-cost-usd", "0.50", "-j", "1",
+        "--json", str(output / "result.json"), "--output-dir", str(output / "raw"),
+        "--allow-tools", "Write", "Edit", "Bash",
+    ]
+    assert json.loads((output / "result.json").read_text()) == _result(True, True, True)
+    meta = json.loads((output / "meta.json").read_text())
+    print(f"meta.json: {json.dumps(meta)}")
+    started = datetime.fromisoformat(meta.pop("startedAt"))
+    assert started.utcoffset().total_seconds() == 0
+    assert meta == {
+        "label": "before", "revision": base, "workingTree": False,
+        "model": MODEL, "claudeVersion": "2.1.330", "runs": 3, "maxCostUsd": 0.5,
+        "partial": False, "exitCode": 0, "caseFilter": None,
+        "command": [meta["command"][0], "plugin", "eval", "<pack-copy>", *invocation["args"][3:]],
+    }
+    assert Path(meta["command"][0]).name == "fake-claude"
+
+
+@pytest.mark.parametrize(("exit_code", "partial", "expected"), [(1, False, 1), (2, True, 2), (99, False, 2)])
+def test_run_keeps_results_and_records_exit(pack, fake_claude, monkeypatch, exit_code, partial, expected):
+    monkeypatch.setenv("FAKE_CLAUDE_EXIT", str(exit_code))
+    _write_json(fake_claude[1], _result(False, partial=partial))
+    outcome = _run(pack, "run", "--label", "stopped", "--max-cost-usd", "1")
+    _show(outcome)
+    assert outcome.returncode == expected
+    output = pack / ".sdd" / "evals" / "stopped"
+    assert json.loads((output / "result.json").read_text())["partial"] is partial
+    meta = json.loads((output / "meta.json").read_text())
+    print(f"meta.json: {json.dumps(meta)}")
+    assert meta["revision"] == git(pack, "rev-parse", "HEAD").strip()
+    assert meta["partial"] is partial
+    assert meta["exitCode"] == exit_code
+    assert not Path(_calls(fake_claude[0])[1]["args"][2]).exists()
+
+
+def test_scaffold_failure_is_an_execution_error(pack, fake_claude, monkeypatch):
+    result = _result(False)
+    result["cases"][0]["arms"]["with"][0]["error"] = "scaffold failed: exit 1"
+    _write_json(fake_claude[1], result)
+    monkeypatch.setenv("FAKE_CLAUDE_EXIT", "1")
+    outcome = _run(pack, "run", "--label", "scaffold", "--max-cost-usd", "1")
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "approval-before-save: scaffold failed: exit 1" in outcome.stderr
+    output = pack / ".sdd" / "evals" / "scaffold"
+    assert json.loads((output / "result.json").read_text()) == result
+    assert json.loads((output / "meta.json").read_text())["exitCode"] == 1
+
+
+def test_working_tree_copies_tracked_and_unignored_files_and_can_keep_copy(pack, fake_claude, monkeypatch, tmp_path):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    outcome = _run(
+        pack, "run", "--label", "working", "--max-cost-usd", "1", "--working-tree",
+        "--keep-temp", "--case", "approval-*", "--model", "other-model", "--runs", "1",
+    )
+    _show(outcome)
+    assert outcome.returncode == 0, outcome.stderr
+    invocation = _calls(fake_claude[0])[1]
+    assert invocation["args"][-7:] == [
+        "--case", "approval-*", "--keep-temp", "--allow-tools", "Write", "Edit", "Bash",
+    ]
+    assert invocation["files"] == {
+        "tracked.txt": "in working tree",
+        "untracked space.txt": "in working tree",
+        "evals/current.txt": "current eval",
+    }
+    copied_pack = Path(invocation["args"][2])
+    assert copied_pack.is_dir()
+    assert str(copied_pack) in outcome.stdout
+    shutil.rmtree(copied_pack)
+    meta = json.loads((pack / ".sdd" / "evals" / "working" / "meta.json").read_text())
+    print(f"meta.json: {json.dumps(meta)}")
+    assert meta["workingTree"] is True
+    assert meta["revision"] == "working-tree"
+    assert meta["caseFilter"] == "approval-*"
+    assert meta["model"] == "other-model"
+    assert meta["runs"] == 1
+
+
+def _save(pack, label, result, **metadata):
+    output = pack / ".sdd" / "evals" / label
+    output.mkdir(parents=True)
+    meta = {
+        "revision": label + "-sha", "model": MODEL, "runs": 3,
+        "claudeVersion": "2.1.330", "partial": False, **metadata,
+    }
+    _write_json(output / "meta.json", meta)
+    _write_json(output / "result.json", result)
+    return output
+
+
+@pytest.mark.parametrize(("before", "after", "expected"), [(3, 2, 1), (2, 2, 0), (2, 3, 0)])
+def test_compare_displays_pass_counts_costs_and_regressions(pack, fake_claude, before, after, expected):
+    for label, count in (("before", before), ("after", after)):
+        result = _result(True, True, True)
+        if count < 3:
+            run = result["cases"][0]["arms"]["with"][2]
+            if label == "before":
+                run["passed"] = False
+            else:
+                # Errors count as failures even when the grader marked the run passed.
+                run["error"] = "run error"
+        _save(pack, label, result)
+    outcome = _run(pack, "compare", "before", "after")
+    _show(outcome)
+    assert outcome.returncode == expected
+    assert f"approval-before-save: {before}/3 ($0.37845) -> {after}/3 ($0.37845)" in outcome.stdout
+    for detail in ("before-sha", "after-sha", MODEL, "2.1.330"):
+        assert detail in outcome.stdout
+    assert ("悪化の疑い" in outcome.stdout) is (expected == 1)
+    assert _calls(fake_claude[0]) == []
+
+
+@pytest.mark.parametrize(
+    ("mismatch", "value", "reason"),
+    [
+        ("model", "other-model", "model"),
+        ("runs", 4, "runs"),
+        ("claudeVersion", "2.1.331", "claudeVersion"),
+        ("result_claudeVersion", "2.1.331", "claudeVersion"),
+        ("cases", [], "case set"),
+        ("partial_result", True, "partial"),
+        ("partial", True, "partial"),
+    ],
+)
+def test_compare_refuses_mismatches(pack, fake_claude, mismatch, value, reason):
+    _save(pack, "before", _result(True, True, True))
+    after = _result(True, True, True)
+    if mismatch == "claudeVersion":
+        after["claudeVersion"] = value
+        _save(pack, "after", after, claudeVersion=value)
+    elif mismatch == "result_claudeVersion":
+        after["claudeVersion"] = value
+        _save(pack, "after", after)
+    elif mismatch == "cases":
+        after["cases"] = value
+        _save(pack, "after", after)
+    elif mismatch == "partial_result":
+        after["partial"] = value
+        _save(pack, "after", after)
+    else:
+        _save(pack, "after", after, **{mismatch: value})
+    outcome = _run(pack, "compare", "before", "after")
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert reason in outcome.stderr
+    assert outcome.stdout == ""
+    assert _calls(fake_claude[0]) == []
+
+
+def test_compare_missing_or_unreadable_is_read_only(pack, fake_claude):
+    before = _save(pack, "before", _result(True, True, True))
+    after = _save(pack, "after", _result(True, True, True))
+    (after / "result.json").write_text("not JSON")
+    records = {file: file.read_bytes() for file in (pack / ".sdd").rglob("*.json")}
+    for label in ("missing", "after"):
+        outcome = _run(pack, "compare", "before", label)
+        _show(outcome)
+        assert outcome.returncode == 2
+        assert label in outcome.stderr
+        assert outcome.stdout == ""
+    assert not (before.parent / "missing").exists()
+    assert {file: file.read_bytes() for file in (pack / ".sdd").rglob("*.json")} == records
+    assert _calls(fake_claude[0]) == []
