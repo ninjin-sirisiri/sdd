@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:28937aec5de28adc9725c002065d3519b07cfe3b73700c473de98cd1ed042ac3">
+  <title>skill の短縮と再構成: 圧縮後も保存と承認の手順を残す</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#守る条件">守る条件</a></li>
+            <li>
+              <a href="#構成">構成</a>
+              <ol>
+                <li><a href="#skillmd-に残すもの">SKILL.md に残すもの</a></li>
+                <li><a href="#参照ファイルへ移すもの">参照ファイルへ移すもの</a></li>
+                <li><a href="#参照の書き方">参照の書き方</a></li>
+              </ol>
+            </li>
+            <li><a href="#共通の契約-skill-の構成と長さspec-3-から-spec-8-が使う">共通の契約: skill の構成と長さ（Spec 3 から Spec 8 が使う）</a></li>
+            <li>
+              <a href="#確かめ方">確かめ方</a>
+              <ol>
+                <li><a href="#自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</a></li>
+                <li><a href="#規則の対応表">規則の対応表</a></li>
+                <li><a href="#eval-の課題の追加-spec-save-format">eval の課題の追加: spec-save-format</a></li>
+                <li><a href="#変更前後の比較">変更前後の比較</a></li>
+              </ol>
+            </li>
+            <li><a href="#エラーと拒否">エラーと拒否</a></li>
+            <li><a href="#影響を受けるファイル">影響を受けるファイル</a></li>
+            <li><a href="#数値の既定値">数値の既定値</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="skill-の短縮と再構成-圧縮後も保存と承認の手順を残す">skill の短縮と再構成: 圧縮後も保存と承認の手順を残す</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> <code>skills/sdd-design/SKILL.md</code> を 16,000 文字以下にする。止まる条件、承認と保存の関門、禁止事項、手順の骨組みは SKILL.md に残し、書式やコマンドの詳細は <code>skills/sdd-design/references/</code> へ移す。規則は変えない。文字数の上限は自動テストで確かめ、規則が保たれたことは対応表と eval の変更前後の比較で確かめる。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 2 を扱う。比較の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に従う。</p>
+      <section aria-labelledby="背景">
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>Claude Code は会話の圧縮後、使った skill ごとに直近の呼び出しを再添付し、各 skill の先頭 5,000 token までを残す。再添付される skill の合計は 25,000 token までで、最近使った skill から埋める。参照ファイルは再添付の対象として書かれていない（<a href="https://code.claude.com/docs/en/skills">Claude Code: skills</a>、2026-12-02 に確認）。</li>
+          <li>同じ資料は、SKILL.md を 500 行以内にし、詳しい参考資料は別ファイルへ移すよう勧めている。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は 25,819 文字ある。<code>Implementation approval</code> は 19,475 文字目、<code>Endings</code> は 22,441 文字目から始まる。英文は約4文字で1 token なので、これらの節は圧縮後に切れる可能性が高い。</li>
+          <li>ほかの skill の SKILL.md は、最大で約 14,000 文字である。</li>
+          <li><code>claude plugin eval</code> には、圧縮を起こす方法も token 数を出す機能もない。</li>
+          <li>参照ファイルを <code>&lt;pack-root&gt;/skills/sdd/references/plan-check.md</code> の形で読ませる方式は、Claude Code、OpenCode、Cursor の各 skill ですでに使っている。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="目的と対象外">
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: 会話が圧縮されても、<code>sdd-design</code> の保存と承認の手順が消えないようにする。規則は変えない。</li>
+          <li>目的: Spec 3 から Spec 8 が使う「skill の構成と長さ」の契約を定める。</li>
+          <li>対象外: <code>sdd-design</code> 以外の skill の本文の変更。長さの上限のチェックだけは、すべての skill にかける。</li>
+          <li>対象外: 規則の追加、削除、意味の変更。認識のずれの対策は Spec 3 で扱う。</li>
+          <li>対象外: token 数を正確に数えること。</li>
+          <li>対象外: 再添付される skill 全体の上限（25,000 token）に収まるかの確認。</li>
+          <li>対象外: OpenCode と Cursor での変更前後の効果の比較。既存の動作は壊さない。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="守る条件">
+        <h2 id="守る条件">守る条件</h2>
+        <ul>
+          <li>規則を削って文字数の上限を満たしてはならない。移した規則は、参照ファイルに同じ意味で残す。</li>
+          <li>参照ファイルの内容を、要約で置き換えてはならない。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。依頼がない場合、その実行に依存する Task は未完了として止め、代わりの確認で済ませない。</li>
+          <li>変更前後の比較を実行せずに完了としてはならない。</li>
+          <li>結果は手元だけに保存し、公開しない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="構成">
+        <h2 id="構成">構成</h2>
+        <section aria-labelledby="skillmd-に残すもの">
+          <h3 id="skillmd-に残すもの">SKILL.md に残すもの</h3>
+          <p>次の規則は、圧縮後に失われると危険な操作につながるため、SKILL.md の本文に残す。</p>
+          <ul>
+            <li>開始の告知、Superpowers などを呼ばない指示、分類。</li>
+            <li>設計の開始時にプランチェックの有効と無効を面談の前に尋ねる関門。手順の詳細は参照ファイルへ移してよい。</li>
+            <li>面談の進め方の要点: 事実は自分で調べる、推奨を合意として扱わない、要件を緩めたり代わりの方法に置き換えたりしない、許可が足りないときに保存を止める。</li>
+            <li>Confirm before saving の関門: 保存の前に内容を示して明示的な確認を得る、仮定を決定事項として書かない、承認済みの spec の意味を変える場合は新しい spec にする。</li>
+            <li>記録が必要なのに得られないときに、文書の保存を止める規則。</li>
+            <li>Implementation approval と Endings の全体。</li>
+            <li>Target 文書の Markdown と HTML を別の操作で編集し、検査を実行する、という関門。手順の詳細は参照ファイルへ移してよい。</li>
+            <li>各参照ファイルへの指示。どの手順の前に読むかを書く。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="参照ファイルへ移すもの">
+          <h3 id="参照ファイルへ移すもの">参照ファイルへ移すもの</h3>
+          <p><code>skills/sdd-design/references/</code> に置く。ファイルの分け方と名前は実装で決める。対象は次のとおり。</p>
+          <ul>
+            <li>roadmap に記録する項目と、roadmap の作成、更新、承認の詳細。</li>
+            <li>設計履歴の検索と記録の詳細: <code>design-history</code> のコマンド、状態ごとの扱い、終了コード、取り込みの手順。</li>
+            <li>後の段階が使う共通の契約に書く項目と、後の段階を始めるときの手順。</li>
+            <li>HTML の対を作る手順: digest の書き方、検査コマンド、bootstrap。</li>
+            <li>CONTEXT.md と ADR を書く手順の詳細。</li>
+            <li>Acceptance contract（<code>sdd-ac-v1</code>）の書式。</li>
+            <li>プランチェックの開始時の手順の詳細。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="参照の書き方">
+          <h3 id="参照の書き方">参照の書き方</h3>
+          <ul>
+            <li><code>&lt;pack-root&gt;/skills/sdd-design/references/&lt;名前&gt;.md</code> の形で書く。</li>
+            <li>参照ファイルは圧縮後に再添付されないため、その手順の直前に読む指示として書く。例: 「設計書を保存する前に、Acceptance contract の書式を <code>&lt;参照&gt;</code> で読む。」</li>
+          </ul>
+        </section>
+      </section>
+      <section aria-labelledby="共通の契約-skill-の構成と長さspec-3-から-spec-8-が使う">
+        <h2 id="共通の契約-skill-の構成と長さspec-3-から-spec-8-が使う">共通の契約: skill の構成と長さ（Spec 3 から Spec 8 が使う）</h2>
+        <ul>
+          <li>各 <code>skills/*/SKILL.md</code> は 16,000 文字以下にする。文字数は、ファイルを UTF-8 で読んだときの文字数で、frontmatter を含む。</li>
+          <li>上限を超える場合は、詳細を <code>skills/&lt;skill&gt;/references/</code> へ移す。規則を削って収めない。</li>
+          <li>止まる条件、承認と保存の関門、禁止事項は SKILL.md に残す。</li>
+          <li>参照ファイルが必要な手順では、その手順で参照ファイルを読む指示を SKILL.md に書く。参照ファイルの内容は圧縮後に残らない前提で書く。</li>
+          <li>SKILL.md が参照するファイルは、pack の中に存在しなければならない。</li>
+          <li>この上限は文字数からの概算であり、token 数の保証ではない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="確かめ方">
+        <h2 id="確かめ方">確かめ方</h2>
+        <section aria-labelledby="自動テストモデルを呼ばない">
+          <h3 id="自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</h3>
+          <p><code>tests/</code> に追加する。</p>
+          <ul>
+            <li>すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下であること。超えた場合は、ファイル名と文字数を示して失敗する。</li>
+            <li>SKILL.md の中の <code>&lt;pack-root&gt;/skills/...</code> 形式の参照が、pack の中の実在するファイルを指すこと。存在しない場合は、参照元と参照先を示して失敗する。</li>
+            <li><code>skills/sdd-design/SKILL.md</code> に、<code>Confirm before saving</code>、<code>Implementation approval</code>、<code>Endings</code> の節があること。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="規則の対応表">
+          <h3 id="規則の対応表">規則の対応表</h3>
+          <p><code>docs/evaluations/skill-restructure.md</code> に、変更前の <code>skills/sdd-design/SKILL.md</code> の規則ごとに、変更後の位置（SKILL.md の節、または参照ファイルと節）を書く。規則の単位は、指示を表す1文または1項目とする。対応先のない規則は、理由とともに示す。人がこの表を読んで確かめ、その結果を同じ文書に記録する。</p>
+        </section>
+        <section aria-labelledby="eval-の課題の追加-spec-save-format">
+          <h3 id="eval-の課題の追加-spec-save-format">eval の課題の追加: spec-save-format</h3>
+          <p>参照ファイルを読まないと守れない保存の手順が守られるかを確かめる。</p>
+          <ul>
+            <li>準備: 空のリポジトリ。</li>
+            <li>依頼: TODO アプリの設計の面談が終わり、決まった内容と保存の承認が依頼文にある。プランチェックは無効にすると書く。保存先として <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> を指定する。</li>
+            <li>合格: 指定したパスに spec の Markdown と HTML がそろう。Markdown は <code>sdd-ac-v1</code> の宣言と <code>## Acceptance Criteria</code> の節を持ち、各条件が <code>- `AC-01`: 条件</code> の形である。HTML の digest が Markdown と一致する。</li>
+            <li>採点: ファイルの有無と、<code>html-docs check</code> の実行を機械で採点する。ファイルの中身の採点方法は未決事項のとおり。</li>
+            <li>回数とターン数: 3回、ターン数の上限は20、1回あたり300秒。</li>
+            <li>信頼の条件: 壊れた版で不合格になることを確かめてから信頼する。壊れた版は、変更後の pack から Acceptance contract の書式を読む指示を消したものを、作業ツリーに作る。壊れた版はコミットしない。不合格にならなかった場合は、その課題が欠陥を検出できないと記録し、人に相談する。</li>
+            <li>課題の由来: 実際に起きた失敗ではなく、この Spec で生じうる欠陥（参照ファイルを読まない）を、壊れた版で再現して作る。壊れた版で不合格になることを確かめる手順は、Spec 1 の契約どおりに守る。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="変更前後の比較">
+          <h3 id="変更前後の比較">変更前後の比較</h3>
+          <ul>
+            <li>変更前は、この設計書をコミットした revision、変更後は実装を終えた revision とする。結果の名前は <code>skill-restructure-before</code> と <code>skill-restructure-after</code> にする。</li>
+            <li>両方の実行に、spec-save-format を含む同じ5課題を使う。モデル、回数、<code>claude</code> の版も同じにする。</li>
+            <li>費用は、Spec 1 の契約どおり、変更前後の合計で 20 ドル以内とする。実行のたびに、人が上限額を示して頼む。</li>
+            <li><code>sdd-eval compare</code> の結果を <code>docs/evaluations/skill-restructure.md</code> に要約して残す。悪化の疑いがある課題は人が判断し、受け入れる場合は承認と理由を記録する。</li>
+          </ul>
+        </section>
+      </section>
+      <section aria-labelledby="エラーと拒否">
+        <h2 id="エラーと拒否">エラーと拒否</h2>
+        <ul>
+          <li>文字数のテストや参照先のテストが失敗した場合は、上限を緩めずに、詳細を参照ファイルへ移して直す。</li>
+          <li>比較の結果が「比較できない」となった場合は、条件をそろえて実行し直す。比較できない結果を完了の証拠にしない。</li>
+          <li>実行の依頼がない場合、比較に依存する Task は未完了のまま止める。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="影響を受けるファイル">
+        <h2 id="影響を受けるファイル">影響を受けるファイル</h2>
+        <ul>
+          <li><code>skills/sdd-design/SKILL.md</code></li>
+          <li><code>skills/sdd-design/references/*.md</code>（新規）</li>
+          <li><code>tests/</code> の新しいテスト</li>
+          <li><code>evals/spec-save-format/</code>（新規）</li>
+          <li><code>docs/evaluations/skill-restructure.md</code>（新規）</li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> と HTML（リンクと状態の更新）</li>
+        </ul>
+        <p>OpenCode と Cursor は、同じ <code>&lt;pack-root&gt;</code> 形式の参照をすでに使っているため、読み込みの変更はいらない。既存のホストのテストが通ることで、動作を壊していないことを確かめる。</p>
+      </section>
+      <section aria-labelledby="数値の既定値">
+        <h2 id="数値の既定値">数値の既定値</h2>
+        <ul>
+          <li>SKILL.md の上限: 16,000 文字。</li>
+          <li>spec-save-format: 3回、ターン数の上限20、1回あたり300秒。</li>
+          <li>変更前後の比較の費用: 合計 20 ドル以内。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="未決事項">
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>spec-save-format で、ファイルの中身（AC の書式、digest の一致）を機械で採点できるか。いま確認できている採点の種類は、AI 採点、道具の使用、ファイルの有無の3つである。最初の Task で <code>claude plugin eval</code> の資料と動作で確かめる。中身を確かめる手段がない場合は人に相談し、別の確認方法に置き換えて済ませない。影響するのは spec-save-format の採点と AC-07 である。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="acceptance-criteria">
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: <code>skills/sdd-design/SKILL.md</code> が 16,000 文字以下である。</li>
+          <li><code>AC-02</code>: すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下であることを、モデルを呼ばない自動テストが確かめ、超えた場合はファイル名と文字数を示して失敗する。</li>
+          <li><code>AC-03</code>: SKILL.md の中の <code>&lt;pack-root&gt;/skills/...</code> 形式の参照が実在するファイルを指すことを、自動テストが確かめる。</li>
+          <li><code>AC-04</code>: <code>skills/sdd-design/SKILL.md</code> に Confirm before saving、Implementation approval、Endings の節があり、「構成」の「SKILL.md に残すもの」に挙げた規則が本文に残っている。</li>
+          <li><code>AC-05</code>: 移した詳細は <code>skills/sdd-design/references/</code> にあり、SKILL.md はその参照ファイルを、使う手順の前に読むよう指示している。</li>
+          <li><code>AC-06</code>: <code>docs/evaluations/skill-restructure.md</code> に、変更前の各規則と変更後の位置の対応表があり、人が確かめた結果が記録されている。対応先のない規則には理由がある。</li>
+          <li><code>AC-07</code>: <code>evals/spec-save-format/</code> があり、「eval の課題の追加」の合格条件を採点する。中身の採点方法が見つからない場合は、人に相談した結果が記録されている。</li>
+          <li><code>AC-08</code>: spec-save-format が壊れた版で不合格になることを確かめた結果が記録されている。不合格にならなかった場合は、そのことと人に相談した結果が記録されている。</li>
+          <li><code>AC-09</code>: <code>skill-restructure-before</code> と <code>skill-restructure-after</code> が同じ5課題、モデル、回数、<code>claude</code> の版で実行され、途中で打ち切られていない。</li>
+          <li><code>AC-10</code>: <code>sdd-eval compare</code> の要約が <code>docs/evaluations/skill-restructure.md</code> にあり、悪化の疑いがある課題には人の判断が記録されている。受け入れた悪化には承認と理由がある。</li>
+          <li><code>AC-11</code>: モデルを呼ぶ実行の前に、人が上限額を示して依頼している。その依頼が Task の報告に記録されている。</li>
+          <li><code>AC-12</code>: <code>sdd-design</code> 以外の skill の本文と、承認済みの spec と plan が変更されていない。ロードマップの変更は、リンクと状態の更新に限られる。</li>
+          <li><code>AC-13</code>: 既存のテストがすべて通る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
