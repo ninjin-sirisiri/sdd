@@ -34,9 +34,17 @@
 - `out.json`: `schemaVersion` 1、`claudeVersion` 2.1.331、`startedAt` 2026-12-02T07:29:07.611Z、`durationSeconds` 0、`costUsd` 0、`partial` false、`suite.caseFilter` `"__no_such_case__"`、`cases` は空、`aggregates.casesTotal` 0。エラーの項目はない。
 - 範囲: pack が読み込みエラーなしで読み込まれ、課題が実行されず、費用が 0 だったことを示す。課題の絞り込みが何も選ばなかったため、spec-save-format が解析できたことまでは、この確認だけでは示さない。課題の書式の検査は `tests/test_eval_cases.py` による。
 
+### 雛形の確認
+
+- 実行した人: 人。自分の Terminal で、空の使い捨てディレクトリ（plugin のルートではない）から行った。
+- コマンド: `claude plugin eval init --bare probe-suite --eval-dir evals`。出力は `Created evals/probe-suite/prompt.md and evals/probe-suite/graders/criteria.md`、終了コード 0。
+- 先に2回失敗している。`--eval-dir` なしは「not a plugin or skill folder」、絶対パスの `--eval-dir` は「--eval-dir must be a relative path inside the plugin」で、どちらもファイルはできなかった。
+- `prompt.md` の雛形: frontmatter は `max_turns: 10` と `allowed_tools: [Read, Glob, Grep, Skill]`、本文は「TODO: describe what the agent should do」。
+- `graders/criteria.md` の雛形: frontmatter は `type: llm` と `weight: 1`、本文は「TODO: describe what a successful response looks like」。
+- 結論: 雛形が出す採点は `llm` の基準だけである。HTML の digest と最終の Markdown を比べられる採点は増えず、資料の読みと一致する。人の「形の確認で受け入れる」という判断は変わらない。
+
 ### 確認できていないこと
 
-- `claude plugin eval init --bare <名前>` の雛形は確認していない。人が plugin でないディレクトリで試したところ、「is not a plugin or skill folder — run `claude plugin eval init` from the plugin's root folder, or pass --eval-dir」で失敗し、雛形はできなかった。`--eval-dir` を付けた再試行は未実施で、この確認はまだ終わっていない。
 - `match: "contains"` は資料に載っていない。資料にあるのは既定（見つかれば合格）と `not_contains`、`count:N` である。`case.yaml` では `match` を省いて既定の「含む」にしている。
 
 ### 人に相談した結果
