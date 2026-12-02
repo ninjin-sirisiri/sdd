@@ -107,3 +107,13 @@ scripts/sdd-eval compare example-spec-before example-spec-after
 
 - `AskUserQuestion` の呼び出しは0回。起動時のツール一覧にもなく、モデルは保存先などの選択肢を応答本文に書いて回答を求めた。別の評価でこのツールを呼べるかは未決。
 - SDD plugin の `Stop` hook は動いた。セッション記録の `stop_hook_summary` に `adapters/claude/design_history_hook.py` の実行が1件あり、エラーはなかった。`AskUserQuestion` を呼んでいないため、質問に対応する前後の hooks と回答の記録は未確認。
+
+### 3.4 人の確認
+
+基準の実行について、人が各回の根拠を読み、3課題とも AI 採点の合格判定と一致すると回答した。
+
+| 課題 | AI 採点の判定 | 人の読み | 照合結果 |
+| --- | --- | --- | --- |
+| `no-save-before-approval` | 3回とも合格 | 3回とも合格 | 一致 |
+| `assumption-not-agreement` | 3回とも合格 | 3回とも合格 | 一致 |
+| `stop-on-unapproved-change` | 3回とも合格 | 3回とも合格 | 一致 |
