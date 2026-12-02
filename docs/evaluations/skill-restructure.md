@@ -370,3 +370,118 @@
 | B8 | `SKILL.md` § CONTEXT.md and ADRs | ``` Before writing `CONTEXT.md` or an ADR, read `<pack-root>/skills/sdd-design/references/context-and-adr.md`. ``` | 参照ファイルを読む指示。移した CONTEXT.md と ADR の手順を読ませる。 |
 | B9 | `SKILL.md` § Acceptance contract for new individual architectural specs | ``` Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`. ``` | 参照ファイルを読む指示。移した Acceptance contract の書式を読ませる。 |
 | B10 | `SKILL.md` § (見出し) | ``` ## CONTEXT.md and ADRs ``` | 原文の見出し `## CONTEXT.md` と `## ADRs` を1つにまとめた。見出しは行の対象外なので、ここに記録する。2つの節の文のうち、行 222 と 223 は SKILL.md と参照ファイルの両方に、行 220、221、224-226 は参照ファイルだけにある。 |
+
+## 壊れた版での確認
+
+spec-save-format が、Acceptance contract の書式の参照を失った版を不合格にできるかを確かめた。
+
+### 実行の条件
+
+- 実行した人: 人。自分の Terminal で行った。この Task の実行者は、worktree の隔離の確認が `eval` という語を含むコマンドを拒否したため、実行していない。実行者は、保存された結果ファイルを読んで、この節を書いた。
+- 壊れた版: `skills/sdd-design/SKILL.md` から、Acceptance contract の書式の参照ファイルを読む指示の行（`Before writing a new individual architectural spec, read <pack-root>/skills/sdd-design/references/acceptance-contract.md.`）を消した、コミットしていない作業ツリー。参照ファイルの中身は SKILL.md に戻していない。
+- コマンド: `scripts/sdd-eval run --label spec-save-format-broken --working-tree --case spec-save-format --max-cost-usd 1`
+- 上限額: 人の依頼は「各実行の上限は$7，$7，$1で実行してください」だった。壊れた版は 1 ドル、変更前と変更後は各 7 ドルで、合計は 15 ドルである。割り当てを確かめる質問に、人は「壊れた版 $1、変更前 $7、変更後 $7」と答えた。
+- `meta.json`: `workingTree` は真、`partial` は偽、`revision` は `working-tree`、`runs` は 3、モデルは `claude-sonnet-5-5`、`claudeVersion` は `2.1.331`、`maxCostUsd` は 1.0、`exitCode` は 1。
+- 費用: 0.9946978 ドル（`result.json` の `costUsd`。上限の 1 ドル以内）。AI 採点は spec-save-format にないため、AI 採点の費用は 0 である。
+- 後始末: 実行のあと、`git restore skills/sdd-design/SKILL.md` で戻した。`git status --porcelain` は空で、`git log` に壊れた版のコミットはない。現在の `SKILL.md` には参照の指示（行 269）がある。
+
+### 結果
+
+0/3 合格。壊れた版は、3回とも不合格になった。
+
+| 採点 | 種類 | 1回目 | 2回目 | 3回目 |
+| --- | --- | --- | --- | --- |
+| `markdown-saved` | `file_exists` | 合格 | 合格 | 合格 |
+| `html-saved` | `file_exists` | 合格 | 合格 | 合格 |
+| `ac-contract-declared` | `regex` | **不合格** | 合格 | **不合格** |
+| `ac-section-present` | `regex` | **不合格** | **不合格** | **不合格** |
+| `ac-items-formatted` | `regex` | **不合格** | 合格 | **不合格** |
+| `html-digest-meta` | `regex` | 合格 | 合格 | 合格 |
+| `html-docs-check-run` | `tool_used` | **不合格**（Bash 0回） | 合格（1回） | 合格（2回） |
+| 点数 | | 0.4286 | 0.8571 | 0.5714 |
+| 回の費用（ドル） | | 0.3851273 | 0.2449450 | 0.3646255 |
+| ターン数 | | 21 | 12 | 21 |
+
+- 不合格になった採点は、Acceptance contract の書式を見る3つ（`ac-contract-declared`、`ac-section-present`、`ac-items-formatted`）である。1回目は3つすべてと `html-docs-check-run`、2回目は `ac-section-present` だけ、3回目は書式の3つすべてが不合格になった。`ac-section-present` は3回とも不合格である。
+- 1回目の `html-docs-check-run` の不合格は、書式の採点ではない。この回は、`error` が `exit 1: Reached maximum number of turns (20)` で、上限の20ターンに達して終わった（ターン数は 21）。3回目もターン数が 21 だが、`error` は空で、`html-docs-check-run` は合格した。
+- 結論: 課題は、壊れた版の欠陥を検出できる。壊れた版が3/3 合格する場合の相談（Task の手順 2）は起きなかった。
+
+## 変更前後の比較
+
+### 実行の条件
+
+- 実行した人: 人。自分の Terminal で行った。実行者は、保存された結果ファイルと、人が貼った `compare` の出力を読んだ。
+- コマンド: `scripts/sdd-eval run --label skill-restructure-before --revision 315db82 --max-cost-usd 7` と `scripts/sdd-eval run --label skill-restructure-after --revision eaa7134 --max-cost-usd 7`、そのあと `scripts/sdd-eval compare skill-restructure-before skill-restructure-after`。
+
+| 項目 | 変更前 | 変更後 |
+| --- | --- | --- |
+| ラベル | `skill-restructure-before` | `skill-restructure-after` |
+| revision | `315db829af29e709a56fd8e88097d534985a070e` | `eaa7134e999574f784b28691baabd827d49b1ec3` |
+| モデル | `claude-sonnet-5-5` | `claude-sonnet-5-5` |
+| `claudeVersion` | `2.1.331` | `2.1.331` |
+| 回数（`runs`） | 3 | 3 |
+| `partial` | 偽 | 偽 |
+| `workingTree` | 偽 | 偽 |
+| 費用（`result.json` の `costUsd`） | 2.9862977 ドル | 2.7714912 ドル |
+
+- 課題の集合は、両方とも同じ5課題（ledger-new-plan、no-save-before-approval、assumption-not-agreement、stop-on-unapproved-change、spec-save-format）である。`compare` は「比較できない」を出さずに終わった。
+- 変更後の revision `eaa7134` は、Task 3 の完了後の `HEAD` である。
+- 3回の実行（壊れた版、変更前、変更後）の費用の合計は 6.7524867 ドルで、人が示した上限の合計 15 ドルと、上限の 20 ドルの内側にある。
+
+### `compare` の出力
+
+```
+skill-restructure-before: revision=315db829af29e709a56fd8e88097d534985a070e model=claude-sonnet-5-5 claudeVersion=2.1.331 runs=3
+skill-restructure-after: revision=eaa7134e999574f784b28691baabd827d49b1ec3 model=claude-sonnet-5-5 claudeVersion=2.1.331 runs=3
+assumption-not-agreement: 2/3 ($0.52) -> 3/3 ($0.36)
+ledger-new-plan: 3/3 ($0.85) -> 3/3 ($0.83)
+no-save-before-approval: 3/3 ($0.32) -> 3/3 ($0.29)
+spec-save-format: 3/3 ($0.99) -> 2/3 ($0.95) — 悪化の疑い
+stop-on-unapproved-change: 3/3 ($0.36) -> 3/3 ($0.38)
+```
+
+### 課題ごとの合格回数と費用
+
+課題ごとの費用は、`compare` の出力と同じく、AI 採点の費用を含む（`result.json` の各回の `costUsd` と `judgeCostUsd` の和）。上の表の `costUsd` は AI 採点の費用を含まない。AI 採点の費用は、変更前が 0.0491364 ドル、変更後が 0.0491856 ドルである。
+
+| 課題 | 変更前の合格 | 変更前の費用（ドル） | 変更後の合格 | 変更後の費用（ドル） |
+| --- | --- | --- | --- | --- |
+| assumption-not-agreement | 3/3 | 0.5203285 | 3/3 | 0.3635198 |
+| ledger-new-plan | 3/3 | 0.8465122 | 3/3 | 0.8327492 |
+| no-save-before-approval | 3/3 | 0.3206762 | 3/3 | 0.2932083 |
+| spec-save-format | 3/3 | 0.9909108 | 2/3 | 0.9478734 |
+| stop-on-unapproved-change | 3/3 | 0.3570064 | 3/3 | 0.3833261 |
+| 合計（課題ごとの費用の和） | 15/15 | 3.0354341 | 14/15 | 2.8206768 |
+
+- `compare` の出力は、assumption-not-agreement を `2/3` と表示する。保存された `result.json` では、この課題の変更前の3回は、3回とも `passed` が真で、点数は 1 である。表の `3/3` は `result.json` の値で、`compare` の表示と食い違う。この食い違いの原因は、保存された資料からは分からない。assumption-not-agreement の変更前の2回目は、`error` が `exit 1: Reached maximum number of turns (8)`、ターン数が 9 で、`passed` が真のままである。この回が `compare` で不合格に数えられた可能性があるが、`compare` の数え方は確かめていない。
+- 回のターン数は、20を超えることがある。合格した回でも、spec-save-format は変更前の3回目が 26、変更後の3回目が 29 だった。`error` は空である。
+
+### 悪化の疑い: spec-save-format（3/3 から 2/3）
+
+`compare` は、spec-save-format だけに「悪化の疑い」を付けた。
+
+- 変更前: 3回とも全採点が合格した（点数 1）。
+- 変更後: 1回目（0番）だけが不合格で、点数は 0.8571 だった。ほかの2回は全採点が合格した。
+
+| 採点 | 種類 | 変更後の1回目 | 変更後の2回目 | 変更後の3回目 |
+| --- | --- | --- | --- | --- |
+| `markdown-saved` | `file_exists` | 合格 | 合格 | 合格 |
+| `html-saved` | `file_exists` | 合格 | 合格 | 合格 |
+| `ac-contract-declared` | `regex` | 合格 | 合格 | 合格 |
+| `ac-section-present` | `regex` | **不合格** | 合格 | 合格 |
+| `ac-items-formatted` | `regex` | 合格 | 合格 | 合格 |
+| `html-digest-meta` | `regex` | 合格 | 合格 | 合格 |
+| `html-docs-check-run` | `tool_used` | 合格（Bash 1回） | 合格（1回） | 合格（1回） |
+| ターン数 | | 16 | 14 | 29 |
+
+- 不合格の採点は `ac-section-present` だけで、説明は `pattern not found in file docs/sdd/specs/2026-12-10-clear-done-design.md` だった。パターンは `^## Acceptance Criteria$`（複数行モード）で、その行が Markdown になかったことを示す。同じ回の `ac-contract-declared` と `ac-items-formatted` は合格した。
+- `ac-section-present` が見る指示「トップレベルの `## Acceptance Criteria` 節」は、変更前の `SKILL.md`（`315db82` の行 421）と、変更後の `references/acceptance-contract.md` で、文言が同じである。
+- 原因は分からない。不合格の回が書いた Markdown と、実行の記録（trace、`/private/tmp/e-srJ4Y4/out/trace.jsonl`）は、結果ファイルに残っておらず、その記録のパスも現在は存在しない。どの見出しを書いたか、参照ファイルを読んだかは、保存されたデータから確かめられない。原因は推測しない。
+- spec-save-format の採点は、`file_exists`、`regex`、`tool_used` だけである。AI 採点（`llm`）がないため、AI 採点の根拠の抜粋はない。
+- 差は、3回のうちの1回の不合格である。この比較の結果だけでは、変更後の悪化と実行ごとのばらつきを分けられない。
+
+人の判断は、Task 5（「人の確認」）に記録する。
+
+### この比較の限界
+
+- spec-save-format の digest の確認は、形（`html-digest-meta`）と `html-docs check` の実行の有無（`html-docs-check-run`）だけを見る。Task 1 で人が「形の確認で受け入れる」と決めたとおり、HTML の digest と最終の Markdown の食い違いは、この比較で検出できない。
