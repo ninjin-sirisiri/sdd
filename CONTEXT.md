@@ -68,3 +68,8 @@ _Avoid_: automatic backfill, preview generation
 A Target document must be successfully edited before its Agent-authored HTML may be edited, and one operation may not edit both artifacts.
 
 _Avoid_: atomic Markdown/HTML edit, HTML-first edit
+
+**Behavior eval**:
+A test in which a real agent performs a fixed task and the result is graded against criteria set beforehand, so the pack's behavior can be compared before and after a change.
+
+_Avoid_: unit test, code review
