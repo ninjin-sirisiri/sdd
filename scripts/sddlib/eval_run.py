@@ -238,8 +238,7 @@ def _run(root: Path, args: argparse.Namespace) -> int:
             (output / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         if partial or exit_code not in (0, 1):
             return 2
-        if "cases" in result:
-            _check_execution(result)
+        _check_execution(result)
         return exit_code
     finally:
         if args.keep_temp:
@@ -249,15 +248,17 @@ def _run(root: Path, args: argparse.Namespace) -> int:
 
 
 def _case_runs(result: dict) -> dict[str, list]:
-    cases = result["cases"]
-    if not isinstance(cases, list):
-        raise ValueError("cases must be a list")
+    cases = result.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("result must contain a nonempty cases list")
     by_name = {}
     for case in cases:
         name = case["name"]
         runs = case["arms"]["with"]
         if not isinstance(name, str) or not name or name in by_name or not isinstance(runs, list):
             raise ValueError("invalid or duplicate case in result")
+        if not runs:
+            raise ValueError(f"{name}: no eval runs started")
         if any(not isinstance(run, dict) for run in runs):
             raise ValueError(f"{name}: invalid run in result")
         by_name[name] = runs
@@ -265,12 +266,7 @@ def _case_runs(result: dict) -> dict[str, list]:
 
 
 def _check_execution(result: dict) -> None:
-    cases = _case_runs(result)
-    if not cases:
-        raise ValueError("no eval cases ran")
-    for name, runs in cases.items():
-        if not runs:
-            raise ValueError(f"{name}: no eval runs started")
+    for name, runs in _case_runs(result).items():
         for run in runs:
             error = run.get("error")
             if error and (str(error).startswith("scaffold failed") or not run.get("graders")):

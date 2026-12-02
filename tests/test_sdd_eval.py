@@ -270,12 +270,15 @@ def test_run_archives_revision_and_replaces_its_evals(pack, fake_claude):
 @pytest.mark.parametrize(("exit_code", "partial", "expected"), [(1, False, 1), (2, True, 2), (99, False, 2)])
 def test_run_keeps_results_and_records_exit(pack, fake_claude, monkeypatch, exit_code, partial, expected):
     monkeypatch.setenv("FAKE_CLAUDE_EXIT", str(exit_code))
-    _write_json(fake_claude[1], _result(False, partial=partial))
+    result = _result(False, partial=partial)
+    if partial:
+        result["cases"] = []
+    _write_json(fake_claude[1], result)
     outcome = _run(pack, "run", "--label", "stopped", "--max-cost-usd", "1")
     _show(outcome)
     assert outcome.returncode == expected
     output = pack / ".sdd" / "evals" / "stopped"
-    assert json.loads((output / "result.json").read_text())["partial"] is partial
+    assert (output / "result.json").read_bytes() == fake_claude[1].read_bytes()
     meta = json.loads((output / "meta.json").read_text())
     print(f"meta.json: {json.dumps(meta)}")
     assert meta["revision"] == git(pack, "rev-parse", "HEAD").strip()
@@ -340,6 +343,35 @@ def _save(pack, label, result, **metadata):
     return output
 
 
+@pytest.mark.parametrize(
+    ("cases", "reason"),
+    [
+        (None, "nonempty cases list"),
+        ([], "nonempty cases list"),
+        (_result()["cases"], "approval-before-save: no eval runs"),
+    ],
+    ids=["missing-cases", "empty-suite", "empty-with-arm"],
+)
+def test_run_and_compare_reject_incomplete_results(pack, fake_claude, cases, reason):
+    result = _result(True)
+    if cases is None:
+        del result["cases"]
+    else:
+        result["cases"] = cases
+    _write_json(fake_claude[1], result)
+
+    run = _run(pack, "run", "--label", "invalid", "--max-cost-usd", "1")
+    _show(run)
+    for label in ("before", "after"):
+        _save(pack, label, result)
+    comparison = _run(pack, "compare", "before", "after")
+    _show(comparison)
+
+    assert (run.returncode, comparison.returncode) == (2, 2)
+    assert reason in run.stderr and reason in comparison.stderr
+    assert comparison.stdout == ""
+
+
 @pytest.mark.parametrize(("before", "after", "expected"), [(3, 2, 1), (2, 2, 0), (2, 3, 0)])
 def test_compare_displays_pass_counts_costs_and_regressions(pack, fake_claude, before, after, expected):
     for label, count in (("before", before), ("after", after)):
@@ -369,7 +401,7 @@ def test_compare_displays_pass_counts_costs_and_regressions(pack, fake_claude, b
         ("runs", 4, "runs"),
         ("claudeVersion", "2.1.331", "claudeVersion"),
         ("result_claudeVersion", "2.1.331", "claudeVersion"),
-        ("cases", [], "case set"),
+        ("cases", "different-case", "case set"),
         ("partial_result", True, "partial"),
         ("partial", True, "partial"),
     ],
@@ -384,7 +416,7 @@ def test_compare_refuses_mismatches(pack, fake_claude, mismatch, value, reason):
         after["claudeVersion"] = value
         _save(pack, "after", after)
     elif mismatch == "cases":
-        after["cases"] = value
+        after["cases"][0]["name"] = value
         _save(pack, "after", after)
     elif mismatch == "partial_result":
         after["partial"] = value
