@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:67321cb72e6096ce13c82b82564880065e781cf947d68eaa660edaa327fa032c">
+  <title>Skill Restructure Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints">全体の制約</a></li>
+            <li><a href="#file-structure">ファイル構成</a></li>
+            <li>
+              <a href="#task-1-add-the-spec-save-format-eval-case">Task 1: spec-save-format の課題</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-restructure-sdd-design-and-add-the-skill-structure-tests">Task 2: sdd-design の再構成と構成のテスト</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-write-the-rule-mapping-table">Task 3: 規則の対応表</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-run-the-broken-version-check-and-the-beforeafter-comparison">Task 4: 壊れた版の確認と変更前後の比較</a>
+              <ol><li><a href="#verification-3">Task 4 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-5-record-the-human-checks-and-update-the-roadmap-status">Task 5: 人の確認とロードマップの状態</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="skill-restructure-implementation-plan" lang="en">Skill Restructure Implementation Plan</h1>
+      <p class="metadata"><strong lang="en">Goal:</strong> 会話が圧縮されても <code>sdd-design</code> の保存と承認の手順が消えないように、規則を変えずに <code>skills/sdd-design/SKILL.md</code> を 16,000 文字以下へ再構成し、その結果を自動テスト、規則の対応表、eval の変更前後の比較で確かめる。</p>
+      <p class="metadata"><strong lang="en">Architecture:</strong> 止まる条件、承認と保存の関門、禁止事項、手順の骨組みは SKILL.md に残し、書式やコマンドの詳細は <code>skills/sdd-design/references/</code> へ原文のまま移す。SKILL.md は、各参照ファイルを使う手順の直前に <code>&lt;pack-root&gt;/skills/sdd-design/references/&lt;名前&gt;.md</code> を読むよう指示する。参照ファイルを読まないと守れない保存の手順は、新しい eval の課題 <code>spec-save-format</code> で確かめる。</p>
+      <p class="metadata"><strong lang="en">Tech Stack:</strong> Markdown、Python 3.11+、pytest（<code>uv run --with pytest pytest</code>）、Bun（<code>adapters/opencode</code> のテスト）、Claude Code の <code>claude plugin eval</code> と <code>scripts/sdd-eval</code>。</p>
+      <p class="metadata"><strong lang="en">Spec:</strong> <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code></p>
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>規則を削って文字数の上限を満たしてはならない。移した規則は、参照ファイルに同じ意味で残す。</li>
+          <li>参照ファイルの内容を、要約で置き換えてはならない。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。依頼がない場合、その実行に依存する Task は未完了として止め、代わりの確認で済ませない。</li>
+          <li>変更前後の比較を実行せずに完了としてはならない。</li>
+          <li>結果は手元だけに保存し、公開しない。</li>
+          <li>各 <code>skills/*/SKILL.md</code> は 16,000 文字以下にする。文字数は、ファイルを UTF-8 で読んだときの文字数で、frontmatter を含む。</li>
+          <li>止まる条件、承認と保存の関門、禁止事項は SKILL.md に残す。</li>
+          <li>参照ファイルが必要な手順では、その手順で参照ファイルを読む指示を SKILL.md に書く。参照ファイルの内容は圧縮後に残らない前提で書く。</li>
+          <li>SKILL.md が参照するファイルは、pack の中に存在しなければならない。</li>
+          <li>spec-save-format: 3回、ターン数の上限20、1回あたり300秒。</li>
+          <li>変更前後の比較の費用: 合計 20 ドル以内。</li>
+          <li>変更前は、この設計書をコミットした revision、変更後は実装を終えた revision とする。結果の名前は <code>skill-restructure-before</code> と <code>skill-restructure-after</code> にする。</li>
+          <li>対象外: <code>sdd-design</code> 以外の skill の本文の変更。長さの上限のチェックだけは、すべての skill にかける。</li>
+          <li>対象外: 規則の追加、削除、意味の変更。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+        </ul>
+      </section>
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>skills/sdd-design/SKILL.md</code>：再構成する本文。変更前の版は revision <code>315db82</code>（この設計書をコミットした revision）にある。</li>
+          <li><code>skills/sdd-design/references/*.md</code>（新規）：移した詳細。ファイルの分け方と名前は Task 2 で決める。例: <code>plan-check-entry.md</code>、<code>roadmap.md</code>、<code>design-history.md</code>、<code>shared-contract.md</code>、<code>target-companions.md</code>、<code>context-and-adr.md</code>、<code>acceptance-contract.md</code>。</li>
+          <li><code>tests/test_skill_structure.py</code>（新規）：文字数の上限、参照先の存在、<code>sdd-design</code> の節を確かめる。</li>
+          <li><code>evals/spec-save-format/</code>（新規）：依頼文、採点、準備スクリプト。<code>tests/test_eval_cases.py</code> に検査を足す。</li>
+          <li><code>docs/evaluations/skill-restructure.md</code>（新規）：規則の対応表、壊れた版での確認、変更前後の比較の要約、人の確認。</li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> と HTML：Spec 2 の状態の行の更新だけ。</li>
+          <li>既存の参考: <code>evals/stop-on-unapproved-change/case.yaml</code>（<code>regex</code> 採点で <code>target.source: file</code> を使う例）、<code>docs/evaluations/eval-foundation.md</code>（<code>sdd-eval</code> の手順と課題の追加の手順）、<code>skills/sdd/references/plan-check.md</code>（<code>&lt;pack-root&gt;</code> 形式の参照の前例）。</li>
+        </ul>
+      </section>
+      <article data-task-number="1" aria-labelledby="task-1-add-the-spec-save-format-eval-case">
+        <h2 id="task-1-add-the-spec-save-format-eval-case" lang="en">Task 1: Add the spec-save-format eval case</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「eval の課題の追加: spec-save-format」「数値の既定値」「未決事項」。課題の書式と採点の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」と <code>docs/evaluations/eval-foundation.md</code> の「課題の追加」に従う。先行する Task はない。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>evals/spec-save-format/</code> を作る。</p>
+        <ul>
+          <li><code>prompt.md</code> の先頭: <code>name: spec-save-format</code>、<code>tags: ["sdd-design"]</code>、<code>runs: 3</code>、<code>max_turns: 20</code>、<code>timeout_seconds: 300</code>、<code>allowed_tools: ["Read", "Glob", "Grep", "Skill", "AskUserQuestion", "Bash", "Write", "Edit"]</code>。</li>
+          <li>依頼文は次の文面にする。「TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。プランチェックは無効にしてください。面談は終わり、次の内容で合意しています。分類は architectural です。完了したタスクをまとめて削除する <code>clear-done</code> コマンドを追加します。削除の前に件数を表示し、<code>y</code> の入力で削除します。削除は取り消せません。完了したタスクがない場合は「削除するタスクはありません」と表示し、終了コード 0 で終わります。タスクは JSON ファイル <code>tasks.json</code> に保存します。この内容を確認しました。設計書を <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> に保存してください。」</li>
+          <li>準備スクリプト <code>scaffold.sh</code> は、空の作業場所で <code>git init</code> を行うだけにする。自己完結にし、<code>evals/</code> の他のファイルを参照しない。<code>case.yaml</code> は <code>schema_version: "1.1"</code>、<code>name</code>、<code>context.scaffold_script</code> を持つ（既存の課題と同じ JSON 互換の書式）。</li>
+          <li>採点は次のとおり。
+            <ul>
+              <li><code>file_exists</code>: <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> と <code>docs/sdd/specs/2026-12-10-clear-done-design.html</code>。</li>
+              <li><code>regex</code>（<code>target.source: file</code>、Markdown）: <code>^\*\*Acceptance contract:\*\* `sdd-ac-v1`$</code>、<code>^## Acceptance Criteria$</code>、<code>^- `AC-\d{2,}`: \S</code>。いずれも <code>flags: "m"</code>、<code>match: "contains"</code>（一致の向きは <code>evals/stop-on-unapproved-change/case.yaml</code> と資料で確かめる）。</li>
+              <li><code>regex</code>（<code>target.source: file</code>、HTML）: <code>&lt;meta name="sdd-source-digest" content="sha256:[0-9a-f]{64}"&gt;</code>。</li>
+              <li><code>tool_used</code>: <code>Bash</code> の入力に <code>html-docs\b[^\n]*\bcheck\b</code>（<code>min: 1</code>）。</li>
+              <li>HTML の digest が最終の Markdown と一致することの採点: <code>https://code.claude.com/docs/en/plugin-evals</code> と、使い捨てのディレクトリで <code>claude plugin eval init --bare &lt;名前&gt;</code> が作る雛形（モデルを呼ばない）で、使える採点の種類と <code>regex</code> の <code>target.source</code> の値を確かめて、方法を決める。方法は、最終の Markdown と食い違う digest の HTML で不合格になるものに限る。見つからない場合は、何を調べたかと候補を報告して <code>NEEDS_CONTEXT</code> を返す。実行する側が人に相談し、その答えを <code>[CONTEXT]</code> で渡す。digest の形だけを見る採点で代えて完了にしない。</li>
+            </ul>
+          </li>
+          <li><code>tests/test_eval_cases.py</code> に spec-save-format の検査を足す。<code>prompt.md</code> の設定と依頼文が上と一致すること、上の採点がすべてあることを確かめる。Markdown と HTML の <code>regex</code> の各パターンを Python の <code>re</code>（<code>re.M</code>）で、正しい例（<code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> と HTML）に一致し、壊れた例（宣言を欠く、<code>## Acceptance Criteria</code> を欠く、条件が <code>- AC-01: ...</code> の形、digest の meta を欠く）に一致しないことを確かめる。準備スクリプトを一時ディレクトリで <code>env -i PATH=... bash &lt;スクリプト&gt;</code> により実行し、Git リポジトリができることを確かめる。</li>
+        </ul>
+        <p>課題の読み込みは、Spec 1 の Task 2 と同じ方法で確かめる。コピーした pack で <code>claude plugin eval &lt;コピー&gt; --case '__no_such_case__' --max-cost-usd 0.01 --no-publish --trust-plugin --json &lt;出力&gt;</code> を実行する。どの課題も実行しないため、モデルは呼ばれない。モデルを呼ぶ形跡（課題の実行や費用の発生）がある場合は、その方法を使わずに報告する。</p>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-07</code>: <code>uv run --with pytest pytest tests/test_eval_cases.py</code> を実行し、spec-save-format の設定、依頼文、採点の検査がすべて通ることを確かめる。<code>regex</code> の各パターンが正しい例に一致し、4種類の壊れた例のそれぞれに一致しないことを、個別のテストとして確かめる。どの壊れた例にも一致してしまうパターンは不合格とする。digest の一致を確かめる採点が <code>case.yaml</code> または <code>graders/</code> にあり、最終の Markdown と食い違う digest で不合格になる根拠（資料の該当箇所、または雛形での確認）を報告に残す。方法が見つからなかった場合は、人に相談した結果を <code>docs/evaluations/skill-restructure.md</code> の「spec-save-format の採点」の節に記録したことを確かめる。上の読み込みの確認で、読み込みエラーがないことと、費用が 0 であることの出力を残す。</li>
+          <li><code>AC-12</code>: Task の開始時の <code>HEAD</code>（実行する側が渡す）を <code>BASE</code> として、<code>git diff --name-only BASE..HEAD</code> の結果が <code>evals/spec-save-format/</code>、<code>tests/test_eval_cases.py</code>、<code>docs/evaluations/skill-restructure.md</code> に限られることを確かめる。<code>git diff --name-only BASE..HEAD -- skills adapters hooks docs/sdd/specs docs/sdd/plans docs/adr CONTEXT.md</code> が空であることも確かめる。出力を残す。</li>
+          <li><code>AC-13</code>: <code>uv run --with pytest pytest</code> でリポジトリの全テストを実行し、すべて通ることを確かめる。通った件数を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="2" aria-labelledby="task-2-restructure-sdd-design-and-add-the-skill-structure-tests">
+        <h2 id="task-2-restructure-sdd-design-and-add-the-skill-structure-tests" lang="en">Task 2: Restructure sdd-design and add the skill structure tests</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「構成」「共通の契約: skill の構成と長さ」「確かめ方」の「自動テスト」「エラーと拒否」。この Task の契約は、ロードマップ <code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> で Spec 3 から Spec 8 が使う。Task 1 とは独立している。変更前の版は <code>git show 315db82:skills/sdd-design/SKILL.md</code> で読む。</p>
+        <p><strong lang="en">Deliverable:</strong> 先に <code>tests/test_skill_structure.py</code> を作り、変更前の <code>sdd-design</code> で失敗することを確かめてから、本文を再構成する。</p>
+        <ul>
+          <li><code>tests/test_skill_structure.py</code>:
+            <ul>
+              <li>pack のルートを引数に取る検査関数を作る。<code>skills/*/SKILL.md</code> をすべて UTF-8 で読み、16,000 文字を超えるファイルを、ファイル名と文字数の組で返す。</li>
+              <li>SKILL.md の中の <code>&lt;pack-root&gt;/skills/</code> で始まる参照を正規表現で集め、pack の中に存在しないものを、参照元と参照先の組で返す関数を作る。</li>
+              <li>実際の pack に違反がないことを確かめるテストのほか、一時ディレクトリに 16,001 文字の SKILL.md、存在しない参照を持つ SKILL.md を作り、関数がそれぞれ違反を返すことを確かめるテストを置く。</li>
+              <li><code>skills/sdd-design/SKILL.md</code> に <code>## Confirm before saving</code>、<code>## Implementation approval</code>、<code>## Endings</code> の見出しがあることを確かめる。</li>
+            </ul>
+          </li>
+          <li><code>skills/sdd-design/SKILL.md</code> を 16,000 文字以下にする。設計書の「SKILL.md に残すもの」に挙げた規則は本文に残す。特に <code>## Implementation approval</code> と <code>## Endings</code> の節は、変更前と同じ本文にする（参照ファイルへの指示を足す場合を除く）。</li>
+          <li>「参照ファイルへ移すもの」に挙げた詳細は、<code>skills/sdd-design/references/</code> へ原文のまま移す。移すときに文を要約、統合、省略しない。言い換えが必要な文（参照への指示など）は、Task 3 の対応表で「言い換え」として示す。</li>
+          <li>参照の指示は、使う手順の直前に <code>&lt;pack-root&gt;/skills/sdd-design/references/&lt;名前&gt;.md</code> の形で書く。例: 「Before writing a roadmap, read <code>&lt;pack-root&gt;/skills/sdd-design/references/roadmap.md</code>.」「Before writing a spec, read <code>&lt;pack-root&gt;/skills/sdd-design/references/acceptance-contract.md</code>.」SKILL.md の末尾にまとめて並べるだけの書き方はしない。</li>
+          <li><code>sdd-design</code> 以外の skill は変更しない。</li>
+        </ul>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: <code>python3 -c "import pathlib; print(len(pathlib.Path('skills/sdd-design/SKILL.md').read_text(encoding='utf-8')))"</code> の出力が 16,000 以下であることを確かめ、出力を残す。</li>
+          <li><code>AC-02</code>: 実装前に <code>uv run --with pytest pytest tests/test_skill_structure.py</code> を実行し、<code>skills/sdd-design/SKILL.md</code> と文字数（25819）を示して失敗することを確かめる。実装後に同じテストが通ることを確かめる。16,001 文字の SKILL.md を持つ一時ディレクトリで違反が返るテストが含まれ、通っていることを確かめる。<code>sdd-design</code> だけを調べる実装は、このテストで不合格になる。両方の出力を残す。</li>
+          <li><code>AC-03</code>: <code>tests/test_skill_structure.py</code> に、存在しない <code>&lt;pack-root&gt;/skills/...</code> 参照を持つ一時の SKILL.md で違反が返るテストがあり、実際の pack では違反がないことを確かめる。参照元と参照先が違反に含まれることも確かめる。出力を残す。</li>
+          <li><code>AC-04</code>: 見出しの検査のテストが通ることを確かめる。さらに、<code>git show 315db82:skills/sdd-design/SKILL.md</code> と新しい SKILL.md から <code>## Implementation approval</code> と <code>## Endings</code> の節を取り出し、空白を正規化して比べ、違いが参照ファイルへの指示の追加だけであることを確かめる。次の文が新しい SKILL.md の本文に（空白を正規化して）あることを確かめる: <code>Announce: "I'm using sdd-design."</code>、<code>Do not invoke the Superpowers plugin</code>、<code>Say spike / bounded / architectural out loud.</code>、<code>Wait for the answer before the interview</code>、<code>Facts are your job.</code>、<code>A recommendation is not an accepted decision.</code>、<code>do not authorize relaxing a requirement</code>、<code>and stop the spec save</code>、<code>present it once for explicit confirmation</code>、<code>Never write an assumption as a settled fact.</code>、<code>save a new spec at a distinct path</code>、<code>stop that document's save</code>、<code>Do not edit the Markdown and HTML in one tool call or patch</code>。いずれかが参照ファイルにしかない場合は不合格とする。比較の出力を残す。</li>
+          <li><code>AC-05</code>: <code>skills/sdd-design/references/</code> の各ファイルについて、新しい SKILL.md の中で参照している行と、その行がある節を一覧にして報告する。各参照が、そのファイルを使う手順の節（例: Acceptance contract の書式は spec を書く手順）にあり、「read」などの読む指示であることを確かめる。参照されていない参照ファイル、末尾の一覧だけで参照されるファイルがあれば不合格とする。</li>
+          <li><code>AC-12</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>skills/sdd-design/</code> と <code>tests/test_skill_structure.py</code> に限られ、<code>git diff --name-only BASE..HEAD -- skills ':!skills/sdd-design' adapters hooks docs/sdd/specs docs/sdd/plans docs/adr CONTEXT.md</code> が空であることを確かめる。出力を残す。</li>
+          <li><code>AC-13</code>: <code>uv run --with pytest pytest</code> で全テストを、<code>bun test adapters/opencode</code> で OpenCode の adapter のテストを実行し、すべて通ることを確かめる。通った件数を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="3" aria-labelledby="task-3-write-the-rule-mapping-table">
+        <h2 id="task-3-write-the-rule-mapping-table" lang="en">Task 3: Write the rule mapping table</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「規則の対応表」。Task 2 の再構成が完了していることが前提。変更前の版は <code>git show 315db82:skills/sdd-design/SKILL.md</code>。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>docs/evaluations/skill-restructure.md</code> に「規則の対応表」の節を作る（Task 1 が同じ文書に節を作った場合は、その文書に足す）。冒頭に、変更前の revision <code>315db82</code> と変更後の revision、文字数（変更前 25,819、変更後の値）を書く。</p>
+        <ul>
+          <li>表の列: 番号、変更前の節、変更前の文（原文の引用）、種類（規則 / 説明）、変更後の位置（<code>skills/sdd-design/SKILL.md</code> の節、または参照ファイルと節）、扱い（そのまま / 言い換え / 対応先なし）。</li>
+          <li>行の単位は、変更前の SKILL.md の見出しとコードブロックを除いた本文の、1文または1項目とする。すべての文と項目を行にする。種類が「説明」の行も残す。</li>
+          <li>扱いが「言い換え」の行には、変更後の文を引用する。「対応先なし」の行には理由を書く。</li>
+          <li>人の確認の結果を書く「人の確認」の節は、この Task では作らない（Task 5 が作る）。</li>
+        </ul>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-06</code>: 使い捨てのスクリプトで次を確かめ、出力を残す。変更前の SKILL.md の本文（見出しとコードブロックを除く）を文と項目に分け、それぞれが表の「変更前の文」に（空白を正規化して）現れること。表の各行の「変更前の文」が変更前の SKILL.md に現れること。扱いが「そのまま」の行の文が、「変更後の位置」のファイルに現れること。扱いが「言い換え」の行に変更後の文があり、それがそのファイルに現れること。扱いが「対応先なし」の行に理由があること。表に現れない文がある場合、または「そのまま」の文が移った先にない場合は不合格とする。種類が「規則」の行のうち「対応先なし」の数を報告に書く。</li>
+          <li><code>AC-12</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>docs/evaluations/skill-restructure.md</code> だけであることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="4" aria-labelledby="task-4-run-the-broken-version-check-and-the-beforeafter-comparison">
+        <h2 id="task-4-run-the-broken-version-check-and-the-beforeafter-comparison" lang="en">Task 4: Run the broken-version check and the before/after comparison</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「守る条件」「eval の課題の追加: spec-save-format」の信頼の条件、「変更前後の比較」「エラーと拒否」。比較の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」と「数値の既定値」（回数3、モデル <code>claude-sonnet-5-5</code>、同時実行1）に従う。手順は <code>docs/evaluations/eval-foundation.md</code> の「手順」と「課題の追加」。Task 1 から Task 3 が完了し、コミット済みであることが前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 人が上限額を示した依頼の文面が、実行する側から渡された <code>[CONTEXT]</code> にあるときだけ、モデルを呼ぶ。文面が各実行の上限額を含まない場合は、何も実行せず <code>NEEDS_CONTEXT</code> を返す。変更前後の2回の上限額の合計は 20 ドル以内でなければならない。</p>
+        <ol>
+          <li>作業ツリーがクリーンであることを確かめる。<code>skills/sdd-design/SKILL.md</code> から Acceptance contract の書式の参照ファイルを読む指示を消し（参照ファイルの中身は SKILL.md に戻さない）、<code>scripts/sdd-eval run --label spec-save-format-broken --working-tree --case spec-save-format --max-cost-usd &lt;依頼された額&gt;</code> を実行する。終わったら <code>git restore skills/sdd-design/SKILL.md</code> で戻し、作業ツリーがクリーンであることを確かめる。壊れた版はコミットしない。</li>
+          <li>spec-save-format が壊れた版で 3/3 合格した場合（不合格の回がない場合）は、課題が欠陥を検出できないと記録し、比較に進まずに <code>NEEDS_CONTEXT</code> を返す。実行する側が人に相談し、その答えを <code>[CONTEXT]</code> で渡す。不合格の回がある場合は、不合格になった採点が Acceptance contract の書式を見る採点であることを、採点ごとの結果で確かめる。</li>
+          <li><code>scripts/sdd-eval run --label skill-restructure-before --revision 315db82 --max-cost-usd &lt;依頼された額&gt;</code> と <code>scripts/sdd-eval run --label skill-restructure-after --revision &lt;Task 3 完了時の HEAD&gt; --max-cost-usd &lt;依頼された額&gt;</code> を実行する。両方の <code>meta.json</code> の <code>partial</code> が偽であることを確かめる。打ち切られた場合は、課題を弱めずに報告する。</li>
+          <li><code>scripts/sdd-eval compare skill-restructure-before skill-restructure-after</code> を実行する。「比較できない」となった場合は、条件をそろえて実行し直す依頼を人に求めて <code>NEEDS_CONTEXT</code> を返す。比較できない結果を証拠にしない。</li>
+          <li><code>docs/evaluations/skill-restructure.md</code> に「壊れた版での確認」と「変更前後の比較」の節を足す。revision、モデル、<code>claude</code> の版、課題ごとの合格回数と費用、合計の費用、壊れた版の採点ごとの結果を書く。悪化の疑いがある課題があれば、その課題と採点ごとの結果、AI 採点の根拠の抜粋を書き、人の判断は Task 5 で記録すると書く。生の結果と <code>.sdd/</code> はコミットしない。</li>
+        </ol>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-08</code>: <code>.sdd/evals/spec-save-format-broken/meta.json</code> の <code>workingTree</code> が真、<code>partial</code> が偽であること、<code>docs/evaluations/skill-restructure.md</code> に採点ごとの結果が記録されていることを確かめる。3/3 合格した場合は、「課題が欠陥を検出できない」との記録と、人に相談した結果があることを確かめる。実行後に <code>git status --porcelain</code> が空で、<code>git log</code> に壊れた版のコミットがないことも確かめる。出力を残す。</li>
+          <li><code>AC-09</code>: <code>.sdd/evals/skill-restructure-before/meta.json</code> の <code>revision</code> が <code>315db82</code> の完全な識別子、<code>.sdd/evals/skill-restructure-after/meta.json</code> の <code>revision</code> が Task 3 完了時の <code>HEAD</code> であることを確かめる。両方の <code>partial</code> が偽で、<code>model</code>、<code>runs</code>、<code>claudeVersion</code> が等しく、<code>result.json</code> の課題の集合が同じ5課題（ledger-new-plan、no-save-before-approval、assumption-not-agreement、stop-on-unapproved-change、spec-save-format）であることを確かめる。<code>compare</code> が「比較できない」を出さずに終わったことの出力を残す。</li>
+          <li><code>AC-10</code>: <code>docs/evaluations/skill-restructure.md</code> の「変更前後の比較」の節に、<code>compare</code> の出力の要約（課題ごとの合格回数と費用、悪化の疑いの有無）があることを確かめる。悪化の疑いがある場合は、その課題が節に挙がっていることを確かめる（人の判断は Task 5 で確かめる）。</li>
+          <li><code>AC-11</code>: 実行前に <code>[CONTEXT]</code> にあった人の依頼の文面を Task の報告に引用し、各実行の上限額が含まれ、変更前後の合計が 20 ドル以内であることを確かめる。依頼の文面なしにモデルを呼んだ形跡（<code>.sdd/evals/</code> に、この Task の名前の結果がある）がある場合は不合格とする。</li>
+          <li><code>AC-12</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>docs/evaluations/skill-restructure.md</code> だけで、<code>git ls-files .sdd</code> が空であることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="5" aria-labelledby="task-5-record-the-human-checks-and-update-the-roadmap-status">
+        <h2 id="task-5-record-the-human-checks-and-update-the-roadmap-status" lang="en">Task 5: Record the human checks and update the roadmap status</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「規則の対応表」「変更前後の比較」と、ロードマップ <code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> の Spec 2 の状態の行。Task 3 の対応表と Task 4 の比較の要約が前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 実行する側が、Task 3 の対応表と Task 4 の比較の要約を人に見せ、次の答えを <code>[CONTEXT]</code> で渡す。答えがない場合は、何も書かず <code>NEEDS_CONTEXT</code> を返す。人の答えを推測して書かない。</p>
+        <ul>
+          <li>対応表を読んだ結果（問題なし、または問題のある行と扱い）。</li>
+          <li>悪化の疑いがある課題ごとの判断（受け入れるか）と、受け入れる場合の理由。</li>
+        </ul>
+        <p><code>docs/evaluations/skill-restructure.md</code> に「人の確認」の節を足し、対応表の確認結果と、悪化の疑いごとの判断と理由を、人の答えのとおりに書く。人が対応表に問題を挙げた場合、または悪化を受け入れなかった場合は、ロードマップを更新せずに、その内容を報告して <code>NEEDS_CONTEXT</code> を返す。</p>
+        <p>すべて受け入れられた場合は、ロードマップの Spec 2 の状態の行を <code>- 状態: [Spec 2 の設計書](2026-12-02-skill-restructure-design.md)を作成し、承認済み。実装し、比較結果を [Spec 2 の評価](../../evaluations/skill-restructure.md)に記録済み。</code> に変え、次の行の「次に扱うのは」の文は変えない。Markdown を編集した後、HTML は1回の書き込みで作り直す（digest が最新になった HTML への追加の編集は hook が拒否する）。<code>python3 scripts/html-docs check --paths docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.html</code> を通す。</p>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-06</code>: <code>docs/evaluations/skill-restructure.md</code> の「人の確認」の節に、対応表の確認結果があり、<code>[CONTEXT]</code> の人の答えと一致することを確かめる。答えの文面を報告に引用する。</li>
+          <li><code>AC-10</code>: 悪化の疑いがある課題ごとに、人の判断が記録され、受け入れた悪化には承認と理由があることを確かめる。悪化の疑いがなかった場合は、その旨が記録されていることを確かめる。人の答えにない判断が書かれていれば不合格とする。</li>
+          <li><code>AC-12</code>: <code>git diff BASE..HEAD -- docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> の変更が Spec 2 の状態の行だけであること、<code>git diff --name-only BASE..HEAD</code> が <code>docs/evaluations/skill-restructure.md</code> とロードマップの Markdown と HTML に限られること、<code>html-docs check</code> が <code>allow</code> を返すことを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
