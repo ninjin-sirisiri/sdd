@@ -63,7 +63,7 @@ SDD の改良の効果を測れるようにしたうえで、設計面談の認�
 
 - 目的と範囲: `sdd-design` を中心に、重複を減らし、詳細を参照ファイルへ移す。規則は変えない。
 - 完了の目安: 会話が圧縮されても保存と承認の手順が残り、Spec 1 の課題で結果が悪化しない。
-- 状態: [Spec 2 の設計書](2026-12-02-skill-restructure-design.md)を作成し、承認済み。[Spec 2 の plan](../plans/2026-12-02-skill-restructure.md)を作成済み。
+- 状態: [Spec 2 の設計書](2026-12-02-skill-restructure-design.md)を作成し、承認済み。実装し、比較結果を [Spec 2 の評価](../../evaluations/skill-restructure.md)に記録済み。
 
 ### Spec 3 — 認識のずれ対策と設計面談の改善
 
