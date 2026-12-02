@@ -637,3 +637,43 @@ def test_help_exits_zero() -> None:
     assert result.returncode == 0
     assert "--dry-run" in result.stdout
     assert stack_main(["--help"]) == 0
+
+
+def test_ledger_of_another_plan_is_refused_before_side_effects(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ledger, plan = _two_task_repo(tmp_path)
+    ledger.write_text("Plan: other-plan.md\n" + ledger.read_text())
+    before_refs = git(tmp_path, "show-ref")
+
+    def boom(*args: object) -> str:
+        raise AssertionError(f"side effect: {args}")
+
+    code = run_stack(
+        cwd=tmp_path,
+        base_branch="main",
+        ledger_path=ledger,
+        plan_path=plan,
+        dry_run=False,
+        update_ref=boom,
+        push=boom,
+        gh=boom,
+    )
+    assert code == 1
+    assert "other-plan.md" in capsys.readouterr().err
+    assert git(tmp_path, "show-ref") == before_refs
+
+
+@pytest.mark.parametrize("written", ["plan.md", "./plan.md", "{root}/plan.md"])
+def test_ledger_naming_the_same_plan_is_accepted(tmp_path: Path, written: str) -> None:
+    ledger, plan = _two_task_repo(tmp_path)
+    line = "Plan: " + written.format(root=tmp_path) + "\n"
+    ledger.write_text(line + ledger.read_text())
+    code = run_stack(
+        cwd=tmp_path,
+        base_branch="main",
+        ledger_path=ledger,
+        plan_path=plan,
+        dry_run=True,
+    )
+    assert code == 0

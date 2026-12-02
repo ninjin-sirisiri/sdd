@@ -14,6 +14,7 @@ Do not invoke Superpowers subagent-driven-development. Do not pin a model name. 
 - Follow the startup step in `<pack-root>/skills/sdd/references/plan-check.md` in the consuming checkout.
 - Require the human to specify the approved plan file path. If missing, stop and ask for it. Use that path throughout; do not discover a newer plan or substitute another one.
 - If `.gitignore` has no `.sdd/` line, append it and commit only `.gitignore`.
+- Then open this plan's run records, before reading or writing `.sdd/progress.md`: from the checkout, run `python3 <pack-root>/scripts/sdd-ledger PLAN_FILE`. Run it on every entry, including a resume after compaction. It resumes this plan's records, or moves another plan's records to `.sdd/archive/` and creates or restores this plan's. Tell the human about any `archived`, `restored`, or `left in place` line. Exit `3` means the ledger does not say which plan it belongs to: ask the human once, then rerun with `--legacy-plan <that plan's path, or unknown>`; do not answer for them. On any other non-zero exit, report it and stop. Do not edit the `Plan:` line or move records by hand.
 - Scan the plan once for contradictions or Global Constraints conflicts. Ask them in one batch. If none, say nothing.
 
 ## Approved documents
@@ -63,6 +64,8 @@ Wait for the human. Do not add extra options. Creating a worktree is optional.
 - **Yes:** use using-git-worktrees. They already consented — do not ask again inside that skill. After it reports ready, continue this skill from that worktree. Append `Worktree: created <full-path>` to `.sdd/progress.md` in the checkout you will implement in (create the file if needed).
 - **If isolation creation fails:** stop and ask the human to choose an alternative mechanism or explicitly allow work in the current checkout. Do not append `Worktree: in-place` or dispatch Task 1 without that permission. Record only the checkout that was actually agreed and used: `Worktree: created <path>` or `Worktree: existing <path>` for the chosen mechanism, or `Worktree: in-place` only after the human explicitly allows in-place work.
 - **No:** append `Worktree: in-place` and continue in this checkout.
+
+If this step moves you to another checkout, run the `sdd-ledger` command there before reading or appending any ledger line.
 
 The one-time workspace preference in step 4 and a permission after an isolation failure are different questions. A recorded yes to the preference does not authorize in-place work when creation fails; do not re-ask the preference, ask only for the alternative or explicit in-place permission.
 
