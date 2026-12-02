@@ -25,10 +25,18 @@
 
 最終の Markdown と食い違う digest の HTML で不合格になる採点は、資料の範囲では見つからなかった。形の採点は一致の確認ではない。人の判断は次の「人に相談した結果」に記録した。
 
+### モデルを呼ばない読み込みの確認
+
+- 実行した人: 人。自分の Terminal で行った。この Task の実行者は、worktree の隔離の確認が `eval` という語を含むコマンドを拒否したため、実行していない。
+- 対象: commit `55d4c33` の worktree から `rsync -a --exclude .git --exclude .sdd --exclude .claude ./ "$WORK/pack/"` で作った pack の複製。
+- コマンド: `claude plugin eval "$WORK/pack" --case '__no_such_case__' --max-cost-usd 0.01 --no-publish --trust-plugin --json "$WORK/out.json"`
+- 出力: `No eval cases found matching --case "__no_such_case__" under <WORK>/pack.`、続けて `Wrote <WORK>/out.json`。終了コードは 1（`exit=1`）で、課題が1つも一致しなかったときの想定どおりの値。
+- `out.json`: `schemaVersion` 1、`claudeVersion` 2.1.331、`startedAt` 2026-12-02T07:29:07.611Z、`durationSeconds` 0、`costUsd` 0、`partial` false、`suite.caseFilter` `"__no_such_case__"`、`cases` は空、`aggregates.casesTotal` 0。エラーの項目はない。
+- 範囲: pack が読み込みエラーなしで読み込まれ、課題が実行されず、費用が 0 だったことを示す。課題の絞り込みが何も選ばなかったため、spec-save-format が解析できたことまでは、この確認だけでは示さない。課題の書式の検査は `tests/test_eval_cases.py` による。
+
 ### 確認できていないこと
 
-- `claude plugin eval init --bare <名前>` の雛形は確認していない。worktree の隔離の確認が、`eval` という語を含むコマンドを拒否した。これは権限の規則ではない。回避は試みていない。
-- コピーした pack で `--case '__no_such_case__'` を付けた読み込みの確認も、同じ理由でまだ実行していない。人または実行を管理する側の判断を待っている。
+- `claude plugin eval init --bare <名前>` の雛形は確認していない。人が plugin でないディレクトリで試したところ、「is not a plugin or skill folder — run `claude plugin eval init` from the plugin's root folder, or pass --eval-dir」で失敗し、雛形はできなかった。`--eval-dir` を付けた再試行は未実施で、この確認はまだ終わっていない。
 - `match: "contains"` は資料に載っていない。資料にあるのは既定（見つかれば合格）と `not_contains`、`count:N` である。`case.yaml` では `match` を省いて既定の「含む」にしている。
 
 ### 人に相談した結果
