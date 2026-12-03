@@ -27,10 +27,10 @@ Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/referen
 
 ## Purpose at design entry
 
-A feature name alone is not a purpose. At entry, if the request says who
-benefits and what problem to solve or result to get, investigate without asking.
-Otherwise ask only for the purpose and wait before reading code or docs. Ask in
-its own turn after any plan-check answer. Skip on resume or explicit save
+A feature name alone is not a purpose. If the request states who benefits and
+the problem or desired result, investigate without asking. Otherwise ask only
+for the purpose and wait before reading code or docs. Ask one question in its
+own turn after any plan-check answer. Skip on resume or explicit save
 confirmation.
 
 ## Classify first

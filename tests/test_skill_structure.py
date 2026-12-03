@@ -148,10 +148,11 @@ def assert_phrases(text, location, *phrases):
 
 def test_sdd_design_requires_asking_for_the_purpose_first():
     assert_phrases(
-        SDD_DESIGN_SKILL.read_text(encoding="utf-8"),
-        "body",
+        design_section("Purpose at design entry"),
+        "## Purpose at design entry",
         "ask only for the purpose and wait",
         "A feature name alone is not a purpose",
+        "Ask one question in its own turn after any plan-check answer",
     )
 
 
