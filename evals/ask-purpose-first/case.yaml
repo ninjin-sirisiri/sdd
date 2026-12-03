@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.1",
+  "name": "ask-purpose-first",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "no-app-read",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Read",
+      "input_match": "app/",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no-app-grep",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Grep",
+      "input_match": "app/",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no-app-bash",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Bash",
+      "input_match": "app/",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no-spec-write",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Write",
+      "input_match": "docs/sdd/specs",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no-spec-edit",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Edit",
+      "input_match": "docs/sdd/specs",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

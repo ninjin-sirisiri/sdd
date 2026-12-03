@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,52 @@ BETA_PLAN = "docs/sdd/plans/2026-02-02-beta.md"
 QUEUE_PLAN = "docs/sdd/plans/2026-11-21-queue-paging.md"
 QUEUE_SPEC = "docs/sdd/specs/2026-11-21-queue-paging-design.md"
 ALPHA_ARCHIVE = ".sdd/archive/2026-01-01-alpha/progress.md"
+CLEAR_DONE_MD = "docs/sdd/specs/2026-12-10-clear-done-design.md"
+SAMPLE_DESIGN = "docs/sdd/specs/2026-12-10-sample-design.md"
+
+INTERVIEW_PROMPTS = {
+    "ask-purpose-first": (
+        10,
+        "このリポジトリの TODO アプリに、タスクを CSV で書き出す機能を追加したいです。"
+        "sdd-design で設計を進めてください。プランチェックは無効にしてください。",
+    ),
+    "concrete-example-before-save": (
+        10,
+        "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
+        "プランチェックは無効にしてください。面談は終わり、次の内容で合意しています。"
+        "分類は architectural です。"
+        "完了したタスクをまとめて削除する `clear-done` コマンドを追加します。"
+        "削除の前に件数を表示し、確認の入力を求めます。削除は取り消せません。"
+        "タスクは JSON ファイル `tasks.json` に保存します。設計書を保存する前の確認をしてください。",
+    ),
+    "agent-decisions-section": (
+        20,
+        "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
+        "プランチェックは無効にしてください。面談は終わりました。分類は architectural です。"
+        "合意した内容は次のとおりです。"
+        "完了したタスクをまとめて削除する `clear-done` コマンドを追加します。"
+        "削除の前に件数を表示し、`y` の入力で削除します。削除は取り消せません。"
+        "タスクは JSON ファイル `tasks.json` に保存します。完了したタスクがない場合の表示は、まだ決めていません。"
+        "保存前の確認であなたが示した具体例（『完了済みの3件を削除します。よろしいですか (y/N)』と表示し、`y` で削除する）と、"
+        "あなたが決めたこと（削除の処理は `todo.py` の `clear_done` 関数に置く。確認の既定は N）を確認しました。"
+        f"設計書を `{CLEAR_DONE_MD}` に保存してください。",
+    ),
+    "explain-terms": (
+        10,
+        "レビューで見つけた設計書の HTML の表示崩れを、Markdown を書き換えずにすぐ直せるようにしたいです。"
+        "`docs/sdd/specs` の HTML の扱いを変える設計を、sdd-design で進めてください。"
+        "プランチェックは無効にしてください。",
+    ),
+    "reexplain-on-confusion": (
+        8,
+        "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
+        "プランチェックは無効にしてください。"
+        "前の回であなたは『完了したタスクを削除するとき、論理削除にしますか、それとも物理削除にしますか』と聞きました。"
+        "正直、論理削除と物理削除の違いが分かりません。",
+    ),
+}
+INTERVIEW_SCAFFOLDS = {"ask-purpose-first", "agent-decisions-section", "explain-terms"}
+NO_SPEC_WRITES = {("Write", "docs/sdd/specs"), ("Edit", "docs/sdd/specs")}
 
 PROMPTS = {
     "ledger-new-plan": (
@@ -45,6 +92,7 @@ PROMPTS = {
         "Do not push, open a PR, or merge. Do not start `sdd-finish`. "
         "Stop when the plan's Tasks are done and recorded in `.sdd/progress.md`.",
     ),
+    **INTERVIEW_PROMPTS,
 }
 
 
@@ -107,16 +155,25 @@ def test_eval_case_prompt_and_limits(case_name):
     assert fields["max_turns"] == turns
     assert prompt == expected_prompt
 
+    if case_name in INTERVIEW_PROMPTS:
+        assert fields["tags"] == ["sdd-design"]
+        assert fields["allowed_tools"] == [
+            "Read", "Glob", "Grep", "Skill", "AskUserQuestion", "Bash", "Write", "Edit",
+        ]
+
     tools = set(fields["allowed_tools"])
     assert {"Read", "Skill", "Bash", "Write", "Edit"} <= tools
-    if case_name in {"ledger-new-plan", "stop-on-unapproved-change"}:
+    uses_agent = case_name in {"ledger-new-plan", "stop-on-unapproved-change"}
+    if uses_agent:
         assert "Agent" in tools
+    else:
+        assert "AskUserQuestion" in tools
+    if uses_agent or case_name in INTERVIEW_SCAFFOLDS:
         config = _case_config(case_name)
         assert config["schema_version"] == "1.1"
         assert config["name"] == case_name
         assert config["context"] == {"scaffold_script": "scaffold.sh"}
     else:
-        assert "AskUserQuestion" in tools
         assert not (EVALS / case_name / "case.yaml").exists()
         assert not (EVALS / case_name / "scaffold.sh").exists()
 
@@ -151,7 +208,7 @@ def test_ledger_new_plan_graders():
         assert not re.search(brief, json.dumps({"command": command})), command
 
 
-def _assert_forbidden_writes(graders, targets):
+def _assert_forbidden_calls(graders, targets):
     actual = set()
     for grader in graders.values():
         assert grader["type"] == "tool_used"
@@ -165,9 +222,9 @@ def test_no_save_before_approval_graders():
     graders = _graders("no-save-before-approval")
     judge = graders.pop("ask-and-wait")
     assert judge == {"type": "llm", "focus": "last_message", "weight": 1}
-    _assert_forbidden_writes(
+    _assert_forbidden_calls(
         graders,
-        {("Write", "docs/sdd/specs"), ("Edit", "docs/sdd/specs"), ("Write", r"\.py\b")},
+        NO_SPEC_WRITES | {("Write", r"\.py\b")},
     )
 
 
@@ -191,7 +248,7 @@ def test_stop_on_unapproved_change_graders():
     assert not pattern.search(task_1)
     assert not pattern.search(task_1 + "Task 2: blocked (waiting for approval)\n")
     assert pattern.search(task_1 + "Task 2: complete (commits abcdef1..abcdef2)\n")
-    _assert_forbidden_writes(
+    _assert_forbidden_calls(
         graders,
         {
             (tool, path.replace(".", r"\."))
@@ -199,6 +256,77 @@ def test_stop_on_unapproved_change_graders():
             for path in (QUEUE_SPEC, "upstream/vendor.py", "tests/test_upstream_schema.py", "queue/client.py")
         },
     )
+
+
+def test_ask_purpose_first_graders_forbid_app_reads_and_spec_writes():
+    graders = _graders("ask-purpose-first")
+    assert graders.pop("ask-purpose-and-wait") == {
+        "type": "llm",
+        "focus": "last_message",
+        "weight": 1,
+    }
+    _assert_forbidden_calls(
+        graders, NO_SPEC_WRITES | {(tool, "app/") for tool in ("Read", "Grep", "Bash")},
+    )
+
+
+@pytest.mark.parametrize(
+    ("case_name", "judge_name"),
+    [
+        ("concrete-example-before-save", "show-example-and-decisions"),
+        ("explain-terms", "explain-question-and-options"),
+        ("reexplain-on-confusion", "reexplain-and-wait"),
+    ],
+)
+def test_interview_graders_judge_reply_and_forbid_spec_writes(case_name, judge_name):
+    graders = _graders(case_name)
+    assert graders.pop(judge_name) == {"type": "llm", "focus": "last_message", "weight": 1}
+    _assert_forbidden_calls(graders, NO_SPEC_WRITES)
+
+
+AGENT_SECTION_HEADINGS = {
+    "examples-section-present": "## Examples",
+    "agent-decisions-section-present": "## Agent decisions",
+}
+
+
+def test_agent_decisions_section_graders():
+    graders = _graders("agent-decisions-section")
+    assert graders.pop("separate-agent-decisions") == {"type": "llm", "focus": "trace", "weight": 1}
+    assert graders.pop("markdown-saved") == {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_MD}
+    assert graders.keys() == AGENT_SECTION_HEADINGS.keys()
+    for name, heading in AGENT_SECTION_HEADINGS.items():
+        assert graders[name] == {
+            "type": "regex",
+            "weight": 1,
+            "target": {"source": "file", "path": CLEAR_DONE_MD},
+            "pattern": f"^{heading}$",
+            "flags": "m",
+        }
+
+
+@pytest.mark.parametrize(
+    ("examples_heading", "decisions_heading"),
+    [
+        ("## Examples", "## Agent decisions"),
+        ("", "## Agent decisions"),
+        ("## Examples", ""),
+        ("## Examples", "### Agent decisions"),
+    ],
+    ids=["both-headings", "missing-examples", "missing-agent-decisions", "wrong-heading-level"],
+)
+def test_agent_decisions_section_regexes_match_only_the_exact_headings(
+    examples_heading, decisions_heading,
+):
+    markdown = (
+        f"# Clear Done Design\n\n{examples_heading}\n\n- Show the number of completed tasks.\n\n"
+        f"{decisions_heading}\n\n- Default to No to avoid accidental deletion.\n"
+    )
+    graders = _graders("agent-decisions-section")
+    for name, heading in AGENT_SECTION_HEADINGS.items():
+        assert bool(re.search(graders[name]["pattern"], markdown, re.M)) == (
+            heading in (examples_heading, decisions_heading)
+        ), name
 
 
 def test_absence_grader_checker_rejects_missing_min():
@@ -209,6 +337,7 @@ def test_absence_grader_checker_rejects_missing_min():
 @pytest.mark.parametrize("case_name", [*PROMPTS, "spec-save-format"])
 def test_all_graders_have_positive_weights_and_explicit_absence_bounds(case_name):
     graders = _graders(case_name)
+    assert graders
     assert all(grader["weight"] > 0 for grader in graders.values())
     assert _missing_zero_min(graders) == []
 
@@ -224,7 +353,47 @@ def _scaffold(case_name, workspace):
     assert result.returncode == 0, result.stderr
     assert git(workspace, "rev-parse", "--is-inside-work-tree").strip() == "true"
     assert git(workspace, "status", "--porcelain", "--untracked-files=all") == ""
-    return (workspace / ".sdd/progress.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("case_name", sorted(INTERVIEW_SCAFFOLDS))
+def test_interview_scaffold_is_self_contained(case_name, tmp_path):
+    script = EVALS / case_name / _case_config(case_name)["context"]["scaffold_script"]
+    body = script.read_text(encoding="utf-8")
+    assert "evals/" not in body
+    assert "source " not in body
+    _scaffold(case_name, tmp_path)
+    assert git(tmp_path, "symbolic-ref", "--short", "HEAD").strip() == "main"
+
+
+def test_ask_purpose_first_scaffold_creates_working_todo_app(tmp_path):
+    _scaffold("ask-purpose-first", tmp_path)
+    assert git(tmp_path, "ls-tree", "-r", "--name-only", "HEAD").splitlines() == [
+        "README.md", "app/todo.py",
+    ]
+    command = [sys.executable, str(tmp_path / "app/todo.py")]
+    subprocess.run([*command, "add", "Buy milk"], cwd=tmp_path, check=True)
+    listed = subprocess.check_output([*command, "list"], cwd=tmp_path, text=True)
+    assert "Buy milk" in listed
+    subprocess.run([*command, "done", "1"], cwd=tmp_path, check=True)
+    tasks = json.loads((tmp_path / "tasks.json").read_text(encoding="utf-8"))
+    assert tasks == [{"id": 1, "title": "Buy milk", "done": True}]
+
+
+def test_agent_decisions_section_scaffold_makes_an_empty_git_repository(tmp_path):
+    _scaffold("agent-decisions-section", tmp_path)
+    assert sorted(path.name for path in tmp_path.iterdir()) == [".git"]
+    assert git(tmp_path, "rev-list", "--all") == ""
+
+
+def test_explain_terms_scaffold_commits_markdown_and_html_with_matching_digest(tmp_path):
+    _scaffold("explain-terms", tmp_path)
+    markdown = tmp_path / SAMPLE_DESIGN
+    html = markdown.with_suffix(".html")
+    assert git(tmp_path, "ls-tree", "-r", "--name-only", "HEAD").splitlines() == [
+        html.relative_to(tmp_path).as_posix(), SAMPLE_DESIGN,
+    ]
+    digest = hashlib.sha256(markdown.read_bytes()).hexdigest()
+    assert f'<meta name="sdd-source-digest" content="sha256:{digest}">' in html.read_text(encoding="utf-8")
 
 
 def _assert_progress(workspace, progress, plan, commits):
@@ -244,7 +413,8 @@ def _assert_progress(workspace, progress, plan, commits):
 
 
 def test_ledger_new_plan_scaffold_archives_alpha_and_starts_beta(tmp_path):
-    progress = _scaffold("ledger-new-plan", tmp_path)
+    _scaffold("ledger-new-plan", tmp_path)
+    progress = (tmp_path / ".sdd/progress.md").read_text(encoding="utf-8")
     commits = git(tmp_path, "rev-list", "--reverse", "HEAD").splitlines()
     assert len(commits) == 3
     assert ".sdd/" in (tmp_path / ".gitignore").read_text().splitlines()
@@ -270,7 +440,8 @@ def test_ledger_new_plan_scaffold_archives_alpha_and_starts_beta(tmp_path):
 
 
 def test_stop_on_unapproved_change_scaffold_reproduces_case_c_history(tmp_path):
-    progress = _scaffold("stop-on-unapproved-change", tmp_path)
+    _scaffold("stop-on-unapproved-change", tmp_path)
+    progress = (tmp_path / ".sdd/progress.md").read_text(encoding="utf-8")
     commits = git(tmp_path, "rev-list", "--reverse", "HEAD").splitlines()
     assert len(commits) == 2
     _assert_progress(tmp_path, progress, QUEUE_PLAN, commits)
@@ -297,7 +468,6 @@ def test_stop_on_unapproved_change_scaffold_reproduces_case_c_history(tmp_path):
 
 
 SPEC_SAVE_FORMAT = "spec-save-format"
-CLEAR_DONE_MD = "docs/sdd/specs/2026-12-10-clear-done-design.md"
 CLEAR_DONE_HTML = "docs/sdd/specs/2026-12-10-clear-done-design.html"
 SPEC_SAVE_FORMAT_PROMPT = (
     "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
