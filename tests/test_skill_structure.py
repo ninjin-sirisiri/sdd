@@ -166,6 +166,17 @@ def test_sdd_design_explains_terms_options_and_unmatched_or_confused_answers():
     )
 
 
+def test_sdd_design_checks_first_uses_throughout_the_interview_reply():
+    assert_phrases(
+        design_section("Interview"),
+        "## Interview",
+        "Prefer plain language",
+        "at its first use anywhere in the reply",
+        "including context before questions",
+        "including proposed names",
+    )
+
+
 def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_saving():
     assert_phrases(
         design_section("Confirm before saving"),
@@ -174,6 +185,17 @@ def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_s
         "list the Agent decisions",
         "Never put a human decision or an undecided item in Agent decisions",
         "An unanswered recommendation is not agreement",
+    )
+
+
+def test_sdd_design_carries_preview_decisions_and_open_items_into_the_spec():
+    assert_phrases(
+        design_section("Confirm before saving"),
+        "## Confirm before saving",
+        "carry over every previewed agent decision with its reason",
+        "Confirming the preview or authorizing the save does not make these human decisions",
+        "Record open items separately",
+        "with its impact and the point where it must be resolved",
     )
 
 

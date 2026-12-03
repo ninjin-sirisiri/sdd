@@ -28,11 +28,10 @@ Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/referen
 ## Purpose at design entry
 
 At a new design's entry, look for who benefits and the problem or desired
-result. A feature name alone is not a purpose. If the request lacks a purpose,
-ask only for the purpose and wait before reading code or docs. Ask one
-question. If the purpose is stated, investigate without asking. If both
-questions are needed, get the plan-check answer first and ask about purpose
-in a separate turn. Skip on resume or explicit save confirmation.
+result. A feature name alone is not a purpose. If the purpose is stated,
+investigate without asking; otherwise ask only for the purpose and wait before
+reading code or docs. Ask one question in its own turn after any plan-check
+answer. Skip on resume or explicit save confirmation.
 
 ## Classify first
 
@@ -66,13 +65,15 @@ interview and approval flow; do not automatically design all remaining specs.
 Do not run `sdd-plan-check-state select` from the interview. A request to
 change selection here does not begin a new design.
 
-Explain each term at its first use: names from the code, pack-specific terms,
-and English technical terms. For each option, say what changes for the user if
-it is chosen, with a concrete example. If an answer does not fit the question, ask
-again in different words or with an example and wait before moving on. If the
-human says they do not understand, explain briefly with a concrete example
-instead of repeating yourself. Then wait: keep that question undecided, do not
-guess the answer, and do not proceed to save in that turn.
+Prefer plain language. Explain each term at its first use anywhere in the reply,
+including context before questions: code names (including proposed names), pack
+terms, and English technical terms. Check before sending. For each option, say
+what changes for the user if it is chosen, with a concrete example.
+
+If an answer does not fit the question, ask again in new words or with an
+example and wait. If the human says they do not understand, explain briefly
+with a concrete example instead of repeating yourself. Wait: keep that question
+undecided; do not guess or save in that turn.
 
 Reassess what is unsettled after each round. Keep confirming important design
 branches until they are resolved, or pause with their impact explicit if they
@@ -174,20 +175,23 @@ saving. For a roadmap, present the split and order too. For a truly new roadmap,
 confirm the split and order before saving and keep the approval after saving.
 A chat outline is not a saved document.
 
-When presenting a new individual architectural spec for confirmation, show
-concrete examples of the result for each main user-facing scenario and list the
-Agent decisions so the human can object. Save the same examples and list in
-`## Examples` and `## Agent decisions`.
+For confirmation of a new individual architectural spec, show concrete examples
+of the result for each main user-facing scenario and list the Agent decisions
+with reasons so the human can object. Copy the examples to `## Examples` and
+carry over every previewed agent decision with its reason into `## Agent decisions`
+without additions.
+Confirming the preview or authorizing the save does not make these human decisions.
 
-List the agent's reversible decisions within the agreed scope that affect users
-or later work, including numeric defaults. An unanswered recommendation is not
-agreement. If you adopt it as a reversible detail within your authority, record
-it as an Agent decision; if the human must decide, leave it open. Never put a
-human decision or an undecided item in Agent decisions.
+List in-scope reversible decisions affecting users or later work, including
+numeric defaults. An unanswered recommendation is not agreement. If you adopt
+it as a reversible detail within your authority, list it; if the human must
+decide, leave it open. Never put a human decision or an undecided item in
+Agent decisions.
 
-Keep each important undecided item undecided, with its impact and the point
-where it must be resolved. Never write an assumption as a settled fact. If
-nothing is unsettled, do not invent extra questions to fill the confirmation.
+Record open items separately. Keep each important undecided item undecided,
+with its impact and the point where it must be resolved. Never write an
+assumption as a settled fact. If nothing is unsettled, do not invent extra
+questions to fill the confirmation.
 
 ### Existing documents
 
@@ -285,4 +289,4 @@ Also read `<pack-root>/skills/sdd-design/references/spec-sections.md`.
 
 ## Pack root
 
-`<pack-root>` is the directory that contains `skills/` and `scripts/` — the same definition as the `sdd` skill. Format files are `<pack-root>/docs/formats/context.md` and `<pack-root>/docs/formats/adr.md`. Do not copy this SKILL.md alone into another repo.
+`<pack-root>` is the directory that contains `skills/` and `scripts/` — the same definition as the `sdd` skill. Do not copy this SKILL.md alone into another repo.
