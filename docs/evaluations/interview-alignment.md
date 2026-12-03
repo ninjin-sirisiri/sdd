@@ -109,10 +109,11 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 変更前 | `0918ade` | 15,739 |
 | 変更後 | `ae3d5ce854fba7f7b8aae2cd6d0b27b3343927e2`（Task 3 の skill 変更） | 15,993 |
 | 再評価前の修正後 | `4232b41b8371db3e46351502915e87668a469790` | 16,000 |
+| 次の再評価に向けた修正後 | `dae7af260db6a48bf28ebc6b10c645dfae5a02be` | 15,999 |
 
-文字数は UTF-8 で読み込んだファイル全体の文字数で、冒頭のメタデータを含む。最初の変更後評価は、この表を追加した Task 4 のコミット `367ee03` を対象とした。再評価は、修正後の skill とこの表の更新を含むコミットを対象とする。修正後も上限の 16,000 文字以内に収まっている。
+文字数は UTF-8 で読み込んだファイル全体の文字数で、冒頭のメタデータを含む。最初の変更後評価は、この表を追加した Task 4 のコミット `367ee03` を対象とした。次の再評価は、今回修正した skill とこの表の更新を含むコミットを対象とする。修正後も上限の 16,000 文字以内に収まっている。
 
-変更前の本文から見出しとコードブロックを除き、1文または1項目ずつ、修正後の SKILL.md にないものを原文の順に載せた。複数の文を含む項目は文ごとに分け、引用では箇条書きの記号を省き、改行と連続する空白を1つの空白にそろえた。「変更後の位置」のパスは `skills/sdd-design/` からの相対パスで、`§` の後に参照先の節を示す。全22行（規則20、説明2）が参照先にそのまま残っている。22行目は再評価前の修正で追加した。
+変更前の本文から見出しとコードブロックを除き、1文または1項目ずつ、修正後の SKILL.md にないものを原文の順に載せた。複数の文を含む項目は文ごとに分け、引用では箇条書きの記号を省き、改行と連続する空白を1つの空白にそろえた。「変更後の位置」のパスは `skills/sdd-design/` からの相対パスで、`§` の後に参照先の節を示す。全23行（規則21、説明2）が参照先にそのまま残っている。22行目は今回の修正で、23行目は前回の再評価前の修正で追加した。
 
 | 番号 | 変更前の節 | 変更前の文 | 種類 | 変更後の位置 | 扱い |
 | ---: | --- | --- | --- | --- | --- |
@@ -137,4 +138,5 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 19 | Interview > Domain pressure | ``` If they disagree, surface it: which is right? ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
 | 20 | Interview > Ungrillable and stop conditions | ``` Some questions cannot be settled by talking (how something should look or feel). ``` | 説明 | `references/interview-practice.md` § Ungrillable and stop conditions | そのまま |
 | 21 | Interview > Ungrillable and stop conditions | ``` Classify that remainder as a spike, or leave it to frontend design or to implementation when it is reversible and local. ``` | 規則 | `references/interview-practice.md` § Ungrillable and stop conditions | そのまま |
-| 22 | Pack root | ``` Format files are `<pack-root>/docs/formats/context.md` and `<pack-root>/docs/formats/adr.md`. ``` | 説明 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま |
+| 22 | Target companions | ``` Compute the current source digest and put it in the HTML head, as the reference describes. ``` | 規則 | `references/target-companions.md` § After a successful Canonical Markdown edit | そのまま |
+| 23 | Pack root | ``` Format files are `<pack-root>/docs/formats/context.md` and `<pack-root>/docs/formats/adr.md`. ``` | 説明 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま |
