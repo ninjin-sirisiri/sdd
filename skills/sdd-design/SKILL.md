@@ -25,21 +25,27 @@ Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/referen
    a setup question, separate from the recorded design interview; do not mark it
    with a design case.
 
+## Purpose at design entry
+
+At a new design's entry, look for who benefits and the problem or desired
+result. A feature name alone is not a purpose. If the request lacks a purpose,
+ask only for the purpose and wait before reading code or docs. Ask one
+question. If the purpose is stated, investigate without asking. If both
+questions are needed, get the plan-check answer first and ask about purpose
+in a separate turn. Skip on resume or explicit save confirmation.
+
 ## Classify first
 
-Say spike / bounded / architectural out loud. Treat the label as an initial
-judgment that investigation can raise or lower; when unsure, take the heavier
-path. If hidden complexity appears, upgrade and say so. Never downgrade to avoid
-an approval or a required spec.
+To classify, read `<pack-root>/skills/sdd-design/references/exploration.md`.
+Never downgrade to avoid an approval or a required spec.
 
 If the goal needs multiple specs, decompose first and follow Spec roadmaps before
-designing an individual piece. This includes dependent phases, such as separate
-backend and frontend specs, not only independent subsystems too large for one
-spec. Do not refine a project that must be split as though it were one spec.
+designing an individual piece. Do not refine a project that must be split as
+though it were one spec.
 
 ## Explore
 
-Read the consuming repo's CONTEXT.md (or ask which file if CONTEXT-MAP.md exists), docs/adr/, README, related specs, and enough code that (1) the codebase can answer questions instead of the human, and (2) you can contradict the human when their claim and the code disagree. When the change follows an earlier phase or has a later consumer, read the specs, ADRs, implementation, and tests that establish the shared behavior.
+To investigate the repo, read `<pack-root>/skills/sdd-design/references/exploration.md`.
 
 If this checkout records design history, also search the case before interviewing (see Confirm before saving). A recorded answer is evidence of what the person said, not a replacement for an approved document.
 
@@ -60,6 +66,14 @@ interview and approval flow; do not automatically design all remaining specs.
 Do not run `sdd-plan-check-state select` from the interview. A request to
 change selection here does not begin a new design.
 
+Explain each term at its first use: names from the code, pack-specific terms,
+and English technical terms. For each option, say what changes for the user if
+it is chosen, with a concrete example. If an answer does not fit the question, ask
+again in different words or with an example and wait before moving on. If the
+human says they do not understand, explain briefly with a concrete example
+instead of repeating yourself. Then wait: keep that question undecided, do not
+guess the answer, and do not proceed to save in that turn.
+
 Reassess what is unsettled after each round. Keep confirming important design
 branches until they are resolved, or pause with their impact explicit if they
 cannot be resolved now. A pause is not agreement or permission to save. Do not
@@ -73,16 +87,14 @@ Confirm with the human:
 - costly or irreversible changes;
 - shared contracts that a later phase depends on.
 
-Facts are your job. Never ask the human for something CONTEXT.md, ADRs, README,
-related specs, tests, or the codebase already answers. When a question needs a
-fact from the environment, look it up yourself. For 2+ independent lookups, use
-dispatching-parallel-agents. If the host cannot dispatch a sub-agent, look the
-fact up in this session.
+Before gathering facts, deciding details, or presenting choices, read
+`<pack-root>/skills/sdd-design/references/interview-practice.md`.
 
-Within the agreed goal and constraints, decide reversible implementation
-details yourself: internal structure, naming, component-local state, and the
-order of investigation, implementation, and tests. Record the assumptions and
-reasons that affect later work; do not record every detail.
+Facts are your job. Never ask the human for something CONTEXT.md, ADRs, README,
+related specs, tests, or the codebase already answers.
+
+Record the assumptions and reasons that affect later work; do not record every
+detail.
 
 A recommendation is not an accepted decision. Put an important open decision to
 the human and wait. Do not treat a recommendation as accepted because the human
@@ -91,13 +103,10 @@ that blocks implementation.
 
 Ask only what changes the design and is still unsettled: user-facing behavior,
 prohibitions, permissions, acceptance criteria, and contracts a later phase
-depends on. Do not re-ask settled decisions. When a failure or edge case reveals
-different interpretations, use a concrete example to ask which should apply.
+depends on. Do not re-ask settled decisions.
 Put independent decisions in the same round as separate questions; ask a
-dependent question only after its prerequisite is answered. For a meaningful
-choice, present the options, recommend one and explain why, and accept a
-free-text answer outside those options. Do not use a fixed questionnaire, wait
-for approval after each section, or set a question quota.
+dependent question only after its prerequisite is answered. Do not use a fixed
+questionnaire, wait for approval after each section, or set a question quota.
 
 Separate what must be true at completion from the prerequisites and permissions
 needed to make it true. Silence, missing prerequisites, or withheld permission
@@ -109,13 +118,7 @@ agreed while waiting for the human to decide permission or change the scope.
 
 ### Domain pressure
 
-While you interview, actively sharpen the model. These are questions, not notes
-to yourself:
-
-- If the human's word conflicts with CONTEXT.md, call it out immediately: which meaning is right?
-- If a term is vague or overloaded, propose a precise canonical term and make them pick.
-- When relationships are in play, invent a concrete edge-case scenario that forces the boundary between concepts.
-- When the human states how something works, check the code. If they disagree, surface it: which is right?
+Before probing the domain, read `<pack-root>/skills/sdd-design/references/interview-practice.md`.
 
 A glossary collision (the human's word vs CONTEXT.md) is an unsettled
 prerequisite. Resolve it before questions that hang off that word.
@@ -124,9 +127,9 @@ Write resolved terms and qualifying ADRs in the same session (see below). Do not
 
 ### Ungrillable and stop conditions
 
-Some questions cannot be settled by talking (how something should look or feel).
-Classify that remainder as a spike, or leave it to frontend design or to
-implementation when it is reversible and local. Do not keep rephrasing.
+For questions talking cannot settle, read
+`<pack-root>/skills/sdd-design/references/interview-practice.md`.
+Do not keep rephrasing.
 
 "I don't know" is an answer. Do not force a guess.
 
@@ -170,6 +173,17 @@ changes, show the difference from the previous proposal and confirm it before
 saving. For a roadmap, present the split and order too. For a truly new roadmap,
 confirm the split and order before saving and keep the approval after saving.
 A chat outline is not a saved document.
+
+When presenting a new individual architectural spec for confirmation, show
+concrete examples of the result for each main user-facing scenario and list the
+Agent decisions so the human can object. Save the same examples and list in
+`## Examples` and `## Agent decisions`.
+
+List the agent's reversible decisions within the agreed scope that affect users
+or later work, including numeric defaults. An unanswered recommendation is not
+agreement. If you adopt it as a reversible detail within your authority, record
+it as an Agent decision; if the human must decide, leave it open. Never put a
+human decision or an undecided item in Agent decisions.
 
 Keep each important undecided item undecided, with its impact and the point
 where it must be resolved. Never write an assumption as a settled fact. If
@@ -258,15 +272,16 @@ probe is already specified.
 
 **Spike:** Two or three sentences for the probe, get a nod, investigate cheaply, report a recommendation. Label leftover code throwaway. No spec or plan. Glossary/ADR writes still apply if they qualify.
 
-**Bounded:** Short design in chat. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. Yes: use using-git-worktrees, then implement there. No: implement in this checkout. Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. No spec file, no plan file.
+**Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. Yes: use using-git-worktrees, then implement there. No: implement in this checkout. Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. No spec file, no plan file.
 
 **Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Present the settled design once; do not wait for approval after each section. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 
-Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. Do not end the session with those only in chat.
+Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. Include `## Examples` and `## Agent decisions` under those exact English headings. Do not end the session with those only in chat.
 
 ## Acceptance contract for new individual architectural specs
 
 Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`.
+Also read `<pack-root>/skills/sdd-design/references/spec-sections.md`.
 
 ## Pack root
 

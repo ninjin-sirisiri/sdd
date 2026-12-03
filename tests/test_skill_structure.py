@@ -4,12 +4,15 @@ Contract (docs/sdd/specs/2026-12-02-skill-restructure-design.md):
 - each SKILL.md is at most 16,000 characters (UTF-8 decoded, frontmatter included);
 - every `<pack-root>/skills/...` reference in a SKILL.md points at a file in the pack;
 - sdd-design keeps its approval and saving gates as headings in SKILL.md.
+
+The interview-alignment contract also keeps the new interview rules inline.
 """
 
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
+SDD_DESIGN_SKILL = ROOT / "skills" / "sdd-design" / "SKILL.md"
 SKILL_LIMIT = 16_000
 REFERENCE_PATTERN = re.compile(r"<pack-root>/(skills/[^\s`'\"<>()\[\]]+)")
 
@@ -126,7 +129,67 @@ def test_reference_to_another_skill_is_checked(tmp_path):
 
 
 def test_sdd_design_keeps_its_gate_headings():
-    text = (ROOT / "skills" / "sdd-design" / "SKILL.md").read_text(encoding="utf-8")
+    text = SDD_DESIGN_SKILL.read_text(encoding="utf-8")
     headings = {line.strip() for line in text.splitlines() if line.startswith("## ")}
     for heading in ("## Confirm before saving", "## Implementation approval", "## Endings"):
         assert heading in headings, "skills/sdd-design/SKILL.md lacks %s" % heading
+
+
+def design_section(heading):
+    text = SDD_DESIGN_SKILL.read_text(encoding="utf-8")
+    return text.partition(f"\n## {heading}\n")[2].partition("\n## ")[0]
+
+
+def assert_phrases(text, location, *phrases):
+    normalized = " ".join(text.split())
+    missing = [phrase for phrase in phrases if phrase not in normalized]
+    assert not missing, f"skills/sdd-design/SKILL.md {location} lacks: {', '.join(missing)}"
+
+
+def test_sdd_design_requires_asking_for_the_purpose_first():
+    assert_phrases(
+        SDD_DESIGN_SKILL.read_text(encoding="utf-8"),
+        "body",
+        "ask only for the purpose and wait",
+        "A feature name alone is not a purpose",
+    )
+
+
+def test_sdd_design_explains_terms_options_and_unmatched_or_confused_answers():
+    assert_phrases(
+        design_section("Interview"),
+        "## Interview",
+        "Explain each term at its first use",
+        "say what changes for the user if it is chosen",
+        "If an answer does not fit the question",
+        "keep that question undecided",
+    )
+
+
+def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_saving():
+    assert_phrases(
+        design_section("Confirm before saving"),
+        "## Confirm before saving",
+        "concrete examples of the result",
+        "list the Agent decisions",
+        "Never put a human decision or an undecided item in Agent decisions",
+        "An unanswered recommendation is not agreement",
+    )
+
+
+def test_sdd_design_bounded_ending_shows_examples_and_agent_decisions():
+    bounded = next(
+        (p for p in design_section("Endings").split("\n\n") if p.startswith("**Bounded:**")),
+        "",
+    )
+    assert_phrases(
+        bounded, "## Endings (Bounded)", "concrete examples of the result", "Agent decisions"
+    )
+
+
+def test_sdd_design_requires_reading_the_spec_sections_reference_before_writing():
+    assert_phrases(
+        design_section("Acceptance contract for new individual architectural specs"),
+        "## Acceptance contract for new individual architectural specs",
+        "read `<pack-root>/skills/sdd-design/references/spec-sections.md`",
+    )
