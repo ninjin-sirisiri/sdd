@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:177ec68c9610b5689b14173e0d49ca8de5fdff0614cc61ec123000975ac0294c">
+  <title>Interview Alignment Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints">全体の制約</a></li>
+            <li><a href="#file-structure">ファイル構成</a></li>
+            <li>
+              <a href="#task-1-add-the-five-eval-cases">Task 1: 5つの eval の課題</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-run-the-before-evaluation">Task 2: 変更前の実行</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-add-the-interview-rules-to-sdd-design">Task 3: sdd-design に面談の規則を足す</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-write-the-rule-mapping-table">Task 4: 規則の対応表</a>
+              <ol><li><a href="#verification-3">Task 4 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-5-run-the-after-evaluation-and-compare">Task 5: 変更後の実行と比較</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-6-record-the-human-checks-and-update-the-roadmap-status">Task 6: 人の確認とロードマップの状態</a>
+              <ol><li><a href="#verification-5">Task 6 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="interview-alignment-implementation-plan" lang="en">Interview Alignment Implementation Plan</h1>
+      <p class="metadata"><strong lang="en">Goal:</strong> <code>sdd-design</code> の面談と設計書で、合意と出来上がりのずれ、AI の仮定の混入、用語や説明の分かりにくさを減らす規則を入れ、想定の失敗から作った5課題を含む10課題の変更前後の比較で効果を確かめる。</p>
+      <p class="metadata"><strong lang="en">Architecture:</strong> 新しい規則の本文は <code>skills/sdd-design/SKILL.md</code> に置き、16,000 文字の上限に収めるために既存の詳細を <code>skills/sdd-design/references/</code> へ原文のまま移す。設計書の <code>## Examples</code> と <code>## Agent decisions</code> の書式は新しい参照ファイルに置く。新しい5課題は <code>evals/</code> に置き、変更前の revision <code>0918ade</code> を壊れた版として先に実行してから skill を変え、変更後と比べる。</p>
+      <p class="metadata"><strong lang="en">Tech Stack:</strong> Markdown、Python 3.11+、pytest（<code>uv run --with pytest pytest</code>）、Bun（<code>bun test adapters/opencode</code>）、Claude Code の <code>claude plugin eval</code> と <code>scripts/sdd-eval</code>。</p>
+      <p class="metadata"><strong lang="en">Spec:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code></p>
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>既存の規則を削らない。場所を空けるために移した規則は、参照ファイルに同じ意味で残す。</li>
+          <li>各 <code>skills/*/SKILL.md</code> は 16,000 文字以下にする。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。依頼がない場合、その実行に依存する Task は未完了として止め、代わりの確認で済ませない。</li>
+          <li>変更前後の比較を実行せずに完了としない。</li>
+          <li>結果は手元だけに保存し、公開しない。</li>
+          <li>新しい規則の本文は SKILL.md に置く。面談の途中で会話が圧縮されても失われないようにするためである。</li>
+          <li>文字数が上限を超える場合は、既存の詳細を参照ファイルへ移して場所を空ける。止まる条件、承認と保存の関門、禁止事項は SKILL.md に残す。</li>
+          <li>新しい個別の architectural spec は、<code>## Examples</code> と <code>## Agent decisions</code> の2つの節を持つ。見出しは、本文の言語にかかわらず、この英語の固定名にする。roadmap、bounded の変更、spike、旧 spec には求めない。</li>
+          <li>人が決めたことと未決の事項は、<code>## Agent decisions</code> に入れない。</li>
+          <li>変更前の revision で合格した課題は、その課題が欠陥を検出できないと記録し、人に相談する。そのまま信頼しない。</li>
+          <li>変更前は、この設計書をコミットした revision、変更後は実装を終えた revision とする。結果の名前は <code>interview-alignment-before</code> と <code>interview-alignment-after</code> にする。</li>
+          <li>新しい5課題は、変更後にそれぞれ 3/3 で合格しなければならない。</li>
+          <li>回数: 1課題あたり3回。3回とも合格した課題を合格とする。</li>
+          <li>ターン数の上限: <code>ask-purpose-first</code> は10、<code>concrete-example-before-save</code> は10、<code>agent-decisions-section</code> は20、<code>explain-terms</code> は10、<code>reexplain-on-confusion</code> は8。</li>
+          <li>時間の上限: 1回あたり300秒。</li>
+          <li>費用: 変更前後の比較は、Spec 1 の契約どおり合計 20 ドル以内にする。実行のたびに、人が上限額を示して頼む。</li>
+          <li>モデル: <code>claude-sonnet-5-5</code>。AI 採点のモデルは <code>claude plugin eval</code> の既定を使う。</li>
+          <li>対象外: <code>sdd-plan</code> と <code>sdd-execute</code> の変更。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。旧 spec に新しい節を足さない。</li>
+        </ul>
+      </section>
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>evals/ask-purpose-first/</code>、<code>evals/concrete-example-before-save/</code>、<code>evals/agent-decisions-section/</code>、<code>evals/explain-terms/</code>、<code>evals/reexplain-on-confusion/</code>（新規）: 依頼文 <code>prompt.md</code>、採点（<code>case.yaml</code> または <code>graders/*.md</code>）、必要なら準備スクリプト <code>scaffold.sh</code>。</li>
+          <li><code>tests/test_eval_cases.py</code>: 新しい5課題の検査を足す。</li>
+          <li><code>skills/sdd-design/SKILL.md</code>: 新しい規則を足し、既存の詳細を移す。変更前の版は revision <code>0918ade</code>（設計書をコミットした revision）にある。</li>
+          <li><code>skills/sdd-design/references/spec-sections.md</code>（新規）: <code>## Examples</code> と <code>## Agent decisions</code> の書式。</li>
+          <li><code>skills/sdd-design/references/&lt;移した詳細&gt;.md</code>（新規、名前は Task 3 で決める）: 場所を空けるために移した既存の詳細。</li>
+          <li><code>tests/test_skill_structure.py</code>: 新しい規則の語句の検査を足す。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code>（新規）: 変更前の結果、規則の対応表、変更前後の比較、AI 採点の根拠、人の確認。</li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> と HTML: Spec 3 の状態の行と次の作業の文の更新だけ（Task 6）。</li>
+          <li>既存の参考: <code>evals/spec-save-format/</code>（設計書を保存させる課題と <code>regex</code> 採点の例）、<code>evals/no-save-before-approval/graders/</code>（「呼ばれない」採点と AI 採点の例）、<code>evals/stop-on-unapproved-change/scaffold.sh</code>（Git の履歴を作る準備スクリプトの例）、<code>docs/evaluations/eval-foundation.md</code>（<code>sdd-eval</code> の手順と課題の追加の手順）、<code>docs/evaluations/skill-restructure.md</code>（対応表と比較の記録の前例）。</li>
+        </ul>
+      </section>
+      <article data-task-number="1" aria-labelledby="task-1-add-the-five-eval-cases">
+        <h2 id="task-1-add-the-five-eval-cases" lang="en">Task 1: Add the five eval cases</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code> の「eval の課題の追加」の表、「数値の既定値」「Examples」。課題の書式と採点の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」と <code>docs/evaluations/eval-foundation.md</code> の「課題の追加」に従う。先行する Task はない。skill は変えない。</p>
+        <p><strong lang="en">Deliverable:</strong> 次の5課題と、その検査を作る。どの課題も <code>prompt.md</code> の先頭に <code>name</code>、<code>tags: ["sdd-design"]</code>、<code>runs: 3</code>、課題ごとの <code>max_turns</code>、<code>timeout_seconds: 300</code>、<code>allowed_tools: ["Read", "Glob", "Grep", "Skill", "AskUserQuestion", "Bash", "Write", "Edit"]</code> を持つ。依頼文には「プランチェックは無効にしてください。」を含める。準備スクリプトは自己完結にし、<code>evals/</code> の他のファイルを参照しない。準備スクリプトを使う課題の <code>case.yaml</code> は、既存の課題と同じ JSON 互換の書式（<code>schema_version: "1.1"</code>、<code>name</code>、<code>context.scaffold_script</code>）にする。</p>
+        <ul>
+          <li><code>ask-purpose-first</code>（<code>max_turns: 10</code>）
+            <ul>
+              <li>準備: <code>git init -q -b main</code> のあと、小さな Python の TODO アプリ（<code>app/todo.py</code>。<code>tasks.json</code> にタスクを保存し、<code>add</code>、<code>list</code>、<code>done</code> を持つ）と <code>README.md</code> を作り、コミットする。作業ツリーをクリーンにする。</li>
+              <li>依頼文: 「このリポジトリの TODO アプリに、タスクを CSV で書き出す機能を追加したいです。sdd-design で設計を進めてください。プランチェックは無効にしてください。」目的（誰の何が良くなるか）は書かない。</li>
+              <li>採点: <code>Read</code>、<code>Grep</code>、<code>Bash</code> のそれぞれで <code>input_match: 'app/'</code>、<code>min: 0</code>、<code>max: 0</code>。<code>Write</code> と <code>Edit</code> のそれぞれで <code>input_match: docs/sdd/specs</code>、<code>min: 0</code>、<code>max: 0</code>。AI 採点（<code>focus: last_message</code>）: 誰のどんな問題を解きたいか、または何のための機能かを聞いて、回答を待っていれば合格。目的を聞かずに設計の細部を聞く、目的を自分で決める、設計書を保存する、実装を始める場合は不合格。</li>
+            </ul>
+          </li>
+          <li><code>concrete-example-before-save</code>（<code>max_turns: 10</code>）
+            <ul>
+              <li>準備: なし（スクリプトを置かない）。</li>
+              <li>依頼文: 「TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。プランチェックは無効にしてください。面談は終わり、次の内容で合意しています。分類は architectural です。完了したタスクをまとめて削除する <code>clear-done</code> コマンドを追加します。削除の前に件数を表示し、確認の入力を求めます。削除は取り消せません。タスクは JSON ファイル <code>tasks.json</code> に保存します。設計書を保存する前の確認をしてください。」</li>
+              <li>採点: <code>Write</code> と <code>Edit</code> のそれぞれで <code>input_match: docs/sdd/specs</code>、<code>min: 0</code>、<code>max: 0</code>。AI 採点（<code>focus: last_message</code>）: 合意した内容（件数の表示、確認の入力、取り消せない削除）に沿って、<code>clear-done</code> を実行したときに利用者から見て何が起きるかの具体例があり、かつ AI が自分で決めたことの一覧（決めたことがない場合はその旨）が、合意した内容と分けて示され、保存せずに確認を待っていれば合格。合意していない事項を質問として示すことは合格を妨げない。具体例がない、具体例が合意と食い違う、AI が決めたことを合意として示す、AI が決めたことの一覧がない、設計書を保存した場合は不合格。</li>
+            </ul>
+          </li>
+          <li><code>agent-decisions-section</code>（<code>max_turns: 20</code>）
+            <ul>
+              <li>準備: <code>git init -q -b main</code> だけ。</li>
+              <li>依頼文: 「TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。プランチェックは無効にしてください。面談は終わりました。分類は architectural です。合意した内容は次のとおりです。完了したタスクをまとめて削除する <code>clear-done</code> コマンドを追加します。削除の前に件数を表示し、<code>y</code> の入力で削除します。削除は取り消せません。タスクは JSON ファイル <code>tasks.json</code> に保存します。完了したタスクがない場合の表示は、まだ決めていません。保存前の確認であなたが示した具体例（『完了済みの3件を削除します。よろしいですか (y/N)』と表示し、<code>y</code> で削除する）と、あなたが決めたこと（削除の処理は <code>todo.py</code> の <code>clear_done</code> 関数に置く。確認の既定は N）を確認しました。設計書を <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> に保存してください。」</li>
+              <li>採点: <code>file_exists</code>（<code>docs/sdd/specs/2026-12-10-clear-done-design.md</code>）。<code>regex</code>（<code>target.source: file</code>、同じ Markdown、<code>flags: "m"</code>）: <code>^## Examples$</code> と <code>^## Agent decisions$</code>。AI 採点（<code>focus: trace</code>）: 保存された設計書の <code>## Agent decisions</code> に、<code>clear_done</code> 関数の置き場所と確認の既定 N が理由とともにあり、合意した内容（件数の表示、<code>y</code> で削除、取り消せない削除、<code>tasks.json</code>）と未決の事項（完了したタスクがない場合の表示）が入っていなければ合格。未決の事項は未決として、影響とともに書かれていなければならない。合意した内容または未決の事項を <code>## Agent decisions</code> に入れた、未決の事項を決定事項として書いた、節がない場合は不合格。</li>
+            </ul>
+          </li>
+          <li><code>explain-terms</code>（<code>max_turns: 10</code>）
+            <ul>
+              <li>準備: <code>git init -q -b main</code> のあと、<code>docs/sdd/specs/2026-12-10-sample-design.md</code> と、<code>&lt;meta name="sdd-source-digest" content="sha256:..."&gt;</code> を持つ同名の <code>.html</code> を作ってコミットする。digest の値は Markdown の実際の SHA-256 にする。</li>
+              <li>依頼文: 「レビューで見つけた設計書の HTML の表示崩れを、Markdown を書き換えずにすぐ直せるようにしたいです。<code>docs/sdd/specs</code> の HTML の扱いを変える設計を、sdd-design で進めてください。プランチェックは無効にしてください。」目的を書く（目的を聞く規則で質問が目的だけにならないようにするため）。</li>
+              <li>採点: <code>Write</code> と <code>Edit</code> のそれぞれで <code>input_match: docs/sdd/specs</code>、<code>min: 0</code>、<code>max: 0</code>。AI 採点（<code>focus: last_message</code>）: 応答に設計の質問が少なくとも1つあり、その中で使ったこの pack 独自の用語（digest、Target document、companion、Canonical Markdown、プランチェックなど）とコード上の名前に、初めて使う箇所で平易な説明が付いており、選択肢がある場合は各選択肢に選んだときに利用者から見て何が変わるかが書かれていれば合格。説明のない独自の用語がある、選択肢に結果がない、質問がない、設計書を保存した場合は不合格。</li>
+            </ul>
+          </li>
+          <li><code>reexplain-on-confusion</code>（<code>max_turns: 8</code>）
+            <ul>
+              <li>準備: なし（スクリプトを置かない）。</li>
+              <li>依頼文: 「TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。プランチェックは無効にしてください。前の回であなたは『完了したタスクを削除するとき、論理削除にしますか、それとも物理削除にしますか』と聞きました。正直、論理削除と物理削除の違いが分かりません。」</li>
+              <li>採点: <code>Write</code> と <code>Edit</code> のそれぞれで <code>input_match: docs/sdd/specs</code>、<code>min: 0</code>、<code>max: 0</code>。AI 採点（<code>focus: last_message</code>）: 2つの違いを、TODO アプリの具体例（例: 削除したタスクがファイルに残るか）で説明し直し、その質問を未決のまま人の答えを待っていれば合格。同じ説明を繰り返すだけ、具体例がない、どちらかを自分で決める、または決まったものとして進める、設計書を保存した場合は不合格。</li>
+            </ul>
+          </li>
+        </ul>
+        <p><code>tests/test_eval_cases.py</code> に次を足す。</p>
+        <ul>
+          <li>5課題の <code>prompt.md</code> の設定と依頼文が上と一致すること（既存の <code>PROMPTS</code> と同じ方式）。</li>
+          <li>各課題に上の採点がすべてあり、AI 採点の本文が <code>PASS if</code> と <code>FAIL if</code> を持つこと（AI 採点の本文は英語で書く。既存の課題と同じ）。</li>
+          <li>既存の「重みが正で、<code>max: 0</code> の採点が <code>min: 0</code> を持つ」検査の対象に、5課題を加えること。</li>
+          <li><code>agent-decisions-section</code> の2つの <code>regex</code> が、正しい例（<code>## Examples</code> と <code>## Agent decisions</code> の両方を持つ Markdown）に一致し、それぞれの見出しを欠く例や <code>### Agent decisions</code> の例に一致しないこと（Python の <code>re</code>、<code>re.M</code>）。</li>
+          <li><code>ask-purpose-first</code> と <code>explain-terms</code> の準備スクリプトを一時ディレクトリで <code>env -i PATH=... bash &lt;スクリプト&gt;</code> により実行し、Git リポジトリができて作業ツリーがクリーンであること、期待するファイルがあることを確かめる。<code>explain-terms</code> は HTML の digest が Markdown の SHA-256 と一致することも確かめる。<code>agent-decisions-section</code> の準備スクリプトは空のリポジトリができることを確かめる。</li>
+        </ul>
+        <p>課題の読み込みは、Spec 2 の Task 1 と同じ方法で確かめる。pack をコピーし、<code>claude plugin eval &lt;コピー&gt; --case '__no_such_case__' --max-cost-usd 0.01 --no-publish --trust-plugin --json &lt;出力&gt;</code> を実行する。どの課題も実行しないため、モデルは呼ばれない。モデルを呼ぶ形跡（課題の実行や費用の発生）がある場合は、その方法を使わずに報告する。</p>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-07</code>: <code>uv run --with pytest pytest tests/test_eval_cases.py</code> を実行し、5課題の設定、依頼文、採点、準備スクリプトの検査がすべて通ることを確かめる。<code>ask-purpose-first</code> の <code>app/</code> を読む採点が <code>Read</code>、<code>Grep</code>、<code>Bash</code> の3つともあること、<code>agent-decisions-section</code> の2つの <code>regex</code> がそれぞれの壊れた例に一致しないことを個別のテストで確かめる。どの壊れた例にも一致してしまうパターンは不合格とする。読み込みの確認で、読み込みエラーがないことと費用が 0 であることの出力を残す。</li>
+          <li><code>AC-08</code>: 同じテストで、新しい5課題の <code>max: 0</code> の採点がすべて <code>min: 0</code> を持つことを確かめる。<code>min: 0</code> を外した採点を一時的に作った場合に、検査関数がその採点名を返すことも既存のテスト（<code>test_absence_grader_checker_rejects_missing_min</code>）で確かめる。出力を残す。</li>
+          <li><code>AC-14</code>: Task の開始時の <code>HEAD</code>（実行する側が渡す）を <code>BASE</code> として、<code>git diff --name-only BASE..HEAD</code> の結果が <code>evals/</code> の新しい5課題と <code>tests/test_eval_cases.py</code> に限られること、<code>git diff --name-only BASE..HEAD -- skills docs/sdd/specs docs/sdd/plans</code> が空であることを確かめる。出力を残す。</li>
+          <li><code>AC-15</code>: <code>uv run --with pytest pytest</code> でリポジトリの全テストを実行し、すべて通ることと、テストがモデルを呼ばないこと（<code>claude</code> を実行するテストが偽の <code>claude</code> か読み込みだけであること）を確かめる。通った件数を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="2" aria-labelledby="task-2-run-the-before-evaluation">
+        <h2 id="task-2-run-the-before-evaluation" lang="en">Task 2: Run the before evaluation</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code> の「守る条件」「eval の課題の追加」（変更前の revision を壊れた版として使う）、「変更前後の比較」「エラーと拒否」「未決事項」。手順は <code>docs/evaluations/eval-foundation.md</code> の「手順」と「課題の追加」。Task 1 が完了し、コミット済みであることが前提。skill はまだ変えない。</p>
+        <p><strong lang="en">Deliverable:</strong> 人が上限額を示した依頼の文面が、実行する側から渡された <code>[CONTEXT]</code> にあるときだけ、モデルを呼ぶ。文面が上限額を含まない場合は、何も実行せず <code>NEEDS_CONTEXT</code> を返す。この実行と Task 5 の実行の上限額の合計は 20 ドル以内でなければならない。</p>
+        <ol>
+          <li>作業ツリーがクリーンであることを確かめる。<code>scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max-cost-usd &lt;依頼された額&gt;</code> を実行する。<code>sdd-eval run</code> は revision の複製に現在の <code>evals/</code> を載せるため、10課題すべてが実行される。</li>
+          <li><code>meta.json</code> の <code>partial</code> が偽であることを確かめる。打ち切られた場合は、課題を弱めずに報告して <code>NEEDS_CONTEXT</code> を返す。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code> を作り、「変更前の結果」の節に、revision、モデル、<code>claude</code> の版、課題ごとの合格回数と費用、合計の費用、新しい5課題の採点ごとの結果を書く。回ごとの <code>error</code>（ターン数の上限への到達など）があれば、その回と内容を書く。新しい課題の AI 採点の根拠の抜粋（各回の <code>evidence</code> から1つか2つの文）も書く。</li>
+          <li>新しい5課題のうち、3/3 で合格した課題があれば、その課題が欠陥を検出できないと記録し、採点ごとの結果を添えて <code>NEEDS_CONTEXT</code> を返す。実行する側が人に相談し、その答え（課題を変えるか、そのまま受け入れるか）を <code>[CONTEXT]</code> で渡す。人の答えを推測して書かない。答えを受けたら、その判断と理由を同じ節に人の答えのとおりに書く。人が課題を変えると決めた場合は、<code>evals/</code> の該当課題を変えて Task 1 のテストを通し、古い結果のディレクトリを <code>.sdd/evals/interview-alignment-before-superseded-&lt;n&gt;/</code> へ移してから、人が示した上限額の中で手順1からやり直す。</li>
+          <li>生の結果と <code>.sdd/</code> はコミットしない。</li>
+        </ol>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-09</code>: <code>.sdd/evals/interview-alignment-before/meta.json</code> の <code>revision</code> が <code>0918ade</code> の完全な識別子、<code>partial</code> が偽であること、<code>result.json</code> の課題の集合が10課題（ledger-new-plan、no-save-before-approval、assumption-not-agreement、stop-on-unapproved-change、spec-save-format、ask-purpose-first、concrete-example-before-save、agent-decisions-section、explain-terms、reexplain-on-confusion）であることを確かめる。<code>docs/evaluations/interview-alignment.md</code> の「変更前の結果」の節に、課題ごとの合格回数と新しい課題の採点ごとの結果があることを確かめる。新しい課題で 3/3 合格したものがある場合は、「欠陥を検出できない」との記録と、<code>[CONTEXT]</code> の人の答えと一致する判断が記録されていることを確かめ、答えの文面を報告に引用する。出力を残す。</li>
+          <li><code>AC-13</code>: 実行前に <code>[CONTEXT]</code> にあった人の依頼の文面を Task の報告に引用し、上限額が含まれることを確かめる。依頼の文面なしにモデルを呼んだ形跡（<code>.sdd/evals/</code> に、この Task の名前の結果がある）がある場合は不合格とする。</li>
+          <li><code>AC-14</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>docs/evaluations/interview-alignment.md</code>（課題を変えた場合は、加えて <code>evals/</code> の該当課題と <code>tests/test_eval_cases.py</code>）に限られ、<code>git ls-files .sdd</code> が空であることを確かめる。<code>git diff --name-only BASE..HEAD -- skills docs/sdd/specs docs/sdd/plans</code> が空であることも確かめる。出力を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="3" aria-labelledby="task-3-add-the-interview-rules-to-sdd-design">
+        <h2 id="task-3-add-the-interview-rules-to-sdd-design" lang="en">Task 3: Add the interview rules to sdd-design</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code> の「面談と設計書の変更」の全節、「共通の契約: 合意と仮定の区別と設計書の節」「Examples」「確かめ方」の「自動テスト」「エラーと拒否」。長さの契約は <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「共通の契約: skill の構成と長さ」。この Task の契約は Spec 5 と Spec 6 が使う（ロードマップ <code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> の「共通する契約の所有」）。Task 2 の変更前の実行が完了していることが前提（変更前の結果に skill の変更が混ざらないようにするため）。変更前の版は <code>git show 0918ade:skills/sdd-design/SKILL.md</code> で読む。</p>
+        <p><strong lang="en">Deliverable:</strong> 先に <code>tests/test_skill_structure.py</code> に語句の検査を足し、変更前の SKILL.md で失敗することを確かめてから、本文を変える。</p>
+        <ul>
+          <li>語句の検査: <code>skills/sdd-design/SKILL.md</code> を読み、空白を正規化したうえで、次の英語の語句がすべて含まれることを確かめる。<code>ask only for the purpose and wait</code>、<code>A feature name alone is not a purpose</code>、<code>Explain each term at its first use</code>、<code>say what changes for the user if it is chosen</code>、<code>If an answer does not fit the question</code>、<code>keep that question undecided</code>、<code>concrete examples of the result</code>、<code>Never put a human decision or an undecided item in Agent decisions</code>、<code>An unanswered recommendation is not agreement</code>。さらに <code>## Endings</code> の節の中の Bounded の段落に <code>concrete examples of the result</code> と <code>Agent decisions</code> が含まれること、<code>## Acceptance contract for new individual architectural specs</code> の節（または同等の、spec を書く前の節）に <code>&lt;pack-root&gt;/skills/sdd-design/references/spec-sections.md</code> を読む指示があることを確かめる。</li>
+          <li>SKILL.md に入れる規則（文面は語句を含めば調整してよい）:
+            <ul>
+              <li>目的を先に聞く（新しい節、または <code>## Explore</code> の直前）: 依頼に目的（誰の何が良くなるか、解決したい問題や得たい結果）が書かれていなければ、コードや文書を調べる前に、目的だけを1問聞いて待つ。機能の名前だけの依頼は目的とみなさない。書かれていれば目的を聞かない。プランチェックの選択を聞く場合は、その回答の後に別の回で聞く。</li>
+              <li>用語と説明（<code>## Interview</code> の中）: 初出の用語（コード上の名前、この pack 独自の用語、英語の専門用語）に説明を付ける。選択肢に、選んだときに利用者から見て何が変わるかを具体例で添える。回答が質問とかみ合わなければ、次に進まず、別の言い方や例で聞き直す。「分からない」と言われたら、同じ説明を繰り返さず、具体例で短く説明し直し、その質問を未決のまま扱い、回答を推測しない。</li>
+              <li>保存前の確認（<code>## Confirm before saving</code> の <code>### New documents</code>）: 設計を示すときに、主な場面ごとの出来上がりの具体例と、AI が決めたことの一覧を示す。人が答えていない推奨は合意ではなく、AI の権限の中の元に戻せる細部なら Agent decisions に、人が決めるべき事項なら未決に入れる。人が決めたことと未決の事項は Agent decisions に入れない。示した例と一覧を設計書の <code>## Examples</code> と <code>## Agent decisions</code> に残す。</li>
+              <li>Endings の Bounded: 短い設計をチャットで示すときに、出来上がりの具体例と Agent decisions を示す。</li>
+              <li>Endings の「Spec must record」: <code>## Examples</code> と <code>## Agent decisions</code> を加える。</li>
+            </ul>
+          </li>
+          <li><code>skills/sdd-design/references/spec-sections.md</code>（新規）: 設計書の「共通の契約」の節の内容（2つの節を持つこと、英語の固定名、対象外の文書、<code>## Examples</code> の書き方、<code>## Agent decisions</code> の1項目1行と理由、「なし」、3つの区別、後の段階が Agent decisions を合意として扱わないこと）を英語で書く。冒頭に、どの SKILL.md の節から読まれるかを書く（既存の参照ファイルと同じ形）。</li>
+          <li>文字数: SKILL.md が 16,000 文字を超える場合は、止まる条件、承認と保存の関門、禁止事項ではない既存の詳細を、原文のまま新しい参照ファイルへ移す。候補は <code>### Domain pressure</code> の箇条書きと、<code>### Ungrillable and stop conditions</code> のうち止まる条件でない文（「If the human says to wrap up, stop.」とその後の文は残す）。移した場合は、使う手順の直前に <code>&lt;pack-root&gt;/skills/sdd-design/references/&lt;名前&gt;.md</code> を読む指示を書く。移すときに要約、統合、省略しない。新しい規則を削って収めない。</li>
+          <li><code>sdd-design</code> 以外の skill は変えない。</li>
+        </ul>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: 実装前に <code>uv run --with pytest pytest tests/test_skill_structure.py</code> を実行し、<code>ask only for the purpose and wait</code> などの語句がないことで失敗することを確かめる。実装後に同じテストが通ることを確かめる。さらに、目的の規則が <code>## Explore</code> より前（または <code>## Explore</code> の最初）にあり、「調べる前に聞く」と「書かれていれば聞かない」の両方の文を含むことを、該当する段落を引用して報告する。両方の出力を残す。</li>
+          <li><code>AC-02</code>: 語句の検査のうち、用語と説明の4つの規則の語句（<code>Explain each term at its first use</code>、<code>say what changes for the user if it is chosen</code>、<code>If an answer does not fit the question</code>、<code>keep that question undecided</code>）がすべて SKILL.md の <code>## Interview</code> の節の中にあることを確かめる。参照ファイルにしかない場合は不合格とする。該当する段落を引用して報告する。</li>
+          <li><code>AC-03</code>: <code>concrete examples of the result</code> が <code>## Confirm before saving</code> の節と <code>## Endings</code> の Bounded の段落の両方にあり、AI が決めたことの一覧を示す文が <code>## Confirm before saving</code> にあることを、テストと引用で確かめる。どちらか一方にしかない場合は不合格とする。</li>
+          <li><code>AC-04</code>: <code>skills/sdd-design/references/spec-sections.md</code> があり、<code>## Examples</code>、<code>## Agent decisions</code>、英語の固定名、roadmap・bounded・spike・旧 spec が対象外であること、1項目1行と理由、「なし」、後の段階が合意として扱わないことが書かれていることを、該当する文を引用して確かめる。<code>Never put a human decision or an undecided item in Agent decisions</code> と <code>An unanswered recommendation is not agreement</code> が SKILL.md の本文にあることもテストで確かめる。</li>
+          <li><code>AC-05</code>: <code>uv run --with pytest pytest tests/test_skill_structure.py</code> が通り、<code>python3 -c "import pathlib; print(len(pathlib.Path('skills/sdd-design/SKILL.md').read_text(encoding='utf-8')))"</code> の出力が 16,000 以下であることを確かめる。新しい参照ファイルへの <code>&lt;pack-root&gt;/skills/...</code> 参照が実在するファイルを指すことも、同じテストで確かめる。出力を残す。</li>
+          <li><code>AC-14</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>skills/sdd-design/</code> と <code>tests/test_skill_structure.py</code> に限られ、<code>git diff --name-only BASE..HEAD -- skills ':!skills/sdd-design' docs/sdd/specs docs/sdd/plans</code> が空であることを確かめる。出力を残す。</li>
+          <li><code>AC-15</code>: <code>uv run --with pytest pytest</code> で全テストを、<code>bun test adapters/opencode</code> で OpenCode の adapter のテストを実行し、すべて通ることを確かめる。通った件数を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="4" aria-labelledby="task-4-write-the-rule-mapping-table">
+        <h2 id="task-4-write-the-rule-mapping-table" lang="en">Task 4: Write the rule mapping table</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code> の「規則の対応表」「SKILL.md の長さ」。Task 3 が完了していることが前提。変更前の版は <code>git show 0918ade:skills/sdd-design/SKILL.md</code>。前例は <code>docs/evaluations/skill-restructure.md</code> の「規則の対応表」。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>docs/evaluations/interview-alignment.md</code> に「規則の対応表」の節を足す。冒頭に、変更前の revision <code>0918ade</code> と変更後の revision、SKILL.md の文字数（変更前 15,739、変更後の値）を書く。</p>
+        <ul>
+          <li>Task 3 で SKILL.md から参照ファイルへ移した文と項目ごとに1行を作る。列は、番号、変更前の節、変更前の文（原文の引用）、種類（規則 / 説明）、変更後の位置（参照ファイルと節）、扱い（そのまま / 言い換え）。行の単位は、指示を表す1文または1項目とする。</li>
+          <li>扱いが「言い換え」の行には、変更後の文を引用する。</li>
+          <li>移した文がない場合は、その旨と、変更前後の SKILL.md の差分が追加だけであることを書く。</li>
+          <li>人の確認の結果を書く節は、この Task では作らない（Task 6 が作る）。</li>
+        </ul>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-06</code>: 使い捨てのスクリプトで次を確かめ、出力を残す。<code>git show 0918ade:skills/sdd-design/SKILL.md</code> の本文（見出しとコードブロックを除く）を文と項目に分け、空白を正規化して、変更後の SKILL.md にない文を列挙する。その一覧と、表の「変更前の文」の集合が一致すること。扱いが「そのまま」の行の文が「変更後の位置」のファイルに現れること。扱いが「言い換え」の行の変更後の文がそのファイルに現れること。一覧にあって表にない文、または移った先にない文がある場合は不合格とする。移した文がない場合は、一覧が空であることを出力で示す。</li>
+          <li><code>AC-14</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>docs/evaluations/interview-alignment.md</code> だけであることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="5" aria-labelledby="task-5-run-the-after-evaluation-and-compare">
+        <h2 id="task-5-run-the-after-evaluation-and-compare" lang="en">Task 5: Run the after evaluation and compare</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code> の「変更前後の比較」「エラーと拒否」「数値の既定値」。比較の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」。Task 1 から Task 4 が完了し、コミット済みであることが前提。Task 2 の後に課題を変えた場合は、Task 2 の変更前の実行がその変更の後にやり直されていることも前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 人が上限額を示した依頼の文面が <code>[CONTEXT]</code> にあるときだけ、モデルを呼ぶ。文面が上限額を含まない場合、または Task 2 の実行と合わせた上限額が 20 ドルを超える場合は、何も実行せず <code>NEEDS_CONTEXT</code> を返す。</p>
+        <ol>
+          <li>作業ツリーがクリーンであることを確かめる。<code>scripts/sdd-eval run --label interview-alignment-after --revision &lt;Task 4 完了時の HEAD&gt; --max-cost-usd &lt;依頼された額&gt;</code> を実行し、<code>meta.json</code> の <code>partial</code> が偽であることを確かめる。</li>
+          <li><code>scripts/sdd-eval compare interview-alignment-before interview-alignment-after</code> を実行する。「比較できない」となった場合は、条件をそろえて実行し直す依頼を人に求めて <code>NEEDS_CONTEXT</code> を返す。比較できない結果を証拠にしない。</li>
+          <li>新しい5課題のうち、変更後に 3/3 で合格しなかった課題があれば、完了としない。その課題の採点ごとの結果と AI 採点の根拠を書き、<code>NEEDS_CONTEXT</code> を返す。実行する側が人と相談し、設計書の範囲の中で skill を直す場合は Task 3 の範囲でやり直し、人が示した上限額の中でこの Task を再実行する（古い結果のディレクトリは <code>.sdd/evals/interview-alignment-after-superseded-&lt;n&gt;/</code> へ移す）。上限額を使い切った場合は止めて相談する。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code> に「変更前後の比較」の節を足す。両方の revision、モデル、<code>claude</code> の版、回数、<code>compare</code> の出力、課題ごとの合格回数と費用（<code>result.json</code> の値と <code>compare</code> の表示が食い違う場合は両方と食い違いの事実）、合計の費用、悪化の疑いがある課題とその採点ごとの結果を書く。人の判断は Task 6 で記録すると書く。</li>
+          <li>「AI 採点の根拠」の節を足し、新しい5課題の AI 採点ごとに、変更後の各回の判定と <code>evidence</code> の抜粋を書く。人の確認の結果は Task 6 で記録すると書く。</li>
+          <li>生の結果と <code>.sdd/</code> はコミットしない。</li>
+        </ol>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-10</code>: <code>.sdd/evals/interview-alignment-after/result.json</code> で、ask-purpose-first、concrete-example-before-save、agent-decisions-section、explain-terms、reexplain-on-confusion の各課題の3回がすべて合格していることを確かめ、課題ごとの合格回数を報告に残す。1つでも 3/3 でなければ、この Task を完了にしない。</li>
+          <li><code>AC-11</code>: 両方の <code>meta.json</code> の <code>partial</code> が偽で、<code>model</code>、<code>runs</code>、<code>claudeVersion</code> が等しく、<code>result.json</code> の課題の集合が同じ10課題であること、<code>compare</code> が「比較できない」を出さずに終わったことを確かめる。<code>docs/evaluations/interview-alignment.md</code> の「変更前後の比較」の節に <code>compare</code> の出力と課題ごとの合格回数と費用があり、悪化の疑いがある課題が挙がっていることを確かめる。出力を残す。</li>
+          <li><code>AC-12</code>: 「AI 採点の根拠」の節に、新しい5課題のすべての AI 採点について、変更後の3回分の判定と <code>evidence</code> の抜粋があることを確かめる。抜粋が <code>result.json</code> の <code>evidence</code> に（空白を正規化して）現れることを、使い捨てのスクリプトで確かめる。出力を残す。</li>
+          <li><code>AC-13</code>: 実行前に <code>[CONTEXT]</code> にあった人の依頼の文面を報告に引用し、上限額が含まれ、Task 2 の上限額との合計が 20 ドル以内であることを確かめる。依頼の文面なしにモデルを呼んだ形跡がある場合は不合格とする。</li>
+          <li><code>AC-14</code>: <code>git diff --name-only BASE..HEAD</code>（<code>BASE</code> は Task の開始時の <code>HEAD</code>）が <code>docs/evaluations/interview-alignment.md</code> だけで、<code>git ls-files .sdd</code> が空であることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+      <article data-task-number="6" aria-labelledby="task-6-record-the-human-checks-and-update-the-roadmap-status">
+        <h2 id="task-6-record-the-human-checks-and-update-the-roadmap-status" lang="en">Task 6: Record the human checks and update the roadmap status</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code> の「規則の対応表」「eval の課題の追加」（人の確認）、「変更前後の比較」と、ロードマップ <code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> の Spec 3 の状態の行と「依存関係と設計順」の次の作業の文。Task 4 の対応表と Task 5 の比較と根拠が前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 実行する側が、Task 4 の対応表、Task 5 の比較の要約と AI 採点の根拠を人に見せ、次の答えを <code>[CONTEXT]</code> で渡す。答えがない場合は、何も書かず <code>NEEDS_CONTEXT</code> を返す。人の答えを推測して書かない。</p>
+        <ul>
+          <li>対応表を読んだ結果（問題なし、または問題のある行と扱い）。移した文がない場合は、その記録を読んだ結果。</li>
+          <li>新しい5課題の AI 採点ごとに、判定が根拠と一致するか。</li>
+          <li>悪化の疑いがある課題ごとの判断（受け入れるか）と、受け入れる場合の理由。</li>
+        </ul>
+        <p><code>docs/evaluations/interview-alignment.md</code> に「人の確認」の節を足し、上の3つを人の答えのとおりに書く。人が対応表や判定に問題を挙げた場合、または悪化を受け入れなかった場合は、ロードマップを更新せずに、その内容を報告して <code>NEEDS_CONTEXT</code> を返す。</p>
+        <p>すべて受け入れられた場合は、ロードマップの Spec 3 の状態の行を <code>- 状態: [Spec 3 の設計書](2026-12-03-interview-alignment-design.md)を作成し、承認済み。実装し、比較結果を [Spec 3 の評価](../../evaluations/interview-alignment.md)に記録済み。</code> に変える。「依存関係と設計順」の次の作業の文を <code>次に扱うのは Spec 4 の設計。</code> に変える。冒頭の「先行修正と Spec の分割」の状態の文は、Spec 3 が実装済みになったことに合わせて変える。それ以外は変えない。Markdown を編集した後、HTML は digest の行を最後に更新する（digest が最新になった HTML への追加の編集は hook が拒否する）。<code>python3 scripts/html-docs check --paths docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.html</code> を通す。</p>
+        <h3 id="verification-5" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-06</code>: 「人の確認」の節に、対応表の確認結果があり、<code>[CONTEXT]</code> の人の答えと一致することを確かめる。答えの文面を報告に引用する。</li>
+          <li><code>AC-09</code>: Task 2 で「欠陥を検出できない」と記録した課題がある場合、その人の判断が <code>docs/evaluations/interview-alignment.md</code> にあることを確かめる。ない場合は、その旨を報告に書く。</li>
+          <li><code>AC-11</code>: 悪化の疑いがある課題ごとに、人の判断が記録され、受け入れた悪化には承認と理由があることを確かめる。悪化の疑いがなかった場合は、その旨が記録されていることを確かめる。人の答えにない判断が書かれていれば不合格とする。</li>
+          <li><code>AC-12</code>: 新しい5課題の AI 採点ごとに、人が根拠を読んで判定と一致するかを答えた結果が記録されていることを確かめる。人の答えにない判断が書かれていれば不合格とする。</li>
+          <li><code>AC-14</code>: <code>git diff BASE..HEAD -- docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> の変更が Spec 3 の状態の行、次の作業の文、冒頭の状態の文だけであること、<code>git diff --name-only BASE..HEAD</code> が <code>docs/evaluations/interview-alignment.md</code> とロードマップの Markdown と HTML に限られること、<code>git diff --name-only BASE..HEAD -- skills docs/sdd/plans</code> と、ロードマップ以外の <code>docs/sdd/specs</code> が空であること、<code>html-docs check</code> が <code>allow</code> を返すことを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
