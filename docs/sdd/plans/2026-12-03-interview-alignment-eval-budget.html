@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:b02c5dca5bdace6d02b663f383c0151778ab6d86e5aaf0d5bc09eb30cb5b5c81">
+  <title>Interview Alignment Re-evaluation Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints" lang="en">Global Constraints</a></li>
+            <li><a href="#file-structure" lang="en">File Structure</a></li>
+            <li>
+              <a href="#task-1-clarify-interview-wording" lang="en">Task 1: Clarify interview wording</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-run-the-authorized-re-evaluation" lang="en">Task 2: Run the authorized re-evaluation</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-record-human-review-and-update-the-roadmap" lang="en">Task 3: Record human review and update the roadmap</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="interview-alignment-re-evaluation-implementation-plan" lang="en">Interview Alignment Re-evaluation Implementation Plan</h1>
+      <p class="metadata"><strong lang="en">Goal:</strong> 設計面談で不要な内部用語を省く規則を実装し、予算を変更したうえで Spec 3 の比較と人の確認を終える。</p>
+      <p class="metadata"><strong lang="en">Architecture:</strong> 面談の規則と対応表を先に更新し、そのコミットを変更後の評価対象にする。評価には既存の変更前の結果を使い、比較と人の確認を記録してからロードマップを更新する。</p>
+      <p class="metadata"><strong lang="en">Tech Stack:</strong> Markdown、Python 3.11+、pytest、Bun、Claude Code、<code>scripts/sdd-eval</code>。</p>
+      <p class="metadata"><strong lang="en">Spec:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-eval-budget-design.md</code></p>
+
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>他の比較の既定値は 20 USD のままとする。</li>
+          <li>課題の依頼文、採点条件、モデル、回数は変えない。</li>
+          <li>中断した実行も合計に含める。</li>
+          <li>次の変更後評価は1回。実行前に、人が上限額を示してその実行を依頼する。指定額は 10 USD 以下とし、3回分の指定済みの額と合わせて 30 USD を超えない。この設計の承認は実行の依頼を兼ねない。</li>
+          <li>途中打ち切り、未実行、実行エラーがある結果を完了の証拠にしない。</li>
+          <li>自動で再実行しない。</li>
+          <li>生の記録は手元に残し、公開やコミットはしない。</li>
+          <li>既存の承認済みの spec と plan の Markdown と HTML は変更されていない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>skills/sdd-design/SKILL.md</code>、必要なら <code>skills/sdd-design/references/</code>、<code>tests/test_skill_structure.py</code>: 用語・選択肢の規則と検査。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code>: 規則の対応表、比較、採点根拠、人の確認。</li>
+          <li><code>.sdd/evals/</code>: 実行記録と退避した結果を保存する場所。今回の結果は追跡しない。</li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> と隣の HTML: 完了時の状態更新。</li>
+        </ul>
+      </section>
+
+      <article data-task-number="1" aria-labelledby="task-1-clarify-interview-wording">
+        <h2 id="task-1-clarify-interview-wording" lang="en">Task 1: Clarify interview wording</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-03-interview-alignment-eval-budget-design.md</code> の「変更する範囲」「修正と再評価」。文字数と移動の契約は <code>docs/sdd/specs/2026-12-02-skill-restructure-design.md</code> の「共通の契約: skill の構成と長さ」。既存の修正 <code>4232b41</code>、対応表 <code>4c0bd9a</code>、ローカル報告 <code>.sdd/reports/interview-alignment/task-5-cost-ceiling.md</code> の <code>explain-terms</code> 3回分を使う。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>SKILL.md</code> の面談規則で、判断に不要な内部用語を省き、判断に必要な用語は応答中の初出で平易に説明し、各選択肢の利用者から見た結果を具体例で示す。保存・停止の条件と、すでに示した <code>Agent decisions</code> を理由付きで引き継ぐ規則を保つ。必要なら既存の詳細を原文のまま移し、使う手順の前に参照を置く。対応表に修正後の skill のコミット、文字数、新しい移動があれば移動先を記録し、評価対象のコミットを報告する。</p>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-02</code>: <code>tests/test_skill_structure.py</code> に、不要な用語を省く規則と既存の説明・具体例の規則を <code>## Interview</code> 内で確かめる検査を置く。<code>uv run --with pytest pytest tests/test_skill_structure.py</code> で新しい検査の修正前の失敗と修正後の成功を記録する。全 skill の文字数と参照先を同じ検査で確認し、<code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> の通過件数を残す。<code>0918ade</code> からなくなった文と対応表の行を照合し、参照先で原文が見つからない、または対応する行がない場合は不合格とする。</li>
+          <li><code>AC-06</code>: Task 開始時の <code>BASE</code> からのコミット差分が <code>skills/sdd-design/</code>、<code>tests/test_skill_structure.py</code>、評価文書だけで、<code>docs/sdd/specs</code>・<code>docs/sdd/plans</code>・<code>evals</code> の差分が空であることを、コマンドと出力で残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="2" aria-labelledby="task-2-run-the-authorized-re-evaluation">
+        <h2 id="task-2-run-the-authorized-re-evaluation" lang="en">Task 2: Run the authorized re-evaluation</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 予算変更の設計書の「予算と実行の依頼」「修正と再評価」。<code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」と <code>docs/evaluations/eval-foundation.md</code> の「手順」。Task 1 のコミットが評価対象。変更前の <code>0918ade</code> と同じ10課題を使う。<code>reexplain-on-confusion</code> が旧版でも合格したという人の判断は、既存の評価文書から引き継ぐ。</p>
+        <p><strong lang="en">Deliverable:</strong> 上限額を含む人の実行依頼がなければ <code>NEEDS_CONTEXT</code> を返す。依頼があれば、作業ツリーがクリーン、Claude Code が <code>2.1.331</code>、変更前の結果が有効であることを確認する。前回の途中結果を未使用の <code>.sdd/evals/interview-alignment-after-superseded-&lt;n&gt;/</code> に退避する。<code>scripts/sdd-eval run --label interview-alignment-after --revision &lt;Task 1 完了時の HEAD&gt; --max-cost-usd &lt;依頼額&gt;</code> を一度だけ実行する。途中打ち切り、未実行、実行エラー、新規5課題の 3/3 未達、比較不能のいずれかがあれば根拠をローカルの報告に残し、未完了で止める。比較が成立したら <code>docs/evaluations/interview-alignment.md</code> に比較の出力、課題ごとの合格回数と費用、悪化の疑い、AI 採点の各回の判定と根拠を記録する。</p>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: 上限額を含む依頼を報告に引用し、実行前の 8 + 8 + 4 USD に指定額を足して 30 USD 以下、今回の指定額が正かつ 10 USD 以下であることを確認する。実行コマンドと、各試行の指定額、採点込みの費用、合計を記録する。</li>
+          <li><code>AC-03</code>: 両方の <code>meta.json</code> と <code>result.json</code> で <code>partial: false</code>、同じ10課題、モデル <code>claude-sonnet-5-5</code>、Claude Code <code>2.1.331</code>、各課題3回を確かめる。変更後の各回に未実行や <code>error</code> がなく、<code>ask-purpose-first</code>、<code>concrete-example-before-save</code>、<code>agent-decisions-section</code>、<code>explain-terms</code>、<code>reexplain-on-confusion</code> が各 3/3 である場合だけ合格とし、課題ごとの結果を残す。</li>
+          <li><code>AC-04</code>: <code>scripts/sdd-eval compare interview-alignment-before interview-alignment-after</code> が比較を拒否していないことを確認し、出力と終了コードを残す。評価文書の合格回数・費用を JSON と照合し、新規5課題の各3回の判定と引用を <code>result.json</code> の <code>evidence</code> と照合する。<code>meta.json</code> に <code>--no-publish</code> があり、<code>git ls-files .sdd/evals</code> が空、既存の追跡済み <code>.sdd</code> の差分がないことを確かめる。</li>
+          <li><code>AC-06</code>: <code>git diff --name-only BASE..HEAD</code> が評価文書のみで、承認済み文書と <code>evals</code> の変更がないことを出力に残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="3" aria-labelledby="task-3-record-human-review-and-update-the-roadmap">
+        <h2 id="task-3-record-human-review-and-update-the-roadmap" lang="en">Task 3: Record human review and update the roadmap</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 予算変更の設計書の「修正と再評価」と、既存の計画 <code>docs/sdd/plans/2026-12-03-interview-alignment.md</code> の Task 6。Task 1 の対応表と Task 2 の成立した比較・採点の根拠が前提。ロードマップの次は Spec 4 の設計。</p>
+        <p><strong lang="en">Deliverable:</strong> 対応表、比較の要約、AI 採点の根拠を人に示す。対応表の結果、5課題それぞれの判定と根拠が一致するか、悪化の疑いごとの判断と受け入れる理由について、人の回答を評価文書に記録する。承認がそろわなければロードマップは更新しない。すべての完了条件を満たしたら、ロードマップの Spec 3 の状態、冒頭の進捗、次の作業の文だけを更新し、Markdown の後に HTML の表示内容とダイジェストを同期する。</p>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-05</code>: 評価文書の「人の確認」を実際の回答と照合し、対応表、5課題ごとの根拠、悪化の疑いの判断と必要な理由が記録されていることを確認する。悪化の疑いがなければその旨を記録する。未確認や不一致があれば完了としない。合格時はロードマップの差分が指定した3箇所だけであることと、<code>python3 scripts/html-docs check --paths docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.html</code> が <code>allow</code> を返すことを確認し、出力を残す。</li>
+          <li><code>AC-06</code>: Task の差分が評価文書とロードマップの Markdown・HTML のみで、既存の承認済みの設計書と計画、その HTML が一致することを <code>git diff</code> で確認して出力を残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
