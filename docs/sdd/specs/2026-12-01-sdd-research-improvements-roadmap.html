@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:45db7897c08d8c421eec5c7ab4ddbf1f26a39690605b47cfa5fe20403ee7ca36">
+  <meta name="sdd-source-digest" content="sha256:3fdcc3df7c5e58dc51051acea7502c66701c56ce6c8632ed63979662cca4a265">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -93,7 +93,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正と Spec 1 は実装済みで、Spec 2 は設計書を作成済み、Spec 3 から Spec 8 は、まだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済みで、Spec 3 は設計書を作成済み、Spec 4 から Spec 8 は、まだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -124,6 +124,7 @@
           <ul>
             <li>目的と範囲: 「合意と出来上がりが違う」「AI の仮定が混ざる」「用語や説明が分からない」の3種類のずれを減らす。目的を先に聞き、不要な質問を減らす。</li>
             <li>完了の目安: 3種類のずれを扱う課題に合格する。</li>
+            <li>状態: <a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計書</a>を作成し、人のレビュー待ち。</li>
           </ul>
         </section>
         <section>
@@ -167,7 +168,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、4、5、6、7、8 の順。次に扱うのは Spec 2 の plan の作成で、次に設計する spec は Spec 3。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、4、5、6、7、8 の順。次に扱うのは Spec 3 の設計書のレビューで、承認後に Spec 3 の plan を作成する。次に設計する spec は Spec 4。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
