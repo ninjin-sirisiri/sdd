@@ -7,9 +7,10 @@ The synchronization contract applies only to `CONTEXT.md`, `docs/adr/*.md`,
 adjacent same-stem `.html` Agent-authored HTML companion. Markdown remains the
 source of truth, and the shared stylesheet is `docs/sdd/assets/sdd.css`.
 
-After a successful Canonical Markdown edit:
+## After a successful Canonical Markdown edit
 
-1. Read the exact Markdown bytes, including line endings, trailing whitespace,
+1. Compute the current source digest and put it in the HTML head, as the reference describes.
+   Read the exact Markdown bytes, including line endings, trailing whitespace,
    and the final newline. Put the current lowercase SHA-256 value in the HTML
    head as `<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">`.
 2. Author the adjacent HTML companion in a separate native file-edit

@@ -160,7 +160,7 @@ def test_sdd_design_explains_terms_options_and_unmatched_or_confused_answers():
         design_section("Interview"),
         "## Interview",
         "Explain each term at its first use",
-        "say what changes for the user if it is chosen",
+        "For each option, say what changes for the user if it is chosen, with a concrete example",
         "If an answer does not fit the question",
         "keep that question undecided",
     )
@@ -174,6 +174,16 @@ def test_sdd_design_checks_first_uses_throughout_the_interview_reply():
         "at its first use anywhere in the reply",
         "including context before questions",
         "including proposed names",
+    )
+
+
+def test_sdd_design_asks_about_outcomes_and_omits_unneeded_jargon():
+    assert_phrases(
+        design_section("Interview"),
+        "## Interview",
+        "ask about user outcomes",
+        "Omit internal names and jargon unless needed for the human's decision",
+        "Use plain words for",
     )
 
 

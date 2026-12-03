@@ -27,11 +27,11 @@ Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/referen
 
 ## Purpose at design entry
 
-At a new design's entry, look for who benefits and the problem or desired
-result. A feature name alone is not a purpose. If the purpose is stated,
-investigate without asking; otherwise ask only for the purpose and wait before
-reading code or docs. Ask one question in its own turn after any plan-check
-answer. Skip on resume or explicit save confirmation.
+A feature name alone is not a purpose. At entry, if the request says who
+benefits and what problem to solve or result to get, investigate without asking.
+Otherwise ask only for the purpose and wait before reading code or docs. Ask in
+its own turn after any plan-check answer. Skip on resume or explicit save
+confirmation.
 
 ## Classify first
 
@@ -65,10 +65,12 @@ interview and approval flow; do not automatically design all remaining specs.
 Do not run `sdd-plan-check-state select` from the interview. A request to
 change selection here does not begin a new design.
 
-Prefer plain language. Explain each term at its first use anywhere in the reply,
-including context before questions: code names (including proposed names), pack
-terms, and English technical terms. Check before sending. For each option, say
-what changes for the user if it is chosen, with a concrete example.
+Prefer plain language throughout: ask about user outcomes. Omit internal names
+and jargon unless needed for the human's decision. Explain each term at its
+first use anywhere in the reply, including context before questions. Use plain
+words for pack terms, English technical terms, and code names (including proposed
+names). For each option, say what changes for the user if it is chosen, with a
+concrete example. Check before sending.
 
 If an answer does not fit the question, ask again in new words or with an
 example and wait. If the human says they do not understand, explain briefly
@@ -252,11 +254,10 @@ Before authoring an HTML companion for a Target document, read `<pack-root>/skil
 
 After a successful Canonical Markdown edit:
 
-1. Compute the current source digest and put it in the HTML head, as the reference describes.
-2. Author the adjacent HTML companion in a separate native file-edit
+1. Author the adjacent HTML companion in a separate native file-edit
    operation. Do not edit the Markdown and HTML in one tool call or patch, and
    never invoke the retired Markdown-to-HTML renderer.
-3. Run the common validator from the consuming repository:
+2. Run the common validator from the consuming repository:
 
    ```text
    python3 <pack-root>/scripts/html-docs check --paths <target>.md <target>.html
