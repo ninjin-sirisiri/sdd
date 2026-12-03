@@ -101,3 +101,38 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 `reexplain-on-confusion` は変更前に 3/3 で合格した。旧版でも削除方法の違いを具体例で説明し、利用者の回答を待てた。この評価では狙った欠陥（利用者が分からないと答えたときに、具体例で説明し直さずに進むこと）を検出できず、今回の変更による改善も測れない。
 
 この限界を伝え、課題を変えるか、そのまま使うかを尋ねた。人の回答は「記録して現行のまま進めて」。この限界を記録し、課題は現行のまま使う。
+
+## 規則の対応表
+
+| `skills/sdd-design/SKILL.md` | revision | 文字数 |
+| --- | --- | ---: |
+| 変更前 | `0918ade` | 15,739 |
+| 変更後 | `ae3d5ce854fba7f7b8aae2cd6d0b27b3343927e2`（Task 3 の skill 変更） | 15,993 |
+
+文字数は UTF-8 で読み込んだファイル全体の文字数で、冒頭のメタデータを含む。変更後は上限の 16,000 文字以内。`interview-alignment-after` の評価対象は、この表を追加した Task 4 のコミットとする。そのコミットに含まれる skill と参照ファイルは、表の照合に使った Task 3 の版と同じである。
+
+変更前の本文から見出しとコードブロックを除き、1文または1項目ずつ、変更後の SKILL.md にないものを原文の順に載せた。複数の文を含む項目は文ごとに分け、引用では箇条書きの記号を省き、改行と連続する空白を1つの空白にそろえた。「変更後の位置」のパスは `skills/sdd-design/` からの相対パスで、`§` の後に参照先の節を示す。全21行（規則20、説明1）が参照先にそのまま残っている。
+
+| 番号 | 変更前の節 | 変更前の文 | 種類 | 変更後の位置 | 扱い |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | Classify first | ``` Say spike / bounded / architectural out loud. ``` | 規則 | `references/exploration.md` § Classify first | そのまま |
+| 2 | Classify first | ``` Treat the label as an initial judgment that investigation can raise or lower; when unsure, take the heavier path. ``` | 規則 | `references/exploration.md` § Classify first | そのまま |
+| 3 | Classify first | ``` If hidden complexity appears, upgrade and say so. ``` | 規則 | `references/exploration.md` § Classify first | そのまま |
+| 4 | Classify first | ``` This includes dependent phases, such as separate backend and frontend specs, not only independent subsystems too large for one spec. ``` | 規則 | `references/exploration.md` § Classify first | そのまま |
+| 5 | Explore | ``` Read the consuming repo's CONTEXT.md (or ask which file if CONTEXT-MAP.md exists), docs/adr/, README, related specs, and enough code that (1) the codebase can answer questions instead of the human, and (2) you can contradict the human when their claim and the code disagree. ``` | 規則 | `references/exploration.md` § Explore | そのまま |
+| 6 | Explore | ``` When the change follows an earlier phase or has a later consumer, read the specs, ADRs, implementation, and tests that establish the shared behavior. ``` | 規則 | `references/exploration.md` § Explore | そのまま |
+| 7 | Interview | ``` When a question needs a fact from the environment, look it up yourself. ``` | 規則 | `references/interview-practice.md` § Facts and reversible details | そのまま |
+| 8 | Interview | ``` For 2+ independent lookups, use dispatching-parallel-agents. ``` | 規則 | `references/interview-practice.md` § Facts and reversible details | そのまま |
+| 9 | Interview | ``` If the host cannot dispatch a sub-agent, look the fact up in this session. ``` | 規則 | `references/interview-practice.md` § Facts and reversible details | そのまま |
+| 10 | Interview | ``` Within the agreed goal and constraints, decide reversible implementation details yourself: internal structure, naming, component-local state, and the order of investigation, implementation, and tests. ``` | 規則 | `references/interview-practice.md` § Facts and reversible details | そのまま |
+| 11 | Interview | ``` When a failure or edge case reveals different interpretations, use a concrete example to ask which should apply. ``` | 規則 | `references/interview-practice.md` § Presenting choices | そのまま |
+| 12 | Interview | ``` For a meaningful choice, present the options, recommend one and explain why, and accept a free-text answer outside those options. ``` | 規則 | `references/interview-practice.md` § Presenting choices | そのまま |
+| 13 | Interview > Domain pressure | ``` While you interview, actively sharpen the model. ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 14 | Interview > Domain pressure | ``` These are questions, not notes to yourself: ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 15 | Interview > Domain pressure | ``` If the human's word conflicts with CONTEXT.md, call it out immediately: which meaning is right? ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 16 | Interview > Domain pressure | ``` If a term is vague or overloaded, propose a precise canonical term and make them pick. ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 17 | Interview > Domain pressure | ``` When relationships are in play, invent a concrete edge-case scenario that forces the boundary between concepts. ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 18 | Interview > Domain pressure | ``` When the human states how something works, check the code. ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 19 | Interview > Domain pressure | ``` If they disagree, surface it: which is right? ``` | 規則 | `references/interview-practice.md` § Domain pressure | そのまま |
+| 20 | Interview > Ungrillable and stop conditions | ``` Some questions cannot be settled by talking (how something should look or feel). ``` | 説明 | `references/interview-practice.md` § Ungrillable and stop conditions | そのまま |
+| 21 | Interview > Ungrillable and stop conditions | ``` Classify that remainder as a spike, or leave it to frontend design or to implementation when it is reversible and local. ``` | 規則 | `references/interview-practice.md` § Ungrillable and stop conditions | そのまま |
