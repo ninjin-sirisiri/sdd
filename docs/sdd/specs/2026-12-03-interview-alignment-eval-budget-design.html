@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:b596cde35bc7a8233e0f66def328b71b0b4d4c72414063385c2cbfed7e94cb89">
+  <title>設計面談の再評価: 予算変更</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#変更する範囲">変更する範囲</a></li>
+            <li><a href="#予算と実行の依頼">予算と実行の依頼</a></li>
+            <li><a href="#修正と再評価">修正と再評価</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="設計面談の再評価-予算変更">設計面談の再評価: 予算変更</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> Spec 3 の評価に限り、各実行に指定する上限額の合計を 20 USD から 30 USD に変更する。既に 20 USD を指定したため、次の変更後評価1回には最大 10 USD を指定できる。</p>
+
+      <section>
+        <h2 id="変更する範囲">変更する範囲</h2>
+        <p>この設計は、<a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計書</a>と<a href="2026-12-02-eval-foundation-design.md">評価の共通契約</a>の総予算条件を、今回の比較に限って置き換える。他の比較の既定値は 20 USD のままとする。<a href="../plans/2026-12-03-interview-alignment.md">承認済みの計画</a>を編集せず、この設計を参照する新しい計画で残作業を扱う。</p>
+        <p>目的は、用語を平易に説明する規則を修正し、同じ10課題で変更前後の比較を完了できるか確かめること。課題の依頼文、採点条件、モデル、回数は変えない。</p>
+      </section>
+
+      <section>
+        <h2 id="予算と実行の依頼">予算と実行の依頼</h2>
+        <ul>
+          <li>変更前に 8 USD、最初の変更後評価に 8 USD、費用上限で止まった再評価に 4 USD を指定済み。中断した実行も合計に含める。採点込みの費用の記録は合計 12.4990189 USD で、指定額の合計とは別に記録する。</li>
+          <li>次の変更後評価は1回。実行前に、人が上限額を示してその実行を依頼する。指定額は 10 USD 以下とし、3回分の指定済みの額と合わせて 30 USD を超えない。この設計の承認は実行の依頼を兼ねない。</li>
+          <li><code>--max-cost-usd</code> は次の回を始める前の判定に使われる。実行中の回の費用や採点費用により記録上の金額が指定額を超えることがあるため、指定額と記録上の費用を分けて報告する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="修正と再評価">修正と再評価</h2>
+        <ol>
+          <li><code>sdd-design</code> の面談規則を修正する。判断に不要な内部用語は省き、利用者の判断に必要な用語は初出で平易に説明する。選んだ場合に利用者から見て何が変わるかを、各選択肢に具体例で添える。規則を <code>skills/sdd-design/SKILL.md</code> に残し、全 skill を 16,000 文字以内に収める。既存の規則を移した場合は原文のまま残し、対応表を更新する。変更後はモデルを呼ばずに Python と OpenCode アダプターのテストを通す。</li>
+          <li>別途依頼を受けたら、作業ツリーがクリーンであることを確かめる。比較には既存の <code>interview-alignment-before</code>（<code>0918ade</code>）を使う。前回の途中結果を別の名前で保存し、修正と対応表を含むコミットで <code>scripts/sdd-eval run</code> を実行する。ラベルは <code>interview-alignment-after</code> とし、変更前と同じ10課題を各3回、<code>claude-sonnet-5-5</code> と Claude Code <code>2.1.331</code> で評価する。採点モデルは既定、時間は1回あたり最大300秒、ターン数は各課題の既存設定に従う。</li>
+          <li>途中打ち切り、未実行、実行エラーがある結果を完了の証拠にしない。新規5課題のいずれかが 3/3 未満、または <code>scripts/sdd-eval compare interview-alignment-before interview-alignment-after</code> で比較できない場合は、根拠を保存して止まる。自動で再実行しない。</li>
+          <li>比較が成立したら、結果と採点の根拠を <code>docs/evaluations/interview-alignment.md</code> にまとめる。人が規則の対応表、AI 採点の判定と根拠の一致、悪化の疑いを確認する。悪化を受け入れる場合は承認と理由を記録する。全条件が満たされた後にだけ、ロードマップで Spec 3 を実装済みとする。生の記録は手元に残し、公開やコミットはしない。</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li>利用者に必要なのが直せる範囲の判断なら、内部の文書分類名だけで尋ねず、「設計書の HTML だけを対象にしますか。計画書の HTML も同じ手順で修正できるようにしますか」のように選択肢を示す。</li>
+          <li>10 USD を指定した再評価で新規5課題がすべて 3/3 になり、10課題を比較できたら、人に根拠を示して確認を求める。費用上限で止まった場合は、実行できなかった回と採点不合格を分けて報告し、完了としない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <p>なし。</p>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <p>次の評価の実行依頼は未取得。実行前に、利用者から上限額を明示した依頼を受けるまでモデルを呼ばない。</p>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: 今回に限り合計指定額が 30 USD 以下で、次の評価1回の指定額が 10 USD 以下である。実行前の依頼の文面と、これまでの指定額・記録上の費用を残す。</li>
+          <li><code>AC-02</code>: 面談の用語を省く・説明する規則と選択肢の具体例が <code>SKILL.md</code> にあり、全 skill が 16,000 文字以下で、移した既存の規則が原文と対応表に残る。モデルを呼ばない Python と OpenCode アダプターのテストが通る。</li>
+          <li><code>AC-03</code>: 同じ10課題・モデル・Claude Code の版で変更後の各3回を実行し、新規5課題がそれぞれ 3/3 で合格する。途中打ち切り、未実行、実行エラーを完了の証拠に使わない。</li>
+          <li><code>AC-04</code>: 変更前後の <code>compare</code> の出力、課題ごとの合格回数と費用、新規5課題の各3回の採点根拠が評価文書にあり、生の記録は追跡・公開されていない。</li>
+          <li><code>AC-05</code>: 規則の対応表、AI 採点の根拠、悪化の疑いについて人の確認を評価文書に記録し、すべての完了条件を満たした後にロードマップの Spec 3 の状態を更新する。</li>
+          <li><code>AC-06</code>: 既存の承認済みの spec と plan の Markdown と HTML は変更されていない。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
