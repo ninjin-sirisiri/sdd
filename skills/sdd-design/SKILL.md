@@ -46,16 +46,18 @@ though it were one spec.
 
 With a stated purpose, ask as soon as you find one decision for the human and
 have the facts that decision needs. Use only documents that directly govern the
-named target (relevant specs, ADRs, CONTEXT.md terms) and its code.
-Continue the remaining investigation after the answer; before resuming, read
-`<pack-root>/skills/sdd-design/references/exploration.md`.
+named target (specs, ADRs, CONTEXT.md terms) and its code. Continue the remaining
+investigation after the answer, even if other sections or references call for it earlier.
 
 If this checkout records design history, also search the case before interviewing (see Confirm before saving). A recorded answer is evidence of what the person said, not a replacement for an approved document.
 
+### Remaining investigation
+
+To investigate the repo, read `<pack-root>/skills/sdd-design/references/exploration.md`.
+
 ## Spec roadmaps
 
-When a goal is split into multiple specs, create or update a Spec roadmap before
-the detailed interview or design of the next individual spec. Before creating, reusing, or updating a roadmap, read `<pack-root>/skills/sdd-design/references/roadmap.md`.
+Before creating, reusing, or updating a roadmap, read `<pack-root>/skills/sdd-design/references/roadmap.md`.
 
 Present the saved roadmap and wait for explicit human approval before starting
 the individual spec's detailed interview or design. A chat-only outline is not
@@ -148,16 +150,25 @@ items with their impact, then ask whether the understanding is shared.
 
 ## Confirm before saving
 
-Before writing or rewriting a spec or roadmap, reconcile its content with the
-conversation and any recorded answers. On the ordinary preview path, present it
-once for explicit save approval. Post-save review and implementation approval
-are separate gates.
+### Ordinary preview
 
-### Recorded history
+The interview settles the design. Before a spec or roadmap is written or
+rewritten, reconcile the planned content with the recorded answers and the
+conversation, then present it once for explicit confirmation. This is a separate
+gate from the post-save document review and from implementation approval, and it
+does not replace either of them.
 
-Before checking for recorded answers or asking a design question, read `<pack-root>/skills/sdd-design/references/design-history.md`.
+Present the settled design once; do not wait for approval after each section.
 
-Where this checkout records design history, search the case before writing.
+### Recorded history (both paths)
+
+Before searching design history or asking a design question, read `<pack-root>/skills/sdd-design/references/design-history.md`.
+
+Where this checkout records design history, search the case before writing:
+
+```text
+<pack-root>/scripts/design-history search --case <case>
+```
 
 Recorded answers are excerpts of what the person said: evidence to reconcile
 agreement, not approval of a document. Never rewrite a raw record, and never
@@ -188,8 +199,7 @@ Confirming the preview or authorizing the save does not make these human decisio
 
 ### Document contents
 
-List in-scope reversible decisions affecting users or later work, including
-numeric defaults. An unanswered recommendation is not agreement. If you adopt
+An unanswered recommendation is not agreement. If you adopt
 it as a reversible detail within your authority, list it; if the human must
 decide, leave it open. Never put a human decision or an undecided item in
 Agent decisions.
@@ -199,17 +209,17 @@ with its impact and the point where it must be resolved. Never write an
 assumption as a settled fact. If nothing is unsettled, do not invent extra
 questions to fill the confirmation.
 
-### Explicit save approval
+### Explicit save approval for new individual architectural specs
 
-For a new individual architectural spec, if the human states that they
-confirmed the content and asks you to save, do not ask for another approval
-even if you have not shown the Examples or Agent decisions. Save Markdown at
-the requested path if given, author its HTML companion separately, and run
-`html-docs check` (see Target companions). After validation, show the Examples
-and Agent decisions in the completion report as saved and ask for spec review.
+If the human states that they confirmed the content and asks you to save, do not
+ask for another approval even if you have not shown the Examples or Agent decisions.
+Reconcile with the conversation and recorded answers; honor required-answer and
+permission stops. Save Markdown at the requested path if given, author HTML
+separately, and run `html-docs check`. After validation, show the Examples and
+Agent decisions in the completion report as saved and ask for spec review.
 
 Add details only within the confirmed scope. If a detail you add conflicts with the
-agreed behavior, do not save; ask about that detail. Agent decisions are not human
+agreed behavior, do not save; ask. Agent decisions are not human
 agreement. Without explicit save approval, do not save; show the content and
 examples and wait. "Proceed with the design," agreement on another question,
 silence, and your own recommendation are not save approval.
@@ -238,15 +248,14 @@ and do not back-fill the answer from the model later.
 
 ## Shared specification and later phases
 
-Before designing a shared contract or starting a later-phase design, read `<pack-root>/skills/sdd-design/references/shared-contract.md`.
+Before recording the shared contract or starting a later-phase design, read `<pack-root>/skills/sdd-design/references/shared-contract.md`.
 
 Do not implement on top of an important undecided item by inventing agreement.
 
 ## Implementation approval
 
-Before implementation, summarize the agreed understanding: goal, acceptance
-criteria, important constraints, settled shared-contract items, and unresolved
-items with their impact and when they must be resolved. Wait for explicit
+Before implementation, read `<pack-root>/skills/sdd-design/references/implementation-approval.md`
+and summarize the agreement. Wait for explicit
 approval of the spec or design scope. Only then follow Endings.
 
 Do not wait for approval after every section or for reversible implementation
@@ -258,7 +267,8 @@ and architectural: reach the summary above, then confirm, then Endings.
 
 ## Target companions
 
-Before saving a Target document, read `<pack-root>/skills/sdd-design/references/target-companions.md`.
+Before authoring an HTML companion for a Target document, read `<pack-root>/skills/sdd-design/references/target-companions.md`.
+Read it before using the default spec path, too.
 
 After a successful Canonical Markdown edit:
 
@@ -287,7 +297,7 @@ probe is already specified.
 
 **Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. Yes: use using-git-worktrees, then implement there. No: implement in this checkout. Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. No spec file, no plan file.
 
-**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. On the ordinary preview path, present the settled design once; do not wait for approval after each section. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Then follow Target companions: write the spec Markdown at the requested or default path, author its HTML companion separately with the current source digest, and run `html-docs check`. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
+**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, source digest, and validator are required. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 
 Include `## Examples` and `## Agent decisions` under those exact English headings. Do not end the session with those only in chat.
 
@@ -295,6 +305,7 @@ Include `## Examples` and `## Agent decisions` under those exact English heading
 
 Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`.
 Also read `<pack-root>/skills/sdd-design/references/spec-sections.md`.
+Read it before drafting Examples or Agent decisions.
 
 ## Pack root
 

@@ -1,6 +1,6 @@
 # Recorded design history
 
-Read from `skills/sdd-design/SKILL.md` section "Confirm before saving", subsection "Recorded history". SKILL.md keeps the requirement to search, the recorded-answer prohibitions, and the `unavailable` stop.
+Read from `skills/sdd-design/SKILL.md` section "Confirm before saving", subsection "Recorded history (both paths)". SKILL.md keeps the search command, the recorded-answer prohibitions, and the `unavailable` stop; they are repeated here at their original positions.
 
 Where this checkout records design history, search the case before writing:
 

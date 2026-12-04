@@ -28,6 +28,8 @@ perspective. Preserve the examples shown to the human before saving.
 
 Carry over the list shown to the human before saving. Put one bullet per
 decision on its own line, with its reason. If there are none, write "None".
+List in-scope reversible decisions affecting users or later work, including
+numeric defaults.
 Include decisions the agent made within the agreed goal and constraints that
 affect later work or user-visible behavior, including numeric defaults. Leave
 out details with no such impact.
