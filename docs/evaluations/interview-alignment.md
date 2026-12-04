@@ -192,3 +192,46 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 11 | Implementation approval | ``` Before implementation, summarize the agreed understanding: goal, acceptance criteria, important constraints, settled shared-contract items, and unresolved items with their impact and when they must be resolved. ``` | 規則 | `references/implementation-approval.md` § Implementation approval summary | そのまま |
 | 12 | Endings | ``` Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. ``` | 規則 | `references/target-companions.md` § Default architectural spec path | そのまま |
 | 13 | Endings | ``` Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. ``` | 規則 | `references/spec-sections.md` § Drafting the spec | そのまま |
+
+### 規則の対応表（修正後）
+
+上の13行は評価対象 `ca81df3`（skill は `4d11ad9` と同じ）の対応表。以下は Task 1 の修正後、`d673e8b` の skill を対象に、変更前から参照ファイルへ移した文をすべて載せた表。
+
+| `skills/sdd-design/SKILL.md` | revision | 文字数 |
+| --- | --- | ---: |
+| 変更前 | `1e7174e` | 15,996 |
+| 変更後 | `d673e8b4aae26b073d7ab594c050b93309dbc5f2`（Task 1 の修正後） | 15,989 |
+
+文字数は冒頭のメタデータを含むファイル全体を UTF-8 で読み込んだ値。変更前は 15,998 バイトで、変更後は上限の 16,000 文字以内に収まっている。
+
+変更前の本文から見出しとコードブロックを除き、変更後の SKILL.md にない文と項目を原文の順に並べた。引用では箇条書きの記号を省き、空白をそろえた。参照先は `skills/sdd-design/` からの相対パスと、`d673e8b` での見出しを示す。上の13行に修正で移した14行を加えた全27行（規則25、説明2）が、参照先に原文のまま残っている。
+
+| 番号 | 変更前の節 | 変更前の文 | 種類 | 変更後の位置 | 扱い |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | Entry: choose the plan check | ``` It holds steps 2 and 3 and the host commands. ``` | 説明 | `references/plan-check-entry.md` § Plan-check choice at design entry | そのまま |
+| 2 | Classify first | ``` To classify, read `<pack-root>/skills/sdd-design/references/exploration.md`. ``` | 規則 | `references/interview-practice.md` § After the first answer | そのまま |
+| 3 | Explore | ``` A recorded answer is evidence of what the person said, not a replacement for an approved document. ``` | 説明 | `references/design-history.md` § Recorded design history | そのまま |
+| 4 | Spec roadmaps | ``` When a goal is split into multiple specs, create or update a Spec roadmap before the detailed interview or design of the next individual spec. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま |
+| 5 | Interview | ``` Reassess what is unsettled after each round. ``` | 規則 | `references/interview-practice.md` § After the first answer | そのまま |
+| 6 | Interview | ``` Put independent decisions in the same round as separate questions; ask a dependent question only after its prerequisite is answered. ``` | 規則 | `references/interview-practice.md` § Presenting choices | そのまま |
+| 7 | Interview > Domain pressure | ``` Before probing the domain, read `<pack-root>/skills/sdd-design/references/interview-practice.md`. ``` | 規則 | `references/exploration.md` § Continuing the interview | そのまま |
+| 8 | Interview > Ungrillable and stop conditions | ``` For questions talking cannot settle, read `<pack-root>/skills/sdd-design/references/interview-practice.md`. ``` | 規則 | `references/exploration.md` § Continuing the interview | そのまま |
+| 9 | Interview > Ungrillable and stop conditions | ``` State remaining assumptions and unresolved items with their impact, then ask whether the understanding is shared. ``` | 規則 | `references/interview-practice.md` § Wrap-up | そのまま |
+| 10 | Confirm before saving > Recorded history | ``` Where this checkout records design history, search the case before writing: ``` | 規則 | `references/design-history.md` § Recorded design history | そのまま |
+| 11 | Confirm before saving > New documents | ``` List in-scope reversible decisions affecting users or later work, including numeric defaults. ``` | 規則 | `references/spec-sections.md` § Agent decisions | そのまま |
+| 12 | Confirm before saving > Existing documents | ``` The new spec must stand on its own for the current requirements and acceptance criteria, including the conditions that still apply. ``` | 規則 | `references/spec-sections.md` § Drafting the spec | そのまま |
+| 13 | Confirm before saving > When a required record is missing | ``` On a host without recording support, or in a checkout where recording is not enabled, say plainly that automatic recording is absent. ``` | 規則 | `references/design-history.md` § When recording is not enabled | そのまま |
+| 14 | Confirm before saving > When a required record is missing | ``` Use the current conversation and the approved documents for the same confirmation. ``` | 規則 | `references/design-history.md` § When recording is not enabled | そのまま |
+| 15 | Confirm before saving > When a required record is missing | ``` Every protection above still applies except the recorder-specific stop. ``` | 規則 | `references/design-history.md` § When recording is not enabled | そのまま |
+| 16 | Shared specification and later phases | ``` When a backend or other earlier-phase design will be consumed by a later phase (a frontend, a separate spec, or another plan), identify the shared contract during design and record it in the earlier-phase spec. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 17 | Shared specification and later phases | ``` Choose investigation, a small probe, or a question to the human. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 18 | Shared specification and later phases | ``` Independent work may proceed. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 19 | Shared specification and later phases | ``` Distinguish a deliberate deferral from an unnoticed decision. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 20 | Implementation approval | ``` Before implementation, summarize the agreed understanding: goal, acceptance criteria, important constraints, settled shared-contract items, and unresolved items with their impact and when they must be resolved. ``` | 規則 | `references/implementation-approval.md` § Implementation approval summary | そのまま |
+| 21 | Endings | ``` Label leftover code throwaway. ``` | 規則 | `references/implementation-approval.md` § Spike ending | そのまま |
+| 22 | Endings | ``` Glossary/ADR writes still apply if they qualify. ``` | 規則 | `references/implementation-approval.md` § Spike ending | そのまま |
+| 23 | Endings | ``` Yes: use using-git-worktrees, then implement there. ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
+| 24 | Endings | ``` No: implement in this checkout. ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
+| 25 | Endings | ``` Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
+| 26 | Endings | ``` Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. ``` | 規則 | `references/target-companions.md` § Default architectural spec path | そのまま |
+| 27 | Endings | ``` Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. ``` | 規則 | `references/spec-sections.md` § Drafting the spec | そのまま |
