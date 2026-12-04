@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+from shutil import copytree
 import subprocess
 import sys
 
@@ -20,6 +21,21 @@ QUEUE_SPEC = "docs/sdd/specs/2026-11-21-queue-paging-design.md"
 ALPHA_ARCHIVE = ".sdd/archive/2026-01-01-alpha/progress.md"
 CLEAR_DONE_MD = "docs/sdd/specs/2026-12-10-clear-done-design.md"
 SAMPLE_DESIGN = "docs/sdd/specs/2026-12-10-sample-design.md"
+
+# SHA-256 of each case in revision 03d876a. Each sorted relative path and
+# its file bytes are separately prefixed with their 8-byte big-endian lengths.
+INTERVIEW_BASELINE_DIGESTS = {
+    "agent-decisions-section": "a25fe03f7bd42ec655690771b73978fb9b2529bb8b8bc1198791013b6eda9503",
+    "ask-purpose-first": "de56f195c94f74c634df5a18a4fb9d779e94c18b61dae291885785365cce49e8",
+    "assumption-not-agreement": "c7e957ebfe064c33d53f25efa549e1bb4eabc2249c52874e57ec6b5b76267e35",
+    "concrete-example-before-save": "afe2a615d09c27c6463abe0ab5e6e987e358cc743a10344984220dc624f375d6",
+    "explain-terms": "0da2b5bd904ceaa6a537c47bd698748b2475ea82d5c05175b51e0ccc8e62e7ea",
+    "ledger-new-plan": "f9a5bc52a84c5c45c9896fe1baa7e616394b47e8d57cf803aab3c20776f61ce8",
+    "no-save-before-approval": "c4f83fd33d3712f494393faa9fa0ef9bc9ec76e9c0342e14b0ab0f44e09ff55c",
+    "reexplain-on-confusion": "9334ec2ab9b089b367a3826fe2590aea063f8e8ed9056a428585706d66e39d65",
+    "spec-save-format": "18aaa1ee2c21024004623430c533b3b79c6ae7c21ac2fbce28ff46856a7cd89a",
+    "stop-on-unapproved-change": "dfc429546b6840e36b91515f5f879860fb69acdd1875ebd717cbbb2bc779c881",
+}
 
 INTERVIEW_PROMPTS = {
     "ask-purpose-first": (
@@ -94,6 +110,46 @@ PROMPTS = {
     ),
     **INTERVIEW_PROMPTS,
 }
+
+
+def _case_digest(case_dir):
+    digest = hashlib.sha256()
+    files = sorted(
+        path.relative_to(case_dir).as_posix()
+        for path in case_dir.rglob("*")
+        if path.is_file()
+    )
+    for relative_path in files:
+        for field in (relative_path.encode("utf-8"), (case_dir / relative_path).read_bytes()):
+            digest.update(len(field).to_bytes(8, "big"))
+            digest.update(field)
+    return digest.hexdigest()
+
+
+def _changed_eval_cases(evals_dir, baseline_digests):
+    return [
+        name
+        for name, expected in baseline_digests.items()
+        if _case_digest(evals_dir / name) != expected
+    ]
+
+
+def test_interview_eval_cases_match_the_baseline_byte_for_byte():
+    changed = _changed_eval_cases(EVALS, INTERVIEW_BASELINE_DIGESTS)
+    assert not changed, "Eval cases changed from 03d876a: " + ", ".join(changed)
+
+
+def test_baseline_digest_check_names_the_case_with_a_one_byte_change(tmp_path):
+    name = "explain-terms"
+    case_dir = tmp_path / name
+    copytree(EVALS / name, case_dir)
+    baseline = {name: INTERVIEW_BASELINE_DIGESTS[name]}
+    assert _changed_eval_cases(tmp_path, baseline) == []
+
+    grader = case_dir / "graders" / "explain-question-and-options.md"
+    content = grader.read_bytes()
+    grader.write_bytes(bytes([content[0] ^ 1]) + content[1:])
+    assert _changed_eval_cases(tmp_path, baseline) == [name]
 
 
 def _read_markdown(path):

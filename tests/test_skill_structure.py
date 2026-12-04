@@ -156,6 +156,17 @@ def test_sdd_design_requires_asking_for_the_purpose_first():
     )
 
 
+def test_sdd_design_limits_investigation_before_the_first_design_question():
+    assert_phrases(
+        "\n##\n".join(map(design_section, ("Purpose at design entry", "Explore"))),
+        "## Purpose at design entry or ## Explore",
+        "as soon as you find one decision for the human",
+        "facts that decision needs",
+        "Continue the remaining investigation after the answer",
+        "documents that directly govern the named target",
+    )
+
+
 def test_sdd_design_explains_terms_options_and_unmatched_or_confused_answers():
     assert_phrases(
         design_section("Interview"),
@@ -189,6 +200,15 @@ def test_sdd_design_asks_about_outcomes_and_omits_unneeded_jargon():
     )
 
 
+def test_sdd_design_names_and_explains_references_only_when_needed_for_a_decision():
+    assert_phrases(
+        design_section("Interview"),
+        "## Interview",
+        "Mention an ADR number, a document name, or a code name only when the human's decision needs it",
+        "say in plain words what it decided or does",
+    )
+
+
 def test_sdd_design_reexplains_the_same_scenario_and_waits_for_a_decision():
     assert_phrases(
         design_section("Interview"),
@@ -219,6 +239,27 @@ def test_sdd_design_carries_preview_decisions_and_open_items_into_the_spec():
         "Confirming the preview or authorizing the save does not make these human decisions",
         "Record open items separately",
         "with its impact and the point where it must be resolved",
+    )
+
+
+def test_sdd_design_honors_explicit_save_approval_without_another_preview():
+    assert_phrases(
+        design_section("Confirm before saving"),
+        "## Confirm before saving",
+        "Explicit save approval",
+        "states that they confirmed the content and asks you to save",
+        "do not ask for another approval",
+        "show the Examples and Agent decisions in the completion report",
+    )
+
+
+def test_sdd_design_keeps_the_limits_on_explicit_save_approval():
+    assert_phrases(
+        design_section("Confirm before saving"),
+        "## Confirm before saving",
+        "Without explicit save approval, do not save",
+        "If a detail you add conflicts with the agreed behavior, do not save; ask",
+        "Agent decisions are not human agreement",
     )
 
 

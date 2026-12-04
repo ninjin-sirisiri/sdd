@@ -1,6 +1,6 @@
 # Recorded design history
 
-Read from `skills/sdd-design/SKILL.md` section "Confirm before saving", subsection "Recorded history". SKILL.md keeps the search command, the recorded-answer prohibitions, and the `unavailable` stop; they are repeated here at their original positions.
+Read from `skills/sdd-design/SKILL.md` section "Confirm before saving", subsection "Recorded history". SKILL.md keeps the requirement to search, the recorded-answer prohibitions, and the `unavailable` stop.
 
 Where this checkout records design history, search the case before writing:
 
@@ -50,3 +50,12 @@ logs (`--source design-history.import`) are excerpts the person chose; they are
 the same kind of evidence. Import only a named log and case: show
 `import-preview` pairs and exclusion reasons, and run `import-confirm` with the
 same arguments only after the person agrees that those pairs may be used.
+
+## When recording is not enabled
+
+Use this fallback under "Confirm before saving" in SKILL.md.
+
+On a host without recording support, or in a checkout where recording is not
+enabled, say plainly that automatic recording is absent. Use the current
+conversation and the approved documents for the same confirmation. Every
+protection above still applies except the recorder-specific stop.

@@ -2,6 +2,18 @@
 
 Read from `skills/sdd-design/SKILL.md` section "Acceptance contract for new individual architectural specs".
 
+Follow "Confirm before saving" in SKILL.md for the exception to the ordinary preview.
+
+## Drafting the spec
+
+Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it.
+
+The new spec must stand on its own for the current
+requirements and acceptance criteria, including the conditions that still
+apply.
+
+## Required headings
+
 Every new individual architectural spec must include top-level `## Examples`
 and `## Agent decisions` sections. Use these exact English headings regardless
 of the language of the rest of the spec. These sections are not required for

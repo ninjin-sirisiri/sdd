@@ -7,6 +7,12 @@ The synchronization contract applies only to `CONTEXT.md`, `docs/adr/*.md`,
 adjacent same-stem `.html` Agent-authored HTML companion. Markdown remains the
 source of truth, and the shared stylesheet is `docs/sdd/assets/sdd.css`.
 
+## Default architectural spec path
+
+Run Confirm before saving. For an architectural spec without a requested path:
+
+Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`.
+
 ## After a successful Canonical Markdown edit
 
 1. Compute the current source digest and put it in the HTML head, as the reference describes.

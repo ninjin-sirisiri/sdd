@@ -1,6 +1,6 @@
 # Shared specification and later phases
 
-Read from `skills/sdd-design/SKILL.md` section "Shared specification and later phases". SKILL.md keeps the first sentence and the rule against implementing on an undecided item; they are repeated here at their original positions.
+Read from `skills/sdd-design/SKILL.md` section "Shared specification and later phases". SKILL.md keeps the rule against implementing on an undecided item.
 
 When a backend or other earlier-phase design will be consumed by a later phase
 (a frontend, a separate spec, or another plan), identify the shared contract
