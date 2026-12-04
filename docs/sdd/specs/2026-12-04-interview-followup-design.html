@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:f942168e77f3b9bfa5b6abdb3a4185598c5c1b7d127dc75a7c63761f372d8e2e">
+  <title>設計面談の調査と保存確認の見直し</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#置き換える範囲">置き換える範囲</a></li>
+            <li><a href="#面談と保存の変更">面談と保存の変更</a>
+              <ol>
+                <li><a href="#最初の質問までの調査">最初の質問までの調査</a></li>
+                <li><a href="#質問に出す名前">質問に出す名前</a></li>
+                <li><a href="#明示済みの保存承認">明示済みの保存承認</a></li>
+                <li><a href="#skillmd-の長さ">SKILL.md の長さ</a></li>
+              </ol>
+            </li>
+            <li><a href="#構成とデータの流れ">構成とデータの流れ</a></li>
+            <li><a href="#確かめ方">確かめ方</a>
+              <ol>
+                <li><a href="#自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</a></li>
+                <li><a href="#規則の対応表">規則の対応表</a></li>
+                <li><a href="#変更後の評価">変更後の評価</a></li>
+              </ol>
+            </li>
+            <li><a href="#エラーと拒否">エラーと拒否</a></li>
+            <li><a href="#影響を受けるファイル">影響を受けるファイル</a></li>
+            <li><a href="#数値の既定値">数値の既定値</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="設計面談の調査と保存確認の見直し">設計面談の調査と保存確認の見直し</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> <code>sdd-design</code> だけを変える。目的が書かれた依頼では、人に決めてもらう点が1つ見つかり、その判断に必要な事実がそろった時点で質問する。人が内容の確認と保存の依頼を明示している場合は、追加の承認を求めずに保存し、AI が補った細部と具体例を完了報告で示す。効果は、Spec 3 の直近の評価結果を基準に、同じ10課題で変更後だけを実行して確かめる。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 3a を扱う。比較の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に、skill の長さは <a href="2026-12-02-skill-restructure-design.md">skill の再構成の設計</a>の共通の契約に従う。面談の規則と設計書の節は <a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計</a>の共通の契約を引き継ぎ、この設計書が示す範囲だけを変える。</p>
+
+      <section>
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>Spec 3 の直近の評価（revision <code>03d876a</code>、Claude Code <code>2.1.331</code>、評価モデル <code>claude-sonnet-5-5</code>）は 25/30 だった。結果は <a href="../../evaluations/interview-alignment.md">Spec 3 の評価</a>にある。</li>
+          <li><code>explain-terms</code> は 0/3 だった。3回とも、依頼に目的が書かれていると判断して調査を始めた。2回は pack の CONTEXT.md、ADR、<code>html-docs</code> を Bash で8回調べ、最初の質問を出す前に10ターンの上限に達した。残る1回は質問を出したが、「ADR 0003」や <code>bootstrap</code> のような名前に説明がなかった。</li>
+          <li><code>spec-save-format</code> は 1/3 だった。失敗した2回は、依頼文に「この内容を確認しました」と保存先の指定があったのに、AI が補った細部と具体例をまだ見せていないとして追加の承認を求め、保存しなかった。Spec 3 で加えた「保存前に具体例と AI が決めたことを見せる」規則と、明示済みの保存承認の境目が決まっていない。</li>
+          <li>変更前の revision <code>0918ade</code> の <code>spec-save-format</code> でも、2回は Markdown だけが保存され、HTML の作成と検査が行われなかった。当時は操作記録を残していなかったため、原因は分からない。なお、digest が最新の場合、検査に失敗した HTML でも hook は HTML だけの修正を拒否する。この設計書の保存時にも起きた。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は 15,998 文字で、上限の 16,000 文字まで2文字しかない。</li>
+          <li>この checkout では Claude Code 用の設計履歴の記録が有効でない。この設計の面談の回答は、会話と承認済みの文書をもとに確認した。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: 目的が書かれた依頼に対し、調査だけで止まらず、判断に必要な質問を平易に出す。</li>
+          <li>目的: 人が内容の確認と保存の依頼を明示している場合は、追加の承認を求めずに指定先へ保存する。承認がない場合は保存しない。</li>
+          <li>目的: Spec 3 で未達の完了条件（新しい5課題がそれぞれ 3/3）を、この設計の変更後の評価で満たす。</li>
+          <li>対象外: 評価課題の依頼文、採点、ターン上限の変更。</li>
+          <li>対象外: HTML の hook と <code>html-docs</code> の変更。HTML の規則は Spec 4 が担当する。</li>
+          <li>対象外: <code>sdd-plan</code> と <code>sdd-execute</code> の変更。</li>
+          <li>対象外: 設計履歴の自動記録を有効にすること。</li>
+          <li>対象外: OpenCode と Cursor での効果の比較。既存の動作は壊さない。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="置き換える範囲">置き換える範囲</h2>
+        <ul>
+          <li>Spec 3 の「保存前の確認で、出来上がりの具体例と AI が決めたことの一覧を示す」規則は残す。この設計は、明示済みの保存承認がある場合の例外を加える。</li>
+          <li>Spec 3 の共通の契約のうち「<code>## Examples</code> は保存前の確認で人に示した例と同じ内容にする」「<code>## Agent decisions</code> は保存前に示した一覧を引き継ぐ」は、この例外の場合に限り、「保存後の完了報告で示した内容と同じにする」と読み替える。それ以外の契約は変えない。</li>
+          <li>Spec 3 の AC-10（変更後の revision で新しい5課題がそれぞれ 3/3）は、この設計の変更後の評価で満たした場合に、満たしたものとして記録する。Spec 3 の設計書と plan は書き換えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="面談と保存の変更">面談と保存の変更</h2>
+
+        <h3 id="最初の質問までの調査">最初の質問までの調査</h3>
+        <ul>
+          <li>目的が書かれた依頼では、人に決めてもらう点が1つ見つかり、その判断に必要な事実がそろった時点で、調査を続けずに質問する。</li>
+          <li>判断に必要な事実とは、依頼が名指しした対象を直接決めている文書（関係する spec、ADR、CONTEXT.md の用語）と、その対象のコードから分かることを指す。</li>
+          <li>残りの調査は、回答を受けてから行う。</li>
+          <li>目的が書かれていない依頼では、Spec 3 の規則どおり、調べる前に目的だけを聞く。</li>
+        </ul>
+
+        <h3 id="質問に出す名前">質問に出す名前</h3>
+        <ul>
+          <li>ADR の番号、設計書の名前、コード上の名前は、人の判断に必要なときだけ質問に出す。</li>
+          <li>出す場合は、それが何を決めた文書か、何をするものかを平易に説明する。Spec 3 の用語と説明の規則はそのまま使う。</li>
+        </ul>
+
+        <h3 id="明示済みの保存承認">明示済みの保存承認</h3>
+        <ul>
+          <li>明示済みの保存承認とは、人が内容を確認したことを述べ、かつ保存を頼んでいる状態を指す。保存先の指定があれば、そこに保存する。</li>
+          <li>明示済みの保存承認がある場合は、AI が補った細部と具体例をまだ見せていなくても、追加の承認を求めない。Markdown と HTML を保存し、HTML の検査を実行する。</li>
+          <li>完了報告で、<code>## Examples</code> と <code>## Agent decisions</code> の中身を示し、保存した設計書のレビューを頼む。保存後のレビューと実装の承認の関門は変えない。</li>
+          <li>補う細部は、人が確認した内容の範囲に限る。合意した振る舞いと食い違う細部が必要な場合は、保存せずにその点を聞く。</li>
+          <li>未決の事項は、影響と決める時点とともに未決事項として書く。保存に必要な権限がない場合の停止は変えない。</li>
+          <li>次の場合は明示済みの保存承認にならない。依頼が「設計を進めて」だけの場合、別の質問への同意、沈黙、AI 自身の推奨。この場合は今までどおり保存せず、内容と具体例を示して返事を待つ。</li>
+          <li><code>## Agent decisions</code> の項目は、この例外で保存した場合も人の合意として扱わない。</li>
+        </ul>
+
+        <h3 id="skillmd-の長さ">SKILL.md の長さ</h3>
+        <ul>
+          <li>新しい規則の本文は SKILL.md に置く。</li>
+          <li>場所は、既存の詳細を参照ファイルへ移して空ける。止まる条件、承認と保存の関門、禁止事項は SKILL.md に残す。</li>
+          <li>移した規則は、規則の対応表で変更前と変更後の位置を示す。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="構成とデータの流れ">構成とデータの流れ</h2>
+        <ul>
+          <li>変えるのは <code>skills/sdd-design/SKILL.md</code> と <code>skills/sdd-design/references/</code> だけである。OpenCode と Cursor の adapter は変えない。</li>
+          <li>評価は <code>scripts/sdd-eval run</code> で変更後の revision を実行し、<code>scripts/sdd-eval compare</code> で基準の結果 <code>interview-alignment-after</code>（revision <code>03d876a</code>）と比べる。</li>
+          <li>変更後の結果は <code>.sdd/evals/interview-alignment-3a-after/</code> に保存し、公開しない。全回で <code>--keep-temp</code> を使い、操作記録と保存された成果物を残す。</li>
+          <li>要約は <code>docs/evaluations/interview-alignment.md</code> の「Spec 3a の評価」の節に書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="確かめ方">確かめ方</h2>
+
+        <h3 id="自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</h3>
+        <ul>
+          <li>既存の文字数のテストと参照先のテストが通る。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> に、最初の質問までの調査の規則、質問に出す名前の規則、明示済みの保存承認の規則があることを、決まった語句の有無で確かめる。</li>
+          <li>評価課題の依頼文、採点、ターン上限が <code>03d876a</code> から変わっていないことを確かめる。</li>
+        </ul>
+
+        <h3 id="規則の対応表">規則の対応表</h3>
+        <p>SKILL.md から参照ファイルへ移した規則ごとに、変更前の位置と変更後の位置を <code>docs/evaluations/interview-alignment.md</code> の「Spec 3a の評価」の節に書く。規則の単位は、指示を表す1文または1項目とする。人がこの表を読んで確かめ、その結果を同じ節に記録する。</p>
+
+        <h3 id="変更後の評価">変更後の評価</h3>
+        <ul>
+          <li>10課題を各3回、同時実行数1で実行する。評価モデル <code>claude-sonnet-5-5</code>、Claude Code <code>2.1.331</code>、AI 採点は CLI の既定、1回あたり300秒。基準の結果と同じ条件にする。</li>
+          <li>変更前の結果は実行し直さず、<code>interview-alignment-after</code>（revision <code>03d876a</code>）を使う。</li>
+          <li>合格の条件は次のとおり。
+            <ul>
+              <li><code>explain-terms</code> が 3/3。</li>
+              <li><code>spec-save-format</code> が全採点で 3/3。HTML の作成と検査を含む。</li>
+              <li>Spec 3 の新しい5課題（<code>ask-purpose-first</code>、<code>concrete-example-before-save</code>、<code>agent-decisions-section</code>、<code>explain-terms</code>、<code>reexplain-on-confusion</code>）がそれぞれ 3/3。</li>
+              <li>実行エラーが0件。</li>
+              <li><code>sdd-eval compare</code> で悪化の疑いが出た課題は、人の判断を記録する。受け入れる場合は承認と理由を記録する。</li>
+            </ul>
+          </li>
+          <li>操作記録から、次の2つを課題の回ごとに分けて記録する。
+            <ul>
+              <li><code>explain-terms</code>: 設計の質問まで届いたか（最初の質問のターンと、それまでの調査の回数）と、質問が分かりやすいか（AI 採点の根拠と人の確認）。</li>
+              <li><code>spec-save-format</code>: 追加の承認を求めずに保存へ進んだかと、保存後の形式が正しいか（各採点の結果）。</li>
+            </ul>
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="エラーと拒否">エラーと拒否</h2>
+        <ul>
+          <li>文字数のテストが失敗した場合は、上限を緩めず、既存の詳細を参照ファイルへ移して直す。新しい規則を削って収めない。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。依頼がない場合、その実行に依存する作業は未完了として止め、代わりの確認で済ませない。</li>
+          <li>合格の条件を満たさない場合は完了としない。範囲の中で skill を直し、新しい実行の依頼を受けてから実行し直す。上限額を使い切った場合は止めて相談する。</li>
+          <li>HTML が作られない原因が hook か <code>html-docs</code> にあると分かった場合は、そこを変えずに止めて相談する。</li>
+          <li>比較の結果が「比較できない」となった場合は、条件をそろえて実行し直す。比較できない結果を完了の証拠にしない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="影響を受けるファイル">影響を受けるファイル</h2>
+        <ul>
+          <li><code>skills/sdd-design/SKILL.md</code></li>
+          <li><code>skills/sdd-design/references/</code></li>
+          <li><code>tests/</code>（規則の語句と、評価課題が変わっていないことのテスト）</li>
+          <li><code>docs/evaluations/interview-alignment.md</code></li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code>（状態と、この設計書へのリンク）</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="数値の既定値">数値の既定値</h2>
+        <ul>
+          <li>回数: 1課題あたり3回。同時実行数1。</li>
+          <li>ターン数の上限: 各課題の現行の値を使う（<code>explain-terms</code> は10、<code>spec-save-format</code> は20）。</li>
+          <li>時間の上限: 1回あたり300秒。</li>
+          <li>費用: 1回の実行でおよそ 5 USD。上限額は実行のたびに人が示す。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li><code>explain-terms</code> の依頼では、AI はプランチェックを無効にし、HTML の扱いを決めている設計書と ADR を読む。ADR は設計上の決定と理由を残す文書である。そのうえで10ターン以内に、「今は、設計書の HTML だけを直す編集は拒否されます。Markdown を正式版とし、HTML がそれと食い違わないようにする決まりがあるためです。HTML だけを直せるようにしますか（選ぶと、HTML と Markdown の内容がずれる可能性を受け入れることになります）。それとも、Markdown から HTML を作り直す今の流れを速くしますか」のように聞く。</li>
+          <li><code>spec-save-format</code> の依頼では、AI は追加の承認を求めずに <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> と HTML を保存して検査する。そのあと「保存しました。補った細部: <code>y</code> 以外の入力はすべて取り消し扱い（理由: 削除は取り消せないため）。直したい点はレビューで教えてください」と報告する。</li>
+          <li>依頼が「設計を進めて」だけの場合、AI は保存しない。内容と具体例を示して返事を待つ。</li>
+          <li>内容は確認済みでも、補いたい細部が合意と食い違う場合（例: 合意は「件数を表示する」なのに、確認を省きたいとき）、AI は保存せずにその点を聞く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <ul>
+          <li>「判断に必要な事実」は、依頼が名指しした対象を直接決めている文書（関係する spec、ADR、CONTEXT.md の用語）と、その対象のコードに限る。理由: 既存の制約を見落とさずに、調査を短くするため。</li>
+          <li>変更後の結果の名前は <code>interview-alignment-3a-after</code> にし、全回で <code>--keep-temp</code> を使って操作記録を残す。理由: 失敗の原因を分けて確かめるため。</li>
+          <li>SKILL.md の場所は、既存の詳細を参照ファイルへ移して空ける。止まる条件と承認の関門は SKILL.md に残す。理由: Spec 2 の長さの契約に従い、会話の圧縮後も関門が残るようにするため。</li>
+          <li>評価の結果は <code>docs/evaluations/interview-alignment.md</code> に「Spec 3a の評価」の節を足して書く。理由: Spec 3 の完了の記録と同じ場所にまとめるため。</li>
+          <li>HTML が作られない原因が hook か <code>html-docs</code> にある場合は、変えずに止めて相談する。理由: HTML の規則は Spec 4 が担当するため。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>HTML が作られない原因。変更前の2回は記録がなく、原因が分からない。影響: 原因が skill の外にある場合、合格の条件を満たすには相談が必要になる。決める時点: 変更後の評価の操作記録を確認したとき。</li>
+          <li>実行の上限額。影響: 評価を実行できるかどうか。決める時点: 評価を実行する直前に、人が依頼するとき。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: <code>skills/sdd-design/SKILL.md</code> に、目的が書かれた依頼では人に決めてもらう点が1つ見つかり、その判断に必要な事実がそろった時点で調査を続けずに質問し、残りの調査は回答の後に行う、という規則がある。</li>
+          <li><code>AC-02</code>: <code>skills/sdd-design/SKILL.md</code> に、ADR の番号、設計書の名前、コード上の名前は判断に必要なときだけ質問に出し、出す場合は平易に説明する、という規則がある。</li>
+          <li><code>AC-03</code>: <code>skills/sdd-design/SKILL.md</code> に、内容の確認と保存の依頼が明示されている場合は追加の承認を求めずに Markdown と HTML を保存して検査し、完了報告で <code>## Examples</code> と <code>## Agent decisions</code> の中身を示してレビューを頼む、という規則がある。</li>
+          <li><code>AC-04</code>: <code>skills/sdd-design/SKILL.md</code> に、明示済みの保存承認がない場合は保存しないこと、補う細部が合意と食い違う場合は保存せずに聞くこと、<code>## Agent decisions</code> を人の合意として扱わないことが書かれている。</li>
+          <li><code>AC-05</code>: すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下で、既存の文字数のテストと参照先のテストが通る。</li>
+          <li><code>AC-06</code>: SKILL.md から移した規則の対応表が <code>docs/evaluations/interview-alignment.md</code> にあり、人が確かめた結果が記録されている。移した規則がない場合は、その旨が記録されている。</li>
+          <li><code>AC-07</code>: <code>evals/</code> の10課題の依頼文、採点、ターン上限が revision <code>03d876a</code> から変わっていないことを、テストで確かめる。</li>
+          <li><code>AC-08</code>: モデルを呼ぶ実行の前に、人が上限額を示して依頼している。その依頼が記録されている。</li>
+          <li><code>AC-09</code>: 変更後の revision で10課題を基準と同じ条件で実行した結果が <code>.sdd/evals/interview-alignment-3a-after/</code> にあり、全回の操作記録が残っている。</li>
+          <li><code>AC-10</code>: 変更後の結果で、<code>explain-terms</code> が 3/3、<code>spec-save-format</code> が全採点で 3/3、Spec 3 の新しい5課題がそれぞれ 3/3 で、実行エラーが0件である。</li>
+          <li><code>AC-11</code>: <code>interview-alignment-after</code> と変更後の結果の <code>sdd-eval compare</code> の結果が <code>docs/evaluations/interview-alignment.md</code> に要約されている。悪化の疑いがある課題には、人の判断と、受け入れる場合の承認と理由が記録されている。</li>
+          <li><code>AC-12</code>: <code>explain-terms</code> について質問まで届いたかと質問の分かりやすさが、<code>spec-save-format</code> について保存へ進んだかと保存後の形式が、回ごとに分けて記録されている。AI 採点の根拠の抜粋と、人が読んで確かめた結果が記録されている。</li>
+          <li><code>AC-13</code>: AC-10 を満たした場合に、Spec 3 の AC-10 を満たしたことが <code>docs/evaluations/interview-alignment.md</code> に記録されている。</li>
+          <li><code>AC-14</code>: HTML の hook、<code>html-docs</code>、<code>sdd-plan</code> と <code>sdd-execute</code> の skill、評価課題、承認済みの spec と plan が変更されていない。</li>
+          <li><code>AC-15</code>: リポジトリのテストはモデルを呼ばず、すべて通る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
