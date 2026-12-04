@@ -177,8 +177,8 @@ def test_sdd_design_routes_entry_to_a_targeted_first_question():
     assert_phrases(
         first,
         "## Explore, before the first answer",
-        "start with the rule that governs the named target",
-        "inspect its code only for a missing fact",
+        "start with documents that directly govern the named target",
+        "Inspect its code only for a missing fact",
         "the user would experience with each option",
         "Ask one question and end the turn",
         "Defer broad scans, unrelated pointers, and authoring or validation details",
@@ -190,6 +190,22 @@ def test_sdd_design_routes_entry_to_a_targeted_first_question():
         {"exploration.md", "interview-practice.md", "target-companions.md"}
     )
     assert any(ref.endswith("/exploration.md") for ref in references_in(later))
+
+
+def test_sdd_design_scopes_the_first_question_and_bypasses_it_for_save_or_resume():
+    explore = design_section("Explore")
+    first = explore.partition("### First design question")[2]
+    routes, steps, flow = first.partition("\n1. ")
+    assert steps
+    assert_phrases(
+        routes,
+        "## Explore, before first-question work",
+        "Explicit save approval: follow Confirm before saving without a new question",
+        "On resume, pick up where you left off",
+        "Only for a new design with a stated purpose and a decision for the human",
+    )
+    assert "Defer broad scans" not in routes
+    assert "Defer broad scans" in flow.partition("### Remaining investigation")[0]
 
 
 def test_sdd_design_explains_terms_options_and_unmatched_or_confused_answers():

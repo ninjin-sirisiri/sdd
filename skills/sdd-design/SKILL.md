@@ -39,9 +39,13 @@ confirmation.
 
 ### First design question
 
-1. After setup and the purpose check, start with the rule that governs the
-   named target. Use only documents that directly govern the named target
-   (specs, ADRs, CONTEXT.md terms); inspect its code only for a missing fact
+Explicit save approval: follow Confirm before saving without a new question here.
+On resume, pick up where you left off.
+
+Only for a new design with a stated purpose and a decision for the human:
+
+1. After setup, start with documents that directly govern the named target
+   (specs, ADRs, CONTEXT.md terms). Inspect its code only for a missing fact
    needed to decide.
 2. Classify: spike, bounded, or architectural. When unsure, take
    the heavier path. Never downgrade to avoid an approval or a required spec.
@@ -50,13 +54,12 @@ confirmation.
    though it were one spec.
    If this checkout records design history, also search the case before interviewing (see Confirm before saving).
 3. **Ask and stop.** Ask as soon as you find one decision for the human and have
-   the facts that decision needs. Ask about behavior: show what the user would
-   experience with each option in one example. For a meaningful choice,
-   recommend one and say why. Use Interview's plain-language rules. Ask one
-   question and end the turn.
+   the facts that decision needs. Show what the user would experience with each
+   option in one example. For meaningful choices, recommend one and say why.
+   Use Interview's plain language. Ask one question and end the turn.
 
-Continue the remaining investigation after the answer. Defer broad scans,
-unrelated pointers, and authoring or validation details until then.
+   Continue the remaining investigation after the answer. Defer broad scans,
+   unrelated pointers, and authoring or validation details until then.
 
 ### Remaining investigation
 
@@ -173,11 +176,7 @@ Present the settled design once; do not wait for approval after each section.
 
 Before searching design history or asking a design question, read `<pack-root>/skills/sdd-design/references/design-history.md`.
 
-Where this checkout records design history, search the case before writing:
-
-```text
-<pack-root>/scripts/design-history search --case <case>
-```
+When recording, search the case before writing.
 
 Recorded answers are excerpts of what the person said: evidence to reconcile
 agreement, not approval of a document. Never rewrite a raw record, and never
