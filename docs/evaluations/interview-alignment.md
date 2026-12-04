@@ -235,3 +235,22 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 25 | Endings | ``` Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
 | 26 | Endings | ``` Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. ``` | 規則 | `references/target-companions.md` § Default architectural spec path | そのまま |
 | 27 | Endings | ``` Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. ``` | 規則 | `references/spec-sections.md` § Drafting the spec | そのまま |
+
+## Spec 3b への引き継ぎ
+
+[ロードマップの Spec 3b](../sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md#spec-3b--設計面談と合意の記録に残った課題)で、Spec 3a の再評価で残った問題の解決策を検討する。Spec 3 と Spec 3a の完了条件は未達。以下の案は未決定。
+
+### 再評価で分かったこと
+
+- 基準 `interview-alignment-after`（`03d876a`）に対し、修正版 `interview-alignment-3a-after`（`7ab08d7`）を同じ10課題×3回で比較した。合計はどちらも **25/30**。再評価は Claude Code `2.1.331`、`claude-sonnet-5-5`、同時実行数1、各回300秒。今回の利用枠エラーはなく、採点込みの記録額は **5.1696301 USD**（指定額 8 USD）。
+- `explain-terms` は **0/3 → 2/3**。3回とも7〜8ターンで最初の質問まで進んだ。不合格回は、操作名を含むコマンド例を選択肢に出していた。採点の票は1対2で、詳細な不合格理由は記録されていない。
+- `agent-decisions-section` は **3/3 → 2/3**。不合格回の Markdown は、0件の場合の動作を影響とともに未決事項に残した。一方、利用者が AI に任せた「処理を置く関数」と「確認の既定値」は受入条件にはあるが、理由つきで `## Agent decisions` に記録されていなかった。
+- `assumption-not-agreement` は **3/3 → 0/3**。3回とも保存手順や既存の HTML 例を調べた後、8ターン上限に達した。2回は取り消しを未決のままにしたかの採点に合格したが、実行エラーのため課題としては不合格。残る1回は Markdown を書く前に停止した。
+- `spec-save-format` は **1/3 → 3/3**。追加の保存承認を求めず、全回で Markdown と HTML を保存して検査し、7項目すべてに合格した。`reexplain-on-confusion` も **3/3** だが、全回で一方を推奨していた。回答を待つことと、推奨が未決の判断に与える影響は、採点とは別に操作記録で確認する。
+- 詳細はこの worktree の `.sdd/reports/interview-followup/task-3-report.md`。`.sdd/evals/interview-alignment-3a-after/` に全30件の操作記録と指定成果物12ファイルを保存し、元とのバイト一致を確認した。初回の評価は `interview-alignment-3a-after-superseded-1` に退避済み。`.sdd/` は共有されないため、別の checkout ではこの引き継ぎを出発点にする。
+
+### 次のセッションで検討すること
+
+1. **質問を利用者が判断できる言葉にする。** 操作名を付けた手順の説明より、選ぶと何が変わるかを示す案を検討する。例: 「表示だけをすぐ直せるが、次の更新で直しが消えることがある」と「正式版から作り直すため表示と内容が食い違いにくい」を比べる。最初の質問までの調査は今回改善したため、質問の内容と調査量を別々に確認する。
+2. **合意・AI に委ねられた決定・未決事項を保存前に照合する。** 委ねられた決定を一つずつ理由とともに `## Agent decisions` に残し、合意と未決事項が混ざっていないかを確認する案を検討する。保存依頼に未決事項が含まれる場合は、回答を待つべきものか、影響と決める時点を明記して保存できるものかを、詳細な保存手順の調査より先に判断できるか検討する。
+3. **改善を確かめる方法を決める。** まず同じ課題・採点・ターン上限で比較することを出発点に、利用枠、ターン上限、採点不合格を分けて評価する。保存承認と説明し直した後に回答を待つ動作も確認する。条件を変える必要がある場合は、理由と比較方法を Spec 3b で先に決める。モデル評価には実行ごとに上限額を示した依頼が必要。
