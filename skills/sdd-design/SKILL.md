@@ -9,6 +9,8 @@ Do not invoke the Superpowers plugin, grill-with-docs, grilling, or domain-model
 
 Announce: "I'm using sdd-design."
 
+On a confused or mismatched follow-up, go straight to Re-explain and wait.
+
 ## Entry: choose the plan check
 
 **Only at a new design's entry.** In a follow-up turn, including a resumed or
@@ -16,7 +18,7 @@ reloaded interview, skip this whole entry section. If the human asks to
 enable or disable during that design, tell them it can be changed at the
 start of a new `sdd-design`; continue this design without running `select`.
 
-Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/references/plan-check-entry.md`. It holds steps 2 and 3 and the host commands.
+Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/references/plan-check-entry.md`.
 
 1. If the human explicitly says enable or disable the plan check in the opening
    request, use that choice. Otherwise resolve and show the current status
@@ -33,23 +35,28 @@ for the purpose and wait before reading code or docs. Ask one question in its
 own turn after any plan-check answer. Skip on resume or explicit save
 confirmation.
 
-## Classify first
-
-To classify, read `<pack-root>/skills/sdd-design/references/exploration.md`.
-Never downgrade to avoid an approval or a required spec.
-
-If the goal needs multiple specs, decompose first and follow Spec roadmaps before
-designing an individual piece. Do not refine a project that must be split as
-though it were one spec.
-
 ## Explore
 
-With a stated purpose, ask as soon as you find one decision for the human and
-have the facts that decision needs. Use only documents that directly govern the
-named target (specs, ADRs, CONTEXT.md terms) and its code. Continue the remaining
-investigation after the answer, even if other sections or references call for it earlier.
+### First design question
 
-If this checkout records design history, also search the case before interviewing (see Confirm before saving). A recorded answer is evidence of what the person said, not a replacement for an approved document.
+1. After setup and the purpose check, start with the rule that governs the
+   named target. Use only documents that directly govern the named target
+   (specs, ADRs, CONTEXT.md terms); inspect its code only for a missing fact
+   needed to decide.
+2. Classify: spike, bounded, or architectural. When unsure, take
+   the heavier path. Never downgrade to avoid an approval or a required spec.
+   If the goal needs multiple specs, decompose first and follow Spec roadmaps before
+   designing an individual piece. Do not refine a project that must be split as
+   though it were one spec.
+   If this checkout records design history, also search the case before interviewing (see Confirm before saving).
+3. **Ask and stop.** Ask as soon as you find one decision for the human and have
+   the facts that decision needs. Ask about behavior: show what the user would
+   experience with each option in one example. For a meaningful choice,
+   recommend one and say why. Use Interview's plain-language rules. Ask one
+   question and end the turn.
+
+Continue the remaining investigation after the answer. Defer broad scans,
+unrelated pointers, and authoring or validation details until then.
 
 ### Remaining investigation
 
@@ -71,6 +78,17 @@ interview and approval flow; do not automatically design all remaining specs.
 Do not run `sdd-plan-check-state select` from the interview. A request to
 change selection here does not begin a new design.
 
+### Re-explain and wait
+
+If an answer does not fit the question, rephrase or give an example and wait.
+If they're confused, briefly show what each option does in the same concrete
+scenario; don't repeat. Ask again and wait for their answer: keep that question
+undecided, with no default, further design, or save.
+Follow Recorded history. End this turn with the question.
+Do not offer a fallback or default, even conditionally. Do not recommend one.
+
+### Normal interview
+
 Prefer plain language: ask about user outcomes. Draft questions in the user's
 words. Omit internal names and jargon unless needed for the human's decision.
 Explain each term at its first use anywhere in the reply, including context
@@ -81,15 +99,10 @@ for the user if it is chosen, with a concrete example.
 Mention an ADR number, a document name, or a code name only when the human's
 decision needs it; in the question, say in plain words what it decided or does.
 
-If an answer does not fit the question, rephrase or give an example and wait.
-If they're confused, briefly show what each option does in the same concrete
-scenario; don't repeat. Ask again and wait for their answer: keep that question
-undecided, with no default, further design, or save.
-
-Reassess what is unsettled after each round. Keep confirming important design
-branches until they are resolved, or pause with their impact explicit if they
-cannot be resolved now. A pause is not agreement or permission to save. Do not
-wait for every implementation detail to be decided.
+Keep confirming important design branches until they are resolved, or pause
+with their impact explicit if they cannot be resolved now. A pause is not
+agreement or permission to save. Do not wait for every implementation detail
+to be decided.
 
 Confirm with the human:
 
@@ -99,6 +112,7 @@ Confirm with the human:
 - costly or irreversible changes;
 - shared contracts that a later phase depends on.
 
+After the first answer:
 Before gathering facts, deciding details, or presenting choices, read
 `<pack-root>/skills/sdd-design/references/interview-practice.md`.
 
@@ -116,9 +130,9 @@ that blocks implementation.
 Ask only what changes the design and is still unsettled: user-facing behavior,
 prohibitions, permissions, acceptance criteria, and contracts a later phase
 depends on. Do not re-ask settled decisions.
-Put independent decisions in the same round as separate questions; ask a
-dependent question only after its prerequisite is answered. Do not use a fixed
-questionnaire, wait for approval after each section, or set a question quota.
+Ask dependent questions only after their prerequisites are answered. Do not
+use a fixed questionnaire, wait for approval after each section, or set a
+question quota.
 
 Separate what must be true at completion from the prerequisites and permissions
 needed to make it true. Silence, missing prerequisites, or withheld permission
@@ -130,8 +144,6 @@ agreed while waiting for the human to decide permission or change the scope.
 
 ### Domain pressure
 
-Before probing the domain, read `<pack-root>/skills/sdd-design/references/interview-practice.md`.
-
 A glossary collision (the human's word vs CONTEXT.md) is an unsettled
 prerequisite. Resolve it before questions that hang off that word.
 
@@ -139,14 +151,11 @@ Write resolved terms and qualifying ADRs in the same session (see below). Do not
 
 ### Ungrillable and stop conditions
 
-For questions talking cannot settle, read
-`<pack-root>/skills/sdd-design/references/interview-practice.md`.
 Do not keep rephrasing.
 
 "I don't know" is an answer. Do not force a guess.
 
-If the human says to wrap up, stop. State remaining assumptions and unresolved
-items with their impact, then ask whether the understanding is shared.
+If the human says to wrap up, stop. Follow the wrap-up in Interview practice.
 
 ## Confirm before saving
 
@@ -293,9 +302,11 @@ Do not enter Endings while an important decision in the agreed scope is
 unresolved without an explicit impact and resolution point, except a spike whose
 probe is already specified.
 
-**Spike:** Two or three sentences for the probe, get a nod, investigate cheaply, report a recommendation. Label leftover code throwaway. No spec or plan. Glossary/ADR writes still apply if they qualify.
+For spike and bounded ending details, use the reference in Implementation approval.
 
-**Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. Yes: use using-git-worktrees, then implement there. No: implement in this checkout. Use test-driven-development when it fits the behavior and risk; TDD is not a gate for every bounded change. No spec file, no plan file.
+**Spike:** Two or three sentences for the probe, get a nod, investigate cheaply, report a recommendation. No spec or plan.
+
+**Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. No spec file, no plan file.
 
 **Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, source digest, and validator are required. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 

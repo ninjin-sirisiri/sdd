@@ -1,6 +1,6 @@
 # Classification and exploration
 
-Read from `skills/sdd-design/SKILL.md` sections "Classify first" and "Explore".
+Read from `skills/sdd-design/SKILL.md`, "Explore", under "Remaining investigation".
 
 ## Classify first
 
@@ -15,3 +15,12 @@ spec.
 ## Explore
 
 Read the consuming repo's CONTEXT.md (or ask which file if CONTEXT-MAP.md exists), docs/adr/, README, related specs, and enough code that (1) the codebase can answer questions instead of the human, and (2) you can contradict the human when their claim and the code disagree. When the change follows an earlier phase or has a later consumer, read the specs, ADRs, implementation, and tests that establish the shared behavior.
+
+## Continuing the interview
+
+If the interview practice reference is not already loaded:
+
+Before probing the domain, read `<pack-root>/skills/sdd-design/references/interview-practice.md`.
+
+For questions talking cannot settle, read
+`<pack-root>/skills/sdd-design/references/interview-practice.md`.

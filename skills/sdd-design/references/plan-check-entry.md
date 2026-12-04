@@ -2,6 +2,8 @@
 
 Read from `skills/sdd-design/SKILL.md` section "Entry: choose the plan check". Step 1 (ask whether to enable or disable, and wait for the answer) stays in SKILL.md; steps 2 and 3 continue it.
 
+Use this plan-check entry reference at setup. It holds steps 2 and 3 and the host commands.
+
 In a Git checkout, follow the startup step in
 `<pack-root>/skills/sdd/references/plan-check.md`. In OpenCode V2 or Claude
 Code, handle the choice once at this design's entry, before any design interview

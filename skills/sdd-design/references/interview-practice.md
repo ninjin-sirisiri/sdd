@@ -1,7 +1,10 @@
 # Interview practice
 
-Read from `skills/sdd-design/SKILL.md` sections "Interview", "Domain pressure",
-and "Ungrillable and stop conditions".
+Read from `skills/sdd-design/SKILL.md`, "Interview", under "Normal interview".
+
+## After the first answer
+
+Reassess what is unsettled after each round. To classify, read `<pack-root>/skills/sdd-design/references/exploration.md`.
 
 ## Facts and reversible details
 
@@ -22,6 +25,9 @@ For a meaningful
 choice, present the options, recommend one and explain why, and accept a
 free-text answer outside those options.
 
+Put independent decisions in the same round as separate questions; ask a
+dependent question only after its prerequisite is answered.
+
 ## Domain pressure
 
 While you interview, actively sharpen the model. These are questions, not notes
@@ -37,3 +43,8 @@ to yourself:
 Some questions cannot be settled by talking (how something should look or feel).
 Classify that remainder as a spike, or leave it to frontend design or to
 implementation when it is reversible and local.
+
+## Wrap-up
+
+State remaining assumptions and unresolved
+items with their impact, then ask whether the understanding is shared.

@@ -51,6 +51,8 @@ the same kind of evidence. Import only a named log and case: show
 `import-preview` pairs and exclusion reasons, and run `import-confirm` with the
 same arguments only after the person agrees that those pairs may be used.
 
+A recorded answer is evidence of what the person said, not a replacement for an approved document.
+
 ## When recording is not enabled
 
 Use this fallback under "Confirm before saving" in SKILL.md.

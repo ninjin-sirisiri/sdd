@@ -167,6 +167,31 @@ def test_sdd_design_limits_investigation_before_the_first_design_question():
     )
 
 
+def test_sdd_design_routes_entry_to_a_targeted_first_question():
+    text = SDD_DESIGN_SKILL.read_text(encoding="utf-8")
+    headings = [line for line in text.splitlines() if line.startswith("## ")]
+    purpose = headings.index("## Purpose at design entry")
+    assert headings[purpose + 1] == "## Explore"
+    first, separator, later = design_section("Explore").partition("### Remaining investigation")
+    assert separator
+    assert_phrases(
+        first,
+        "## Explore, before the first answer",
+        "start with the rule that governs the named target",
+        "inspect its code only for a missing fact",
+        "the user would experience with each option",
+        "Ask one question and end the turn",
+        "Defer broad scans, unrelated pointers, and authoring or validation details",
+        "follow Spec roadmaps before designing an individual piece",
+        "search the case before interviewing",
+    )
+    early_references = {Path(ref).name for ref in references_in(first)}
+    assert early_references.isdisjoint(
+        {"exploration.md", "interview-practice.md", "target-companions.md"}
+    )
+    assert any(ref.endswith("/exploration.md") for ref in references_in(later))
+
+
 def test_sdd_design_explains_terms_options_and_unmatched_or_confused_answers():
     assert_phrases(
         design_section("Interview"),
@@ -218,6 +243,25 @@ def test_sdd_design_reexplains_the_same_scenario_and_waits_for_a_decision():
         "keep that question undecided",
         "no default, further design, or save",
     )
+
+
+def test_sdd_design_makes_a_confused_followup_a_stop_before_normal_interview_work():
+    text = SDD_DESIGN_SKILL.read_text(encoding="utf-8")
+    entry = text.partition("\n## Entry: choose the plan check\n")[0]
+    assert_phrases(entry, "before entry", "go straight to Re-explain and wait")
+    branch, separator, normal = design_section("Interview").partition("### Normal interview")
+    assert separator
+    assert_phrases(
+        branch,
+        "## Interview, before normal interview work",
+        "### Re-explain and wait",
+        "show what each option does in the same concrete scenario",
+        "Ask again and wait for their answer",
+        "End this turn with the question",
+        "Do not offer a fallback or default, even conditionally",
+        "no default, further design, or save",
+    )
+    assert any(ref.endswith("/interview-practice.md") for ref in references_in(normal))
 
 
 def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_saving():
