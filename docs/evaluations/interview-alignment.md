@@ -110,8 +110,9 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 変更後 | `ae3d5ce854fba7f7b8aae2cd6d0b27b3343927e2`（Task 3 の skill 変更） | 15,993 |
 | 再評価前の修正後 | `4232b41b8371db3e46351502915e87668a469790` | 16,000 |
 | 次の再評価に向けた修正後 | `4042052d72f26a306cb0e3bae98bf79abb8fcd88` | 15,995 |
+| 面談の質問と聞き直しを修正後 | `dbb71c5e589a837f06013fac45404a09569d455e` | 15,996 |
 
-文字数は UTF-8 で読み込んだファイル全体の文字数で、冒頭のメタデータを含む。最初の変更後評価は、この表を追加した Task 4 のコミット `367ee03` を対象とした。次の再評価は、今回修正した skill とこの表の更新を含むコミットを対象とする。修正後も上限の 16,000 文字以内に収まっている。
+文字数は UTF-8 で読み込んだファイル全体の文字数で、冒頭のメタデータを含む。最初の変更後評価は、この表を追加した Task 4 のコミット `367ee03` を対象とした。30回すべて実行した再評価の対象は `cb85d50`（skill は `4042052` と同じ）。最後の行はその再評価を受けた修正で、モデルを使った再評価はまだ行っていない。修正後も上限の 16,000 文字以内に収まっている。
 
 変更前の本文から見出しとコードブロックを除き、1文または1項目ずつ、修正後の SKILL.md にないものを原文の順に載せた。複数の文を含む項目は文ごとに分け、引用では箇条書きの記号を省き、改行と連続する空白を1つの空白にそろえた。「変更後の位置」のパスは `skills/sdd-design/` からの相対パスで、`§` の後に参照先の節を示す。全23行（規則21、説明2）が参照先にそのまま残っている。22行目は今回の修正で、23行目は前回の再評価前の修正で追加した。
 
@@ -140,3 +141,8 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 21 | Interview > Ungrillable and stop conditions | ``` Classify that remainder as a spike, or leave it to frontend design or to implementation when it is reversible and local. ``` | 規則 | `references/interview-practice.md` § Ungrillable and stop conditions | そのまま |
 | 22 | Target companions | ``` Compute the current source digest and put it in the HTML head, as the reference describes. ``` | 規則 | `references/target-companions.md` § After a successful Canonical Markdown edit | そのまま |
 | 23 | Pack root | ``` Format files are `<pack-root>/docs/formats/context.md` and `<pack-root>/docs/formats/adr.md`. ``` | 説明 | `references/context-and-adr.md` § CONTEXT.md and ADRs | そのまま |
+
+## 修正後の静的確認
+
+- 質問は利用者が判断することから組み立てる。説明が伝わらなかった場合は、同じ具体例で各選択肢の違いを示し、答えを得るまで既定案で進めない。新しい2つの検査は修正前に失敗し、修正後は Python 701件と OpenCode アダプター45件が通過した。変更前の本文から参照先へ移した23項目に増減はない。
+- `cb85d50` の評価では、`agent-decisions-section` と `spec-save-format` の全6回で `result.json` が示す操作記録のファイルが残っていなかった。次の実行が別途承認された場合は、`--keep-temp` で課題の作業場所を残し、保存された Markdown と各回の `tracePath` の実在を確認する。`--dry-run` で設定が Claude Code に渡り、結果ディレクトリが作成されないことを確認した。実行時に記録が残るかは、まだ確認していない。
