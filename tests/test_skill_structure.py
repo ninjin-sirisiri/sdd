@@ -185,6 +185,18 @@ def test_sdd_design_asks_about_outcomes_and_omits_unneeded_jargon():
         "ask about user outcomes",
         "Omit internal names and jargon unless needed for the human's decision",
         "Use plain words for",
+        "Draft questions in the user's words",
+    )
+
+
+def test_sdd_design_reexplains_the_same_scenario_and_waits_for_a_decision():
+    assert_phrases(
+        design_section("Interview"),
+        "## Interview",
+        "show what each option does in the same concrete scenario",
+        "Ask again and wait for their answer",
+        "keep that question undecided",
+        "no default, further design, or save",
     )
 
 

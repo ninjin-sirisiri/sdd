@@ -65,17 +65,17 @@ interview and approval flow; do not automatically design all remaining specs.
 Do not run `sdd-plan-check-state select` from the interview. A request to
 change selection here does not begin a new design.
 
-Prefer plain language throughout: ask about user outcomes. Omit internal names
-and jargon unless needed for the human's decision. Explain each term at its
-first use anywhere in the reply, including context before questions. Use plain
-words for pack terms, English technical terms, and code names (including proposed
-names). For each option, say what changes for the user if it is chosen, with a
-concrete example. Check before sending.
+Prefer plain language: ask about user outcomes. Draft questions in the user's
+words. Omit internal names and jargon unless needed for the human's decision.
+Explain each term at its first use anywhere in the reply, including context
+before questions. Use plain words for pack terms, English technical terms,
+and code names (including proposed names). For each option, say what changes
+for the user if it is chosen, with a concrete example.
 
-If an answer does not fit the question, ask again in new words or with an
-example and wait. If the human says they do not understand, explain briefly
-with a concrete example instead of repeating yourself. Wait: keep that question
-undecided; do not guess or save in that turn.
+If an answer does not fit the question, rephrase or give an example and wait.
+If they're confused, briefly show what each option does in the same concrete
+scenario; don't repeat. Ask again and wait for their answer: keep that question
+undecided, with no default, further design, or save.
 
 Reassess what is unsettled after each round. Keep confirming important design
 branches until they are resolved, or pause with their impact explicit if they
@@ -177,9 +177,9 @@ saving. For a roadmap, present the split and order too. For a truly new roadmap,
 confirm the split and order before saving and keep the approval after saving.
 A chat outline is not a saved document.
 
-For confirmation of a new individual architectural spec, show concrete examples
-of the result for each main user-facing scenario and list the Agent decisions
-with reasons so the human can object. Copy the examples to `## Examples` and
+When confirming a new individual architectural spec, show concrete examples
+of the result for each main user scenario and list the Agent decisions with
+reasons so the human can object. Copy examples to `## Examples` and
 carry over every previewed agent decision with its reason into `## Agent decisions`
 without additions.
 Confirming the preview or authorizing the save does not make these human decisions.
