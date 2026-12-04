@@ -163,3 +163,32 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 1. **最初の質問までの調査を絞る。** 目的が分かっている場合は、利用者の判断に必要な事実と、関連する文書やコードだけを先に確認する。質問を出せるだけの根拠がそろったら、調査を続ける前に平易な言葉で尋ねる。例えば、内部の文書分類名から説明する代わりに「設計書のHTMLだけを直せるようにしますか。計画書にも広げますか」と聞く。名前が判断に必要なら、最初に意味を説明する。調査を絞りすぎて既存の制約を見落とさない条件も決める。
 2. **明示済みの保存承認を引き継ぐ。** 合意済みの内容と保存先が明確で、前提が変わっていなければ、同じ承認を聞き直さず保存へ進む案を検討する。合意が不明、前回の確認後に内容が変わった、または保存に必要な権限がない場合は、引き続き確認または停止する。例と AI が決めた事項を分けて記録する規則も保つ。
 3. **原因を分けて確かめる。** `explain-terms` の「質問まで到達したか」と「質問が分かりやすいか」、保存課題の「承認を正しく引き継いだか」と「保存後の形式が正しいか」を分けて見る。既存の採点条件はそのまま出発点にし、課題やターン上限を変える必要がある場合は新しい設計で理由と比較方法を先に決める。次のモデル評価も操作記録と成果物を残し、費用と実行回数は実行前に合意する。
+
+## Spec 3a の評価
+
+### 規則の対応表
+
+| `skills/sdd-design/SKILL.md` | revision | 文字数 |
+| --- | --- | ---: |
+| 変更前 | `1e7174e` | 15,996 |
+| 変更後 | `4d11ad9fc48038935d25bb420bbb9c4482fe8cb6`（Task 1 の最終コミット） | 16,000 |
+
+文字数は共通の契約に従い、冒頭のメタデータを含むファイル全体を UTF-8 で読み込んで数えた。変更前のファイルは 15,996 文字、UTF-8 では 15,998 バイト。計画書の変更前の値（15,998）はバイト数に当たる。
+
+変更前の本文から見出しとコードブロックを除き、1文または1項目ずつ、変更後の SKILL.md にないものを原文の順に載せた。引用では箇条書きの記号を省き、改行と連続する空白を1つの空白にそろえた。「変更後の位置」のパスは `skills/sdd-design/` からの相対パスで、`§` の後に参照先の見出しを示す。13行すべての文が参照先にそのまま残っている。
+
+| 番号 | 変更前の節 | 変更前の文 | 種類 | 変更後の位置 | 扱い |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | Spec roadmaps | ``` When a goal is split into multiple specs, create or update a Spec roadmap before the detailed interview or design of the next individual spec. ``` | 規則 | `references/roadmap.md` § Spec roadmaps | そのまま |
+| 2 | Confirm before saving > New documents | ``` List in-scope reversible decisions affecting users or later work, including numeric defaults. ``` | 規則 | `references/spec-sections.md` § Agent decisions | そのまま |
+| 3 | Confirm before saving > Existing documents | ``` The new spec must stand on its own for the current requirements and acceptance criteria, including the conditions that still apply. ``` | 規則 | `references/spec-sections.md` § Drafting the spec | そのまま |
+| 4 | Confirm before saving > When a required record is missing | ``` On a host without recording support, or in a checkout where recording is not enabled, say plainly that automatic recording is absent. ``` | 規則 | `references/design-history.md` § When recording is not enabled | そのまま |
+| 5 | Confirm before saving > When a required record is missing | ``` Use the current conversation and the approved documents for the same confirmation. ``` | 規則 | `references/design-history.md` § When recording is not enabled | そのまま |
+| 6 | Confirm before saving > When a required record is missing | ``` Every protection above still applies except the recorder-specific stop. ``` | 規則 | `references/design-history.md` § When recording is not enabled | そのまま |
+| 7 | Shared specification and later phases | ``` When a backend or other earlier-phase design will be consumed by a later phase (a frontend, a separate spec, or another plan), identify the shared contract during design and record it in the earlier-phase spec. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 8 | Shared specification and later phases | ``` Choose investigation, a small probe, or a question to the human. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 9 | Shared specification and later phases | ``` Independent work may proceed. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 10 | Shared specification and later phases | ``` Distinguish a deliberate deferral from an unnoticed decision. ``` | 規則 | `references/shared-contract.md` § Shared specification and later phases | そのまま |
+| 11 | Implementation approval | ``` Before implementation, summarize the agreed understanding: goal, acceptance criteria, important constraints, settled shared-contract items, and unresolved items with their impact and when they must be resolved. ``` | 規則 | `references/implementation-approval.md` § Implementation approval summary | そのまま |
+| 12 | Endings | ``` Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`. ``` | 規則 | `references/target-companions.md` § Default architectural spec path | そのまま |
+| 13 | Endings | ``` Spec must record: classification, chosen approach, architecture, components, data flow, error handling, testing, goals/non-goals, consuming paths, any numeric defaults, negative requirements, or ordering guarantees that did not earn an ADR, and the shared contract when a later phase depends on it. ``` | 規則 | `references/spec-sections.md` § Drafting the spec | そのまま |
