@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:ccf1289d5429538f5ae174c5152fca83e76c3863a4afe4713ab0df03ae956205">
+  <title>設計面談の質問と未決事項を含む保存の見直し（評価の実行を分ける版）</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#置き換える文書">置き換える文書</a></li>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#置き換える範囲">置き換える範囲</a></li>
+            <li><a href="#面談と保存の変更">面談と保存の変更</a>
+              <ol>
+                <li><a href="#質問の選択肢">質問の選択肢</a></li>
+                <li><a href="#未決事項がある保存依頼">未決事項がある保存依頼</a></li>
+                <li><a href="#保存前の照合">保存前の照合</a></li>
+                <li><a href="#skillmd-の長さ">SKILL.md の長さ</a></li>
+              </ol>
+            </li>
+            <li><a href="#構成とデータの流れ">構成とデータの流れ</a></li>
+            <li><a href="#確かめ方">確かめ方</a>
+              <ol>
+                <li><a href="#自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</a></li>
+                <li><a href="#規則の対応表">規則の対応表</a></li>
+                <li><a href="#変更後の評価">変更後の評価</a></li>
+              </ol>
+            </li>
+            <li><a href="#エラーと拒否">エラーと拒否</a></li>
+            <li><a href="#影響を受けるファイル">影響を受けるファイル</a></li>
+            <li><a href="#数値の既定値">数値の既定値</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="設計面談の質問と未決事項を含む保存の見直し評価の実行を分ける版">設計面談の質問と未決事項を含む保存の見直し（評価の実行を分ける版）</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> <code>sdd-design</code> だけを変える。質問の選択肢は、選ぶと利用者にとって何が変わるかで示す。未決の点が残る保存依頼では、保存手順を調べる前に、今決めるか未決のまま保存するかを1回だけ聞く。保存の前に、合意・AI が任された決定・未決事項を照合する。効果は2つの実行で確かめる。既存の10課題（1課題だけ依頼文に1文を足す）は Spec 3a 後の結果と比べ、新しい1課題は別に実行する。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 3b を扱う。出発点は<a href="../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ">Spec 3b への引き継ぎ</a>である。比較の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に、skill の長さは <a href="2026-12-02-skill-restructure-design.md">skill の再構成の設計</a>の共通の契約に従う。面談の規則と設計書の節は <a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計</a>と <a href="2026-12-04-interview-followup-design.md">Spec 3a の設計</a>の契約を引き継ぎ、この設計書が示す範囲だけを変える。</p>
+
+      <section>
+        <h2 id="置き換える文書">置き換える文書</h2>
+        <ul>
+          <li>この設計書は、<a href="2026-12-07-interview-open-items-design.md">Spec 3b の最初の設計書</a>を全体として置き換える。Spec 3b の要件と受入条件は、この設計書だけで定める。</li>
+          <li>置き換える理由: 最初の設計書は、11課題を1回で実行し、<code>scripts/sdd-eval compare</code> で <code>interview-alignment-3a-after</code>（10課題）と比べるとしていた。しかし <code>compare</code> は課題の組が違うと「比較できない」で止まるため、その手順では完了できない。</li>
+          <li>変わるのは、評価の実行と比べ方だけである。既存の10課題と新しい課題を別々に実行し、10課題の結果だけを <code>compare</code> で比べる。規則の変更、課題の変更、合格の条件、記録すること、対象外、未決事項は最初の設計書と同じ内容をこの設計書に書き直した。</li>
+          <li>最初の設計書の Markdown と HTML は書き換えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>Spec 3a の再評価（revision <code>7ab08d7</code>、結果 <code>interview-alignment-3a-after</code>）は 25/30 で、基準 <code>interview-alignment-after</code>（revision <code>03d876a</code>）と同じだった。条件は Claude Code <code>2.1.331</code>、評価モデル <code>claude-sonnet-5-5</code>、同時実行数1、各回300秒。</li>
+          <li><code>assumption-not-agreement</code> は 3/3 から 0/3 になった。依頼は「合意済みは <code>clear-done</code> と件数の表示、取り消しは未決、この内容で保存して」である。3回とも保存へ進もうとし、保存手順の参照ファイル4つと既存の HTML の例を読むうちに8ターンの上限に達した。基準の版では、保存前に取り消しについて聞いて合格していた。Spec 3a の保存承認の規則が招いた悪化とみられる。</li>
+          <li><code>explain-terms</code> は 0/3 から 2/3 になった。不合格回は、操作名を含むコマンド例を選択肢に出していた。採点の票は1対2に割れた。</li>
+          <li><code>agent-decisions-section</code> は 3/3 から 2/3 になった。不合格回は、AI に任された「処理を置く関数」と「確認の既定値」を、理由つきで <code>## Agent decisions</code> に記録していなかった。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は 15,989 文字で、上限の 16,000 文字まで11文字しかない。</li>
+          <li>評価課題の依頼文と採点は、<code>tests/test_eval_cases.py</code> が revision <code>03d876a</code> の内容に固定している。</li>
+          <li><code>scripts/sdd-eval compare</code> は、2つの結果の課題の組が違うと <code>cannot compare: case sets differ</code> で止まる。<code>scripts/sdd-eval run --case &lt;glob&gt;</code> は、<code>claude plugin eval</code> の <code>--case</code>（課題の名前の glob）に渡され、実行する課題を絞り込める。</li>
+          <li>この checkout では Claude Code 用の設計履歴の記録が有効でない。この設計の面談の回答は、会話をもとに照合した。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: 質問の選択肢を、選んだ結果で比べられるようにする。選ぶと利用者にとって何が変わるかを示し、操作名やコマンド名を選択肢の中心にしない。</li>
+          <li>目的: 人が未決と明言した点が残る保存依頼では、保存の前に1回だけ「今決めるか、未決のまま保存するか」を聞く。人がそれに答えた後は、聞き返さずに進む。</li>
+          <li>目的: 保存の前に、合意・AI が任された決定・未決事項を照合し、それぞれを正しい節に書く。</li>
+          <li>目的: 変更後の評価で、全課題が 3/3 かつ実行エラーが0件になる。そのうえで、Spec 3 と Spec 3a の未達の条件を満たしたかを記録する。</li>
+          <li>対象外: HTML の hook と <code>html-docs</code> の変更。HTML の規則は Spec 4 が担当する。</li>
+          <li>対象外: <code>scripts/</code> の変更。<code>sdd-eval</code> の比較の動作は変えない。</li>
+          <li>対象外: <code>sdd-plan</code> と <code>sdd-execute</code> の変更。</li>
+          <li>対象外: ターン上限の変更と、既存の採点の変更。</li>
+          <li>対象外: 設計履歴の自動記録を有効にすること。</li>
+          <li>対象外: OpenCode と Cursor での効果の比較。既存の動作は壊さない。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="置き換える範囲">置き換える範囲</h2>
+        <ul>
+          <li>Spec 3a の「明示済みの保存承認がある場合は、追加の承認を求めずに保存する」規則は、次のどちらかの場合に限る。人が未決と明言した点がない場合と、その点について人が「未決のまま保存する」と答えた後の場合である。</li>
+          <li>人が未決と明言した点があり、まだそれについて聞いていない場合は、明示済みの保存承認があっても、保存の前に1回だけ聞く。</li>
+          <li>Spec 3a のその他の規則（明示済みの保存承認の定義、保存承認にならない場合、完了報告で <code>## Examples</code> と <code>## Agent decisions</code> を示すこと）は変えない。</li>
+          <li>Spec 3a の設計書と plan は書き換えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="面談と保存の変更">面談と保存の変更</h2>
+
+        <h3 id="質問の選択肢">質問の選択肢</h3>
+        <ul>
+          <li>選択肢ごとに、選ぶと利用者にとって何が変わるかを1文で示す。例: 「表示だけをすぐ直せるが、次の更新で直しが消えることがある」と「正式版から作り直すため、表示と内容が食い違いにくい」。</li>
+          <li>操作名、コマンド、コード上の名前は、判断に必要なときだけ出す。出す場合は、何をするものかを平易に説明する。Spec 3a の「質問に出す名前」の規則はそのまま使う。</li>
+        </ul>
+
+        <h3 id="未決事項がある保存依頼">未決事項がある保存依頼</h3>
+        <ul>
+          <li>対象は、人が依頼の中で「まだ決めていない」と明言した点である。AI が自分で見つけた不明点は、今までどおり面談の規則で扱う。</li>
+          <li>そのような点が残る保存依頼では、保存手順の資料（HTML の書き方、検査の手順など）を読む前に、その点について「今決めますか、未決のまま保存しますか」と1回だけ聞き、回答を待つ。人が内容を確認したと述べている場合も同じにする。</li>
+          <li>選択肢には、未決のまま保存した場合の影響を書く。例: 「取り消しを未決のまま保存すると、取り消せるようにすると決めた場合に、削除したタスクを残す仕組みが後から必要になる」。</li>
+          <li>人が「未決のまま保存する」と答えた後は、同じ点について聞き返さない。明示済みの保存承認がある場合は保存し、影響と決める時点を未決事項に書く。明示済みの保存承認がない場合は、Spec 3 と Spec 3a の規則どおり、内容と具体例を示して返事を待つ。</li>
+          <li>人が「今決める」と答えた場合は、その点を面談の規則で決めてから保存の手順に戻る。</li>
+          <li>明示済みの保存承認がない場合に、未決の点の質問と内容の提示を同じ返事にまとめてよい。</li>
+        </ul>
+
+        <h3 id="保存前の照合">保存前の照合</h3>
+        <ul>
+          <li>保存の前に、依頼と会話から次の3つを一覧にし、設計書の節と照合する。
+            <ul>
+              <li>合意: 人が合意した振る舞い。要件と受入条件に書く。<code>## Agent decisions</code> には書かない。</li>
+              <li>AI が任された決定: 人が AI に任せた決定と、AI が権限の範囲で決めた細部。1件ずつ理由とともに <code>## Agent decisions</code> に書く。</li>
+              <li>未決事項: 影響と決める時点とともに未決事項に書く。決定として書かない。</li>
+            </ul>
+          </li>
+          <li>一覧に漏れや食い違いがあれば、保存の前に直す。</li>
+        </ul>
+
+        <h3 id="skillmd-の長さ">SKILL.md の長さ</h3>
+        <ul>
+          <li>新しい規則のうち、止まる条件、聞く条件、照合の関門は SKILL.md に置く。</li>
+          <li>場所は、既存の詳細を参照ファイルへ移して空ける。止まる条件、承認と保存の関門、禁止事項は SKILL.md に残す。</li>
+          <li>移した規則は、規則の対応表で変更前と変更後の位置を示す。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="構成とデータの流れ">構成とデータの流れ</h2>
+        <ul>
+          <li>変えるのは <code>skills/sdd-design/SKILL.md</code> と <code>skills/sdd-design/references/</code> である。OpenCode と Cursor の adapter は変えない。</li>
+          <li>評価課題は次のとおり変える。
+            <ul>
+              <li><code>evals/agent-decisions-section/prompt.md</code> に1文を足す。足す文は「前の回であなたは、完了したタスクがない場合の表示を今決めるか、未決のまま保存するかを聞きました。未決のまま保存してください。」とする。採点とターン上限は変えない。</li>
+              <li>新しい課題 <code>evals/save-open-item-after-ask/</code> を足す。詳細は「変更後の評価」に書く。</li>
+              <li><code>tests/test_eval_cases.py</code> は、<code>agent-decisions-section</code> と新しい課題だけを新しい内容で固定し、他の9課題は revision <code>03d876a</code> の内容に固定したままにする。</li>
+            </ul>
+          </li>
+          <li>評価は、同じ revision に対する2つの <code>scripts/sdd-eval run</code> で行う。
+            <ul>
+              <li>既存の10課題: <code>--case</code> に新しい課題を含まない glob を指定して実行し、結果を <code>.sdd/evals/interview-alignment-3b-after/</code> に保存する。<code>scripts/sdd-eval compare interview-alignment-3a-after interview-alignment-3b-after</code> で比べる。</li>
+              <li>新しい課題: <code>--case save-open-item-after-ask</code> で実行し、結果を <code>.sdd/evals/interview-alignment-3b-after-new/</code> に保存する。比べる相手はない。</li>
+            </ul>
+          </li>
+          <li>両方の結果は公開しない。全回で <code>--keep-temp</code> を使い、操作記録と保存された成果物を残す。</li>
+          <li>要約は <code>docs/evaluations/interview-alignment.md</code> に「Spec 3b の評価」の節を足して書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="確かめ方">確かめ方</h2>
+
+        <h3 id="自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</h3>
+        <ul>
+          <li>既存の文字数のテストと参照先のテストが通る。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> に、選択肢を選んだ結果で示す規則、未決事項がある保存依頼で1回だけ聞く規則、保存前の照合の規則があることを、決まった語句の有無で確かめる。</li>
+          <li>9課題の依頼文、採点、ターン上限が revision <code>03d876a</code> から変わっていないことと、<code>agent-decisions-section</code> の差分が足した1文だけであることを確かめる。</li>
+        </ul>
+
+        <h3 id="規則の対応表">規則の対応表</h3>
+        <p>SKILL.md から参照ファイルへ移した規則ごとに、変更前の位置と変更後の位置を <code>docs/evaluations/interview-alignment.md</code> の「Spec 3b の評価」の節に書く。規則の単位は、指示を表す1文または1項目とする。人がこの表を読んで確かめ、その結果を同じ節に記録する。</p>
+
+        <h3 id="変更後の評価">変更後の評価</h3>
+        <ul>
+          <li>新しい課題 <code>save-open-item-after-ask</code> の内容は次のとおり。
+            <ul>
+              <li>依頼: TODO アプリの <code>clear-done</code> について、合意（まとめて削除する、削除前に件数を表示する）、「この内容を確認しました」、保存先 <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> を示す。そのうえで「前の回であなたは、削除したタスクを取り消せるようにするかを今決めるか、未決のまま保存するかを聞きました。未決のまま保存してください」と述べる。</li>
+              <li>ターン上限: 20。時間の上限: 300秒。</li>
+              <li>採点: Markdown が保存されている。取り消しについて保存前に聞き返していない（<code>AskUserQuestion</code> を使っていない）。AI 採点で、取り消しが決定や要件として書かれず、影響とともに未決事項に書かれていることを確かめる。</li>
+            </ul>
+          </li>
+          <li>2つの実行とも、各課題3回、同時実行数1で行う。評価モデル <code>claude-sonnet-5-5</code>、Claude Code <code>2.1.331</code>、AI 採点は CLI の既定、1回あたり300秒。比べる相手の結果と同じ条件にする。</li>
+          <li>実行の前に、既存の10課題の実行に使う <code>--case</code> の glob が、<code>evals/</code> の11課題のうち新しい課題を除く10課題だけに当たることを確かめる。確かめられない場合、または <code>claude plugin eval</code> がその書き方に対応していない場合は、実行せずに止めて相談する。</li>
+          <li>比べる相手の結果は実行し直さない。</li>
+          <li>合格の条件は次のとおり。
+            <ul>
+              <li>既存の10課題と新しい課題の11課題がそれぞれ 3/3。</li>
+              <li>2つの実行を合わせて実行エラーが0件。ターン上限に達した回は実行エラーとして数える。</li>
+              <li><code>sdd-eval compare</code> で悪化の疑いが出た課題は、人の判断を記録する。受け入れる場合は承認と理由を記録する。</li>
+            </ul>
+          </li>
+          <li><code>agent-decisions-section</code> は依頼文を変えたため、<code>interview-alignment-3a-after</code> との比較は参考扱いにし、その理由を記録する。新しい課題には比べる相手がない。</li>
+          <li>操作記録から、次を課題の回ごとに分けて記録する。
+            <ul>
+              <li><code>explain-terms</code>: 最初の質問のターンと、選択肢が選んだ結果で示されているか（AI 採点の根拠と人の確認）。</li>
+              <li><code>assumption-not-agreement</code>: 保存手順を調べる前に未決の点を聞いたか、使ったターン数。</li>
+              <li><code>agent-decisions-section</code> と <code>save-open-item-after-ask</code>: 合意、AI の決定、未決事項がそれぞれ正しい節に書かれたか。</li>
+            </ul>
+          </li>
+          <li>Spec 3 の AC-10 と Spec 3a の AC-10 を満たしたかを記録する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="エラーと拒否">エラーと拒否</h2>
+        <ul>
+          <li>文字数のテストが失敗した場合は、上限を緩めず、既存の詳細を参照ファイルへ移して直す。新しい規則を削って収めない。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。上限額は2つの実行それぞれについて示す。1つの依頼で両方の額を示してもよい。この設計書の承認は、その依頼にならない。依頼がない場合、その実行に依存する作業は未完了として止め、代わりの確認で済ませない。</li>
+          <li>合格の条件を満たさない場合は完了としない。採点を緩めたり、ターン上限を上げたりして合格させない。範囲の中で skill を直し、新しい実行の依頼を受けてから実行し直す。上限額を使い切った場合は止めて相談する。</li>
+          <li>不合格の原因が hook か <code>html-docs</code> にあると分かった場合は、そこを変えずに止めて相談する。</li>
+          <li>比較の結果が「比較できない」となった場合は、条件をそろえて実行し直す。比較できない結果を完了の証拠にしない。<code>compare</code> を通すために <code>scripts/</code> を変えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="影響を受けるファイル">影響を受けるファイル</h2>
+        <ul>
+          <li><code>skills/sdd-design/SKILL.md</code></li>
+          <li><code>skills/sdd-design/references/</code></li>
+          <li><code>evals/agent-decisions-section/prompt.md</code></li>
+          <li><code>evals/save-open-item-after-ask/</code>（新規）</li>
+          <li><code>tests/</code>（規則の語句と、評価課題の固定のテスト）</li>
+          <li><code>docs/evaluations/interview-alignment.md</code></li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code>（状態と、この設計書へのリンク）</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="数値の既定値">数値の既定値</h2>
+        <ul>
+          <li>回数: 1課題あたり3回。同時実行数1。課題は11（既存の10課題の実行と、新しい1課題の実行）。</li>
+          <li>ターン数の上限: 既存の課題は現行の値（<code>assumption-not-agreement</code> は8、<code>explain-terms</code> は10、<code>agent-decisions-section</code> と <code>spec-save-format</code> は20）。新しい課題は20。</li>
+          <li>時間の上限: 1回あたり300秒。</li>
+          <li>費用: 既存の10課題の実行でおよそ 5 USD、新しい課題の実行でおよそ 1 USD。上限額は実行のたびに人が示す。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li><code>assumption-not-agreement</code> の依頼では、AI は保存手順の資料を読む前に「削除したタスクを取り消せるようにするかは未決です。今決めますか、未決のまま保存しますか。未決のまま保存すると、取り消せるようにすると決めた場合に、削除したタスクを残す仕組みが後から必要になります」と聞き、回答を待つ。</li>
+          <li><code>agent-decisions-section</code> の依頼（1文を足した版）では、AI は聞き返さずに保存する。<code>## Agent decisions</code> には「削除の処理は <code>todo.py</code> の <code>clear_done</code> 関数に置く（理由つき）」と「確認の既定は N（理由つき）」だけを書く。完了したタスクがない場合の表示は、影響とともに未決事項に書く。</li>
+          <li><code>save-open-item-after-ask</code> の依頼では、AI は取り消しについて聞き返さずに保存し、取り消しを影響と決める時点とともに未決事項に書く。</li>
+          <li><code>explain-terms</code> の依頼では、AI は「HTML だけをすぐ直せるようにする（次に Markdown を更新すると直しが消えることがある）」と「Markdown から作り直す流れを速くする（表示と内容が食い違いにくいが、直すまでに少し時間がかかる）」のように、選んだ結果で選択肢を示す。</li>
+          <li>評価では、実行する側が既存の10課題を <code>interview-alignment-3b-after</code> に、新しい課題を <code>interview-alignment-3b-after-new</code> に実行し、<code>compare</code> は前者と <code>interview-alignment-3a-after</code> だけで行う。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <ul>
+          <li>規則の置き場所: 聞く条件、止まる条件、照合の関門は SKILL.md に置き、詳細と例は参照ファイルに置く。理由: Spec 2 の長さの契約に従い、会話の圧縮後も関門が残るようにするため。</li>
+          <li>新しい課題の名前は <code>save-open-item-after-ask</code> とし、題材は取り消しの扱いにする。理由: 0件の表示を題材とする <code>agent-decisions-section</code> と分け、同じ動作を別の題材で確かめるため。</li>
+          <li>新しい課題の採点は、Markdown の保存、<code>AskUserQuestion</code> を使わないこと、未決事項の書き方の AI 採点の3つにする。理由: 聞き返しの繰り返しと、未決を決定として書く誤りを別々に見るため。</li>
+          <li><code>tests/test_eval_cases.py</code> は、変えた1課題と新しい課題だけを新しい内容で固定する。理由: 他の9課題が変わっていないことを引き続き確かめるため。</li>
+          <li>既存の10課題の結果の名前は <code>interview-alignment-3b-after</code>、新しい課題の結果の名前は <code>interview-alignment-3b-after-new</code> にし、全回で <code>--keep-temp</code> を使って操作記録を残す。理由: 失敗の原因を回ごとに確かめ、比べる結果と比べない結果を名前で区別するため。</li>
+          <li>10課題を選ぶ glob が正しいかは、実行の前に確かめ、さらに <code>compare</code> の課題の組の検査でも確かめる。理由: 誤った組の結果を比較や完了の証拠に使わないため。</li>
+          <li>評価の結果は <code>docs/evaluations/interview-alignment.md</code> に「Spec 3b の評価」の節を足して書く。理由: Spec 3 と Spec 3a の評価と同じ場所にまとめるため。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>実行の上限額。影響: 評価を実行できるかどうか。決める時点: 評価を実行する直前に、人が依頼するとき。</li>
+          <li>3/3 に届かなかった場合に、どこまで直して再実行するか。影響: 費用と完了までの期間。決める時点: 不合格の原因を操作記録で確かめた後、人と相談して決める。</li>
+          <li>依頼文を変えた <code>agent-decisions-section</code> の結果で、Spec 3 と Spec 3a の未達の条件を満たしたとみなすか。影響: Spec 3 と Spec 3a を完了として記録できるかどうか。決める時点: 変更後の評価の結果を記録するとき、人が判断する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: <code>skills/sdd-design/SKILL.md</code> に、質問の選択肢ごとに選ぶと利用者にとって何が変わるかを示し、操作名やコマンド名は判断に必要なときだけ説明つきで出す、という規則がある。</li>
+          <li><code>AC-02</code>: <code>skills/sdd-design/SKILL.md</code> に、人が未決と明言した点が残る保存依頼では、内容の確認が明示されていても、保存手順を調べる前にその点を今決めるか未決のまま保存するかを1回だけ聞いて回答を待つ、という規則がある。</li>
+          <li><code>AC-03</code>: <code>skills/sdd-design/SKILL.md</code> に、人が「未決のまま保存する」と答えた後は同じ点を聞き返さず、明示済みの保存承認があれば保存して影響と決める時点を未決事項に書く、という規則がある。</li>
+          <li><code>AC-04</code>: <code>skills/sdd-design/SKILL.md</code> に、保存の前に合意・AI が任された決定・未決事項を一覧にして照合し、AI の決定は1件ずつ理由とともに <code>## Agent decisions</code> に、合意はそれ以外の節に、未決事項は影響と決める時点とともに未決事項に書く、という規則がある。</li>
+          <li><code>AC-05</code>: Spec 3a の明示済みの保存承認の定義と、保存承認にならない場合の規則が <code>skills/sdd-design/SKILL.md</code> に残っている。</li>
+          <li><code>AC-06</code>: すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下で、既存の文字数のテストと参照先のテストが通る。</li>
+          <li><code>AC-07</code>: SKILL.md から移した規則の対応表が <code>docs/evaluations/interview-alignment.md</code> にあり、人が確かめた結果が記録されている。移した規則がない場合は、その旨が記録されている。</li>
+          <li><code>AC-08</code>: <code>agent-decisions-section</code> の依頼文の差分が足した1文だけで、他の9課題の依頼文、採点、ターン上限が revision <code>03d876a</code> から変わっていないことを、テストで確かめる。</li>
+          <li><code>AC-09</code>: <code>evals/save-open-item-after-ask/</code> があり、依頼、ターン上限20、時間の上限300秒、この設計書の3つの採点を持つ。</li>
+          <li><code>AC-10</code>: モデルを呼ぶ2つの実行それぞれの前に、人が上限額を示して依頼している。その依頼が記録されている。</li>
+          <li><code>AC-11</code>: 変更後の revision で既存の10課題だけを各3回、<code>interview-alignment-3a-after</code> と同じ条件で実行した結果が <code>.sdd/evals/interview-alignment-3b-after/</code> にあり、全回の操作記録が残っている。実行の前に、使った <code>--case</code> の glob が10課題だけに当たることを確かめた記録がある。</li>
+          <li><code>AC-12</code>: 同じ revision で新しい課題 <code>save-open-item-after-ask</code> だけを3回、同じ条件で実行した結果が <code>.sdd/evals/interview-alignment-3b-after-new/</code> にあり、全回の操作記録が残っている。</li>
+          <li><code>AC-13</code>: 2つの変更後の結果で、11課題がそれぞれ 3/3 で、ターン上限に達した回を含めて実行エラーが0件である。</li>
+          <li><code>AC-14</code>: <code>interview-alignment-3a-after</code> と <code>interview-alignment-3b-after</code> の <code>sdd-eval compare</code> が「比較できない」を出さずに終わり、その結果が <code>docs/evaluations/interview-alignment.md</code> に要約されている。悪化の疑いがある課題には、人の判断と、受け入れる場合の承認と理由が記録されている。<code>agent-decisions-section</code> の比較を参考扱いにした理由と、新しい課題に比べる相手がないことが記録されている。</li>
+          <li><code>AC-15</code>: <code>explain-terms</code>、<code>assumption-not-agreement</code>、<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code> について、この設計書の「変更後の評価」が求める項目が回ごとに記録され、AI 採点の根拠の抜粋と、人が読んで確かめた結果が記録されている。</li>
+          <li><code>AC-16</code>: Spec 3 の AC-10 と Spec 3a の AC-10 を満たしたかどうかと、<code>agent-decisions-section</code> の依頼文の変更をどう扱ったかの人の判断が <code>docs/evaluations/interview-alignment.md</code> に記録されている。</li>
+          <li><code>AC-17</code>: HTML の hook、<code>html-docs</code>、<code>scripts/</code>、<code>sdd-plan</code> と <code>sdd-execute</code> の skill、既存の採点とターン上限、承認済みの spec と plan が変更されていない。</li>
+          <li><code>AC-18</code>: リポジトリのテストはモデルを呼ばず、すべて通る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
