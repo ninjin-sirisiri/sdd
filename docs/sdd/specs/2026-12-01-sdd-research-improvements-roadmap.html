@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:e3aed25aaf5400079ec4294c1b68c44a1d7e1687d244892ffb71ef3f27de1a3b">
+  <meta name="sdd-source-digest" content="sha256:2da58bd93adcc440a78fe0a4f53d31cd0e3eaf763fb96e9f5d4b74ce3e93a8f5">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -95,7 +95,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は設計書を作成し、レビュー中。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は設計書を承認し、plan を作成済み。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -142,7 +142,7 @@
           <ul>
             <li>目的と範囲: Spec 3a の再評価で残った、質問の分かりやすさ、合意・AI の決定・未決事項の区別、保存時の調査とターン上限の問題を扱う。明示済みの保存承認を引き継ぐ動作は維持する。HTML の作成規則と自動化は Spec 4 が扱う。</li>
             <li>完了の目安: 判断に必要な質問を平易に出し、合意・AI の決定・未決事項を区別できることを操作記録と保存された設計書で確かめる。比較で実行エラーがなく、Spec 3 と Spec 3a の未達条件を満たしたかを記録する。</li>
-            <li>状態: <a href="2026-12-07-interview-open-items-design.md">Spec 3b の設計書</a>を作成し、レビュー中。検討の出発点は<a href="../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ">再評価の要点と次に検討すること</a>。</li>
+            <li>状態: <a href="2026-12-07-interview-open-items-split-run-design.md">Spec 3b の設計書</a>を作成し、承認済み。評価の実行と比べ方を直すため、<a href="2026-12-07-interview-open-items-design.md">最初の設計書</a>を置き換えた。<a href="../plans/2026-12-07-interview-open-items.md">Spec 3b の plan</a>を作成済み。検討の出発点は<a href="../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ">再評価の要点と次に検討すること</a>。</li>
           </ul>
         </section>
         <section>
@@ -186,7 +186,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、4、5、6、7、8 の順。Spec 3b の設計書はレビュー中。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、4、5、6、7、8 の順。次の作業は Spec 3b の plan の実行。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
