@@ -339,3 +339,67 @@ def test_sdd_design_requires_reading_the_spec_sections_reference_before_writing(
         "## Acceptance contract for new individual architectural specs",
         "read `<pack-root>/skills/sdd-design/references/spec-sections.md`",
     )
+
+
+def test_sdd_design_shows_what_changes_for_the_user_in_each_option():
+    assert_phrases(
+        design_section("Interview"),
+        "## Interview",
+        "say in one sentence what changes for the user if they choose it",
+        "Mention an ADR number, a document name, or a code name only when the human's decision needs it",
+    )
+
+
+def test_sdd_design_asks_once_about_a_point_the_human_left_undecided_before_saving():
+    assert_phrases(
+        design_section("Confirm before saving"),
+        "## Confirm before saving",
+        "If the human said a point is still undecided",
+        "before reading the save procedure references",
+        "ask once whether to decide it now or save it as undecided",
+        "even when they confirmed the content",
+    )
+
+
+def test_sdd_design_routes_an_undecided_point_to_the_question_before_any_save_reference():
+    explore = design_section("Explore")
+    first = explore.partition("### First design question")[2]
+    routes = first.partition("\n1. ")[0]
+    assert_phrases(
+        routes,
+        "## Explore, ### First design question, before first-question work",
+        "Explicit save approval: follow Confirm before saving",
+        "a point the human said is still undecided",
+    )
+    text = SDD_DESIGN_SKILL.read_text(encoding="utf-8")
+    entry_at = text.index("a point the human said is still undecided")
+    save_references = ("target-companions.md", "spec-sections.md", "acceptance-contract.md")
+    for name in save_references:
+        assert entry_at < text.index(name), f"the undecided-point routing must come before {name}"
+
+
+def test_sdd_design_does_not_ask_again_after_the_human_chooses_to_save_it_undecided():
+    section = design_section("Confirm before saving")
+    assert_phrases(
+        section,
+        "## Confirm before saving",
+        "After they answer to save it as undecided, do not ask about it again",
+        "write its impact and when it must be decided in the open items",
+    )
+    approval = section.partition("### Explicit save approval for new individual architectural specs")[2]
+    approval = approval.partition("\n### ")[0]
+    assert_phrases(
+        approval,
+        "### Explicit save approval for new individual architectural specs",
+        "only when no point the human said is still undecided remains, or after they answer to save it as undecided",
+    )
+
+
+def test_sdd_design_reconciles_agreements_decisions_and_open_items_before_saving():
+    assert_phrases(
+        design_section("Confirm before saving"),
+        "## Confirm before saving",
+        "Before saving, list the agreements, the delegated decisions, and the open items",
+        "each delegated decision with its reason in Agent decisions",
+        "keep agreements out of Agent decisions",
+    )

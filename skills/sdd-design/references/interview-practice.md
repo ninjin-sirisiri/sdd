@@ -48,3 +48,27 @@ implementation when it is reversible and local.
 
 State remaining assumptions and unresolved
 items with their impact, then ask whether the understanding is shared.
+
+## Facts and assumptions
+
+Facts are your job. Never ask the human for something CONTEXT.md, ADRs, README,
+related specs, tests, or the codebase already answers.
+
+Record the assumptions and reasons that affect later work; do not record every
+detail.
+
+## What to ask
+
+Ask only what changes the design and is still unsettled: user-facing behavior,
+prohibitions, permissions, acceptance criteria, and contracts a later phase
+depends on. Do not re-ask settled decisions.
+Ask dependent questions only after their prerequisites are answered. Do not
+use a fixed questionnaire, wait for approval after each section, or set a
+question quota.
+
+## Glossary collisions
+
+A glossary collision (the human's word vs CONTEXT.md) is an unsettled
+prerequisite. Resolve it before questions that hang off that word.
+
+Write resolved terms and qualifying ADRs in the same session (see below). Do not batch them until the end.

@@ -5,7 +5,7 @@ description: Use before implementation when the work is new, the words are unset
 
 # SDD Design
 
-Do not invoke the Superpowers plugin, grill-with-docs, grilling, or domain-modeling. Design rules live in this skill. For bounded implementation after yes, use test-driven-development when it fits the behavior and risk.
+Do not invoke the Superpowers plugin, grill-with-docs, grilling, or domain-modeling. Design rules live in this skill.
 
 Announce: "I'm using sdd-design."
 
@@ -40,6 +40,8 @@ confirmation.
 ### First design question
 
 Explicit save approval: follow Confirm before saving without a new question here.
+For a point the human said is still undecided, Confirm before saving asks first,
+before any save procedure reference is read.
 On resume, pick up where you left off.
 
 Only for a new design with a stated purpose and a decision for the human:
@@ -97,7 +99,9 @@ words. Omit internal names and jargon unless needed for the human's decision.
 Explain each term at its first use anywhere in the reply, including context
 before questions. Use plain words for pack terms, English technical terms,
 and code names (including proposed names). For each option, say what changes
-for the user if it is chosen, with a concrete example.
+for the user if it is chosen, with a concrete example. Per option, say in one sentence what
+changes for the user if they choose it. Name an operation, command, or code name
+only when the decision needs it, and say what it does.
 
 Mention an ADR number, a document name, or a code name only when the human's
 decision needs it; in the question, say in plain words what it decided or does.
@@ -116,26 +120,14 @@ Confirm with the human:
 - shared contracts that a later phase depends on.
 
 After the first answer:
-Before gathering facts, deciding details, or presenting choices, read
+Before gathering facts, deciding details, presenting choices, choosing what to
+ask, or resolving a glossary collision, read
 `<pack-root>/skills/sdd-design/references/interview-practice.md`.
-
-Facts are your job. Never ask the human for something CONTEXT.md, ADRs, README,
-related specs, tests, or the codebase already answers.
-
-Record the assumptions and reasons that affect later work; do not record every
-detail.
 
 A recommendation is not an accepted decision. Put an important open decision to
 the human and wait. Do not treat a recommendation as accepted because the human
 did not object to a different question. Do not manufacture agreement for an item
 that blocks implementation.
-
-Ask only what changes the design and is still unsettled: user-facing behavior,
-prohibitions, permissions, acceptance criteria, and contracts a later phase
-depends on. Do not re-ask settled decisions.
-Ask dependent questions only after their prerequisites are answered. Do not
-use a fixed questionnaire, wait for approval after each section, or set a
-question quota.
 
 Separate what must be true at completion from the prerequisites and permissions
 needed to make it true. Silence, missing prerequisites, or withheld permission
@@ -144,13 +136,6 @@ alternative, or deferring it. If permission needed for a current mandatory
 requirement is unresolved, say what permission is needed and which requirement
 it blocks, and stop the spec save. Do not write an infeasible requirement as
 agreed while waiting for the human to decide permission or change the scope.
-
-### Domain pressure
-
-A glossary collision (the human's word vs CONTEXT.md) is an unsettled
-prerequisite. Resolve it before questions that hang off that word.
-
-Write resolved terms and qualifying ADRs in the same session (see below). Do not batch them until the end.
 
 ### Ungrillable and stop conditions
 
@@ -205,6 +190,28 @@ carry over every previewed agent decision with its reason into `## Agent decisio
 without additions.
 Confirming the preview or authorizing the save does not make these human decisions.
 
+### A save request with an undecided point
+
+If the human said a point is still undecided, ask about it before reading the
+save procedure references: ask once whether to decide it now or save it as
+undecided, even when they confirmed the content. Wait for the answer. Say in the
+options what follows if it is saved as undecided. A point you found yourself
+follows the Interview rules.
+
+If they decide it now, settle it with the Interview rules, then save. After they
+answer to save it as undecided, do not ask about it again: with explicit save
+approval, save it and write its impact and when it must be decided in the open
+items; without it, show the content and examples and wait (one reply may carry both).
+
+### Reconcile before saving
+
+Before saving, list the agreements, the delegated decisions, and the open items
+from the request and the conversation, and check them against the document
+sections. Write agreements in the requirements and acceptance criteria, and keep
+agreements out of Agent decisions. Write each delegated decision with its reason
+in Agent decisions, and each open item with its impact and when it must be
+decided. Fix any gap before saving.
+
 ### Document contents
 
 An unanswered recommendation is not agreement. If you adopt
@@ -218,6 +225,9 @@ assumption as a settled fact. If nothing is unsettled, do not invent extra
 questions to fill the confirmation.
 
 ### Explicit save approval for new individual architectural specs
+
+This applies only when no point the human said is still undecided remains, or
+after they answer to save it as undecided.
 
 If the human states that they confirmed the content and asks you to save, do not
 ask for another approval even if you have not shown the Examples or Agent decisions.
@@ -243,9 +253,6 @@ roadmap meaning change still follows Spec roadmaps. History is evidence for
 reconciliation; it does not outrank an approved document and is never a second
 authority for the shared contract.
 
-An edit that does not change meaning, such as adding a link or fixing a typo,
-needs no new approval round. State what changes and why, then make it.
-
 ### When a required record is missing
 
 If recording is enabled for the session and an answer the document depends on
@@ -266,16 +273,9 @@ Before implementation, read `<pack-root>/skills/sdd-design/references/implementa
 and summarize the agreement. Wait for explicit
 approval of the spec or design scope. Only then follow Endings.
 
-Do not wait for approval after every section or for reversible implementation
-details. Re-confirm only a decision that the approval changed in a way that
-affects the agreed scope, contract, risk, or cost.
-
-Spike: grill only until the probe is specified, then the spike ending. Bounded
-and architectural: reach the summary above, then confirm, then Endings.
-
 ## Target companions
 
-Before authoring an HTML companion for a Target document, read `<pack-root>/skills/sdd-design/references/target-companions.md`.
+Before authoring an HTML companion for a Target document, or editing a document without changing its meaning, read `<pack-root>/skills/sdd-design/references/target-companions.md`.
 Read it before using the default spec path, too.
 
 After a successful Canonical Markdown edit:
@@ -305,9 +305,9 @@ For spike and bounded ending details, use the reference in Implementation approv
 
 **Spike:** Two or three sentences for the probe, get a nod, investigate cheaply, report a recommendation. No spec or plan.
 
-**Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. No spec file, no plan file.
+**Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. No spec file, no plan file.
 
-**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, source digest, and validator are required. Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
+**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, source digest, and validator are required. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 
 Include `## Examples` and `## Agent decisions` under those exact English headings. Do not end the session with those only in chat.
 

@@ -41,3 +41,7 @@ resolved. Do not put human decisions or undecided items in `## Agent decisions`.
 
 Later phases must not treat `## Agent decisions` as human agreement. Their
 specs determine what to do when one of those decisions needs to change.
+
+## Self-review
+
+Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan.

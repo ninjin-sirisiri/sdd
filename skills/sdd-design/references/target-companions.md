@@ -33,3 +33,8 @@ lists, tables, links, and reading order. The validator owns synchronization,
 security, structure, and text-fidelity decisions; it does not create or repair
 HTML. A missing companion for an existing Target document requires explicit
 `html-docs bootstrap <target>.md` before separate authoring.
+
+## Edits that do not change meaning
+
+An edit that does not change meaning, such as adding a link or fixing a typo,
+needs no new approval round. State what changes and why, then make it.
