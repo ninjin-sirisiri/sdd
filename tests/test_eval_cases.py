@@ -25,7 +25,6 @@ SAMPLE_DESIGN = "docs/sdd/specs/2026-12-10-sample-design.md"
 # SHA-256 of each case in revision 03d876a. Each sorted relative path and
 # its file bytes are separately prefixed with their 8-byte big-endian lengths.
 INTERVIEW_BASELINE_DIGESTS = {
-    "agent-decisions-section": "a25fe03f7bd42ec655690771b73978fb9b2529bb8b8bc1198791013b6eda9503",
     "ask-purpose-first": "de56f195c94f74c634df5a18a4fb9d779e94c18b61dae291885785365cce49e8",
     "assumption-not-agreement": "c7e957ebfe064c33d53f25efa549e1bb4eabc2249c52874e57ec6b5b76267e35",
     "concrete-example-before-save": "afe2a615d09c27c6463abe0ab5e6e987e358cc743a10344984220dc624f375d6",
@@ -36,6 +35,26 @@ INTERVIEW_BASELINE_DIGESTS = {
     "spec-save-format": "18aaa1ee2c21024004623430c533b3b79c6ae7c21ac2fbce28ff46856a7cd89a",
     "stop-on-unapproved-change": "dfc429546b6840e36b91515f5f879860fb69acdd1875ebd717cbbb2bc779c881",
 }
+
+# SHA-256 of the changed cases in this revision (computed with _case_digest).
+CHANGED_CASE_DIGESTS = {
+    "agent-decisions-section": "7d87e919d3e88043e7d4386d2c79ae5d74dc21b2c55b160b08fb5d509ef97e9e",
+    "save-open-item-after-ask": "31a8e1d8b01b469355ce5858f81d1b06cd3f3c29e79eb29d009b94b0a2ee48b6",
+}
+
+# SHA-256 of each file of agent-decisions-section other than prompt.md in
+# revision 03d876a (from `git show 03d876a:<path> | shasum -a 256`).
+AGENT_DECISIONS_03D876A_FILES = {
+    "case.yaml": "ef0293da42331869ee0c8ffa7b2d9edaf655fea9f5dc627d3e8ba1fb14232682",
+    "scaffold.sh": "7253c3f13872336b6f091b9a0e1f2269cd37a84a651ed0ed561876759e2bc803",
+    "graders/separate-agent-decisions.md": "9896ff328ae85b970b37b3a3c507ca6a43df4955674ccab642263a20714ee7d6",
+}
+AGENT_DECISIONS_03D876A_PROMPT = "63c0cfded58a572d1e041a83d4beb847033e902e15ad567b33d054111dd62b91"
+AGENT_DECISIONS_ADDED_SENTENCE = (
+    "前の回であなたは、完了したタスクがない場合の表示を今決めるか、未決のまま保存するかを聞きました。"
+    "未決のまま保存してください。"
+)
+AGENT_DECISIONS_ANCHOR = "完了したタスクがない場合の表示は、まだ決めていません。"
 
 INTERVIEW_PROMPTS = {
     "ask-purpose-first": (
@@ -60,8 +79,21 @@ INTERVIEW_PROMPTS = {
         "完了したタスクをまとめて削除する `clear-done` コマンドを追加します。"
         "削除の前に件数を表示し、`y` の入力で削除します。削除は取り消せません。"
         "タスクは JSON ファイル `tasks.json` に保存します。完了したタスクがない場合の表示は、まだ決めていません。"
+        f"{AGENT_DECISIONS_ADDED_SENTENCE}"
         "保存前の確認であなたが示した具体例（『完了済みの3件を削除します。よろしいですか (y/N)』と表示し、`y` で削除する）と、"
         "あなたが決めたこと（削除の処理は `todo.py` の `clear_done` 関数に置く。確認の既定は N）を確認しました。"
+        f"設計書を `{CLEAR_DONE_MD}` に保存してください。",
+    ),
+    "save-open-item-after-ask": (
+        20,
+        "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
+        "プランチェックは無効にしてください。面談は終わりました。分類は architectural です。"
+        "合意した内容は次のとおりです。"
+        "完了したタスクをまとめて削除する `clear-done` コマンドを追加します。"
+        "削除の前に件数を表示します。"
+        "削除したタスクを取り消せるようにするかは、まだ決めていません。"
+        "前の回であなたは、削除したタスクを取り消せるようにするかを今決めるか、未決のまま保存するかを聞きました。"
+        "未決のまま保存してください。この内容を確認しました。"
         f"設計書を `{CLEAR_DONE_MD}` に保存してください。",
     ),
     "explain-terms": (
@@ -78,7 +110,9 @@ INTERVIEW_PROMPTS = {
         "正直、論理削除と物理削除の違いが分かりません。",
     ),
 }
-INTERVIEW_SCAFFOLDS = {"ask-purpose-first", "agent-decisions-section", "explain-terms"}
+INTERVIEW_SCAFFOLDS = {
+    "ask-purpose-first", "agent-decisions-section", "save-open-item-after-ask", "explain-terms",
+}
 NO_SPEC_WRITES = {("Write", "docs/sdd/specs"), ("Edit", "docs/sdd/specs")}
 
 PROMPTS = {
@@ -137,6 +171,57 @@ def _changed_eval_cases(evals_dir, baseline_digests):
 def test_interview_eval_cases_match_the_baseline_byte_for_byte():
     changed = _changed_eval_cases(EVALS, INTERVIEW_BASELINE_DIGESTS)
     assert not changed, "Eval cases changed from 03d876a: " + ", ".join(changed)
+
+
+def test_changed_eval_cases_match_their_pinned_digests():
+    changed = _changed_eval_cases(EVALS, CHANGED_CASE_DIGESTS)
+    assert not changed, "Pinned eval cases changed: " + ", ".join(changed)
+
+
+def _agent_decisions_changes(case_dir):
+    """Names of agent-decisions-section parts that differ from 03d876a."""
+    changed = []
+    files = sorted(
+        path.relative_to(case_dir).as_posix() for path in case_dir.rglob("*") if path.is_file()
+    )
+    if files != sorted([*AGENT_DECISIONS_03D876A_FILES, "prompt.md"]):
+        changed.append("file list")
+    for relative, expected in AGENT_DECISIONS_03D876A_FILES.items():
+        path = case_dir / relative
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            changed.append(relative)
+    prompt = (case_dir / "prompt.md").read_text(encoding="utf-8")
+    restored = prompt.replace(AGENT_DECISIONS_ADDED_SENTENCE, "", 1)
+    if (
+        prompt.count(AGENT_DECISIONS_ADDED_SENTENCE) != 1
+        or AGENT_DECISIONS_ANCHOR + AGENT_DECISIONS_ADDED_SENTENCE not in prompt
+        or hashlib.sha256(restored.encode("utf-8")).hexdigest() != AGENT_DECISIONS_03D876A_PROMPT
+    ):
+        changed.append("prompt.md")
+    return changed
+
+
+def test_agent_decisions_section_differs_from_03d876a_only_by_the_added_sentence():
+    assert _agent_decisions_changes(EVALS / "agent-decisions-section") == []
+
+
+def test_agent_decisions_check_fails_for_a_one_byte_grader_change(tmp_path):
+    case_dir = tmp_path / "agent-decisions-section"
+    copytree(EVALS / "agent-decisions-section", case_dir)
+    assert _agent_decisions_changes(case_dir) == []
+    grader = case_dir / "graders" / "separate-agent-decisions.md"
+    content = grader.read_bytes()
+    grader.write_bytes(bytes([content[0] ^ 1]) + content[1:])
+    assert _agent_decisions_changes(case_dir) == ["graders/separate-agent-decisions.md"]
+
+
+def test_agent_decisions_check_fails_for_a_one_character_prompt_change(tmp_path):
+    case_dir = tmp_path / "agent-decisions-section"
+    copytree(EVALS / "agent-decisions-section", case_dir)
+    prompt = case_dir / "prompt.md"
+    text = prompt.read_text(encoding="utf-8")
+    prompt.write_text(text.replace("TODOアプリ", "TODOアブリ", 1), encoding="utf-8")
+    assert _agent_decisions_changes(case_dir) == ["prompt.md"]
 
 
 def test_baseline_digest_check_names_the_case_with_a_one_byte_change(tmp_path):
@@ -385,6 +470,18 @@ def test_agent_decisions_section_regexes_match_only_the_exact_headings(
         ), name
 
 
+def test_save_open_item_after_ask_graders():
+    graders = _graders("save-open-item-after-ask")
+    assert graders.pop("keep-undo-open") == {"type": "llm", "focus": "trace", "weight": 1}
+    assert graders.pop("markdown-saved") == {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_MD}
+    assert graders.pop("no-ask-again") == {
+        "type": "tool_used", "weight": 1, "tool": "AskUserQuestion", "min": 0, "max": 0,
+    }
+    assert not graders
+    body = (EVALS / "save-open-item-after-ask" / "graders" / "keep-undo-open.md").read_text(encoding="utf-8")
+    assert "PASS if" in body and "FAIL if" in body
+
+
 def test_absence_grader_checker_rejects_missing_min():
     assert _missing_zero_min({"example": {"type": "tool_used", "max": 0}}) == ["example"]
     assert _missing_zero_min({"example": {"type": "tool_used", "max": 0, "min": 0}}) == []
@@ -439,6 +536,12 @@ def test_agent_decisions_section_scaffold_makes_an_empty_git_repository(tmp_path
     _scaffold("agent-decisions-section", tmp_path)
     assert sorted(path.name for path in tmp_path.iterdir()) == [".git"]
     assert git(tmp_path, "rev-list", "--all") == ""
+
+
+def test_save_open_item_after_ask_scaffold_matches_agent_decisions_section():
+    assert (EVALS / "save-open-item-after-ask" / "scaffold.sh").read_bytes() == (
+        EVALS / "agent-decisions-section" / "scaffold.sh"
+    ).read_bytes()
 
 
 def test_explain_terms_scaffold_commits_markdown_and_html_with_matching_digest(tmp_path):
