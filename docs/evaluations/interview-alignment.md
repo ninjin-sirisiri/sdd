@@ -254,3 +254,46 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 1. **質問を利用者が判断できる言葉にする。** 操作名を付けた手順の説明より、選ぶと何が変わるかを示す案を検討する。例: 「表示だけをすぐ直せるが、次の更新で直しが消えることがある」と「正式版から作り直すため表示と内容が食い違いにくい」を比べる。最初の質問までの調査は今回改善したため、質問の内容と調査量を別々に確認する。
 2. **合意・AI に委ねられた決定・未決事項を保存前に照合する。** 委ねられた決定を一つずつ理由とともに `## Agent decisions` に残し、合意と未決事項が混ざっていないかを確認する案を検討する。保存依頼に未決事項が含まれる場合は、回答を待つべきものか、影響と決める時点を明記して保存できるものかを、詳細な保存手順の調査より先に判断できるか検討する。
 3. **改善を確かめる方法を決める。** まず同じ課題・採点・ターン上限で比較することを出発点に、利用枠、ターン上限、採点不合格を分けて評価する。保存承認と説明し直した後に回答を待つ動作も確認する。条件を変える必要がある場合は、理由と比較方法を Spec 3b で先に決める。モデル評価には実行ごとに上限額を示した依頼が必要。
+
+## Spec 3b の評価
+
+置き換えの設計書は `docs/sdd/specs/2026-12-07-interview-open-items-split-run-design.md`。最初の設計書は `docs/sdd/specs/2026-12-07-interview-open-items-design.md` で、置き換えの設計書がこれを全体として置き換える。
+
+### 規則の対応表
+
+| `skills/sdd-design/SKILL.md` | revision | 文字数 |
+| --- | --- | ---: |
+| 変更前 | `e35f549` | 15,989 |
+| 変更後 | `5392506`（Task 2 の最後のコミット。SKILL.md は Task 1 の `59a9dab` から変わっていない） | 15,900 |
+
+文字数は Spec 3a の表と同じ数え方で、冒頭のメタデータを含むファイル全体を UTF-8 で読み込んで数えた。変更後は上限の 16,000 文字以内に収まっている。
+
+変更前の本文から見出しとコードブロックを除き、1文または1項目ずつ、変更後の SKILL.md にないものを原文の順に載せた。引用では箇条書きの記号を省き、改行と連続する空白を1つの空白にそろえた。変更前の節は `SKILL.md` の見出しを `>` でつないだもの。「変更後の位置」のパスは `skills/sdd-design/` からの相対パスで、`§` の後に参照先の見出しを示す。変更後に追加した規則は移した文ではないので、この表には載せない。
+
+全23行（すべて規則）のうち、21行は参照ファイルに原文のまま残っている。2行（番号 2 と 20）は参照ファイルを読む指示の文で、読む場面を足すために `SKILL.md` の中で言い換えたため、変更後の文を引用する。
+
+| 番号 | 変更前の節 | 変更前の文 | 種類 | 変更後の位置 | 扱い |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | 導入（冒頭の段落） | ``` For bounded implementation after yes, use test-driven-development when it fits the behavior and risk. ``` | 規則 | `references/implementation-approval.md` § Spike and bounded flow | そのまま |
+| 2 | Interview > Normal interview | ``` Before gathering facts, deciding details, or presenting choices, read `<pack-root>/skills/sdd-design/references/interview-practice.md`. ``` | 規則 | `SKILL.md` § Normal interview | 言い換え。変更後の文: ``` Before gathering facts, deciding details, presenting choices, choosing what to ask, or resolving a glossary collision, read `<pack-root>/skills/sdd-design/references/interview-practice.md`. ``` |
+| 3 | Interview > Normal interview | ``` Facts are your job. ``` | 規則 | `references/interview-practice.md` § Facts and assumptions | そのまま |
+| 4 | Interview > Normal interview | ``` Never ask the human for something CONTEXT.md, ADRs, README, related specs, tests, or the codebase already answers. ``` | 規則 | `references/interview-practice.md` § Facts and assumptions | そのまま |
+| 5 | Interview > Normal interview | ``` Record the assumptions and reasons that affect later work; do not record every detail. ``` | 規則 | `references/interview-practice.md` § Facts and assumptions | そのまま |
+| 6 | Interview > Normal interview | ``` Ask only what changes the design and is still unsettled: user-facing behavior, prohibitions, permissions, acceptance criteria, and contracts a later phase depends on. ``` | 規則 | `references/interview-practice.md` § What to ask | そのまま |
+| 7 | Interview > Normal interview | ``` Do not re-ask settled decisions. ``` | 規則 | `references/interview-practice.md` § What to ask | そのまま |
+| 8 | Interview > Normal interview | ``` Ask dependent questions only after their prerequisites are answered. ``` | 規則 | `references/interview-practice.md` § What to ask | そのまま |
+| 9 | Interview > Normal interview | ``` Do not use a fixed questionnaire, wait for approval after each section, or set a question quota. ``` | 規則 | `references/interview-practice.md` § What to ask | そのまま |
+| 10 | Interview > Domain pressure | ``` A glossary collision (the human's word vs CONTEXT.md) is an unsettled prerequisite. ``` | 規則 | `references/interview-practice.md` § Glossary collisions | そのまま |
+| 11 | Interview > Domain pressure | ``` Resolve it before questions that hang off that word. ``` | 規則 | `references/interview-practice.md` § Glossary collisions | そのまま |
+| 12 | Interview > Domain pressure | ``` Write resolved terms and qualifying ADRs in the same session (see below). ``` | 規則 | `references/interview-practice.md` § Glossary collisions | そのまま |
+| 13 | Interview > Domain pressure | ``` Do not batch them until the end. ``` | 規則 | `references/interview-practice.md` § Glossary collisions | そのまま |
+| 14 | Confirm before saving > Existing documents | ``` An edit that does not change meaning, such as adding a link or fixing a typo, needs no new approval round. ``` | 規則 | `references/target-companions.md` § Edits that do not change meaning | そのまま |
+| 15 | Confirm before saving > Existing documents | ``` State what changes and why, then make it. ``` | 規則 | `references/target-companions.md` § Edits that do not change meaning | そのまま |
+| 16 | Implementation approval | ``` Do not wait for approval after every section or for reversible implementation details. ``` | 規則 | `references/implementation-approval.md` § Approval and reversible details | そのまま |
+| 17 | Implementation approval | ``` Re-confirm only a decision that the approval changed in a way that affects the agreed scope, contract, risk, or cost. ``` | 規則 | `references/implementation-approval.md` § Approval and reversible details | そのまま |
+| 18 | Implementation approval | ``` Spike: grill only until the probe is specified, then the spike ending. ``` | 規則 | `references/implementation-approval.md` § Spike and bounded flow | そのまま |
+| 19 | Implementation approval | ``` Bounded and architectural: reach the summary above, then confirm, then Endings. ``` | 規則 | `references/implementation-approval.md` § Spike and bounded flow | そのまま |
+| 20 | Target companions | ``` Before authoring an HTML companion for a Target document, read `<pack-root>/skills/sdd-design/references/target-companions.md`. ``` | 規則 | `SKILL.md` § Target companions | 言い換え。変更後の文: ``` Before authoring an HTML companion for a Target document, or editing a document without changing its meaning, read `<pack-root>/skills/sdd-design/references/target-companions.md`. ``` |
+| 21 | Endings > Bounded | ``` Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
+| 22 | Endings > Bounded | ``` Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
+| 23 | Endings > Architectural | ``` Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. ``` | 規則 | `references/spec-sections.md` § Self-review | そのまま |
