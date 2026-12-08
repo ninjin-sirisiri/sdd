@@ -297,3 +297,5 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 21 | Endings > Bounded | ``` Before implementation, ask once whether to create an isolated git worktree (same prompt as sdd-execute Workspace). ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
 | 22 | Endings > Bounded | ``` Already in a linked worktree, or a yes/no already recorded this conversation: do not ask. ``` | 規則 | `references/implementation-approval.md` § Bounded ending | そのまま |
 | 23 | Endings > Architectural | ``` Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. ``` | 規則 | `references/spec-sections.md` § Self-review | そのまま |
+
+この節を支配する設計書は、`docs/sdd/specs/2026-12-08-interview-open-items-case-names-design.md` に置き換わった。上の対応表は、変更後の `skills/sdd-design/SKILL.md` の内容が変わっていないため、引き続き有効である。変更後の revision は `59a9dab`（SKILL.md を最後に変えたコミットで、`5392506` と `5fa9271` でも変わっていない）、文字数は 15,900 である。
