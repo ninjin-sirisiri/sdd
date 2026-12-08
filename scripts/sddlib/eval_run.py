@@ -60,6 +60,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--runs", type=_positive_runs, default=3)
     run.add_argument("--model", type=_option_value, default=DEFAULT_MODEL)
     run.add_argument("--case", type=_option_value)
+    run.add_argument("--case-name", type=_option_value, action="append")
     run.add_argument("--keep-temp", action="store_true")
     run.add_argument("--dry-run", action="store_true")
     compare = commands.add_parser("compare", allow_abbrev=False, help="compare two saved evaluations")
@@ -128,7 +129,29 @@ def _copy_working_tree(root: Path, copy: Path) -> None:
         shutil.copy2(source, target, follow_symlinks=False)
 
 
-def _copy_pack(root: Path, copy: Path, revision: str, working_tree: bool) -> None:
+def _case_names(root: Path, args: argparse.Namespace) -> list[str] | None:
+    names = args.case_name
+    if names is None:
+        return None
+    if args.case is not None:
+        raise ValueError("--case-name cannot be combined with --case")
+    available = {path.name for path in (root / "evals").iterdir() if path.is_dir()}
+    for name in names:
+        # A name must be exactly one directory directly under evals/.
+        if Path(name).name != name or name in (".", ".."):
+            raise ValueError(f"--case-name must be a directory name under evals/: {name}")
+        # Compare with the listed names so case-insensitive filesystems do not match.
+        if name not in available:
+            raise ValueError(f"no such eval case under evals/: {name}")
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise ValueError(f"--case-name given more than once: {', '.join(duplicates)}")
+    return sorted(names)
+
+
+def _copy_pack(
+    root: Path, copy: Path, revision: str, working_tree: bool, case_names: list[str] | None = None
+) -> None:
     if working_tree:
         _copy_working_tree(root, copy)
     else:
@@ -138,9 +161,19 @@ def _copy_pack(root: Path, copy: Path, revision: str, working_tree: bool) -> Non
             with tarfile.open(fileobj=archive_file) as archive:
                 archive.extractall(copy, members=_archive_members(archive, copy))
     evals = root / "evals"
-    if evals.is_symlink() or any(path.is_symlink() for path in evals.rglob("*")):
-        raise ValueError("evals/ must contain its own files, without symlinks")
-    shutil.copytree(evals, copy / "evals")
+    if case_names is None:
+        if evals.is_symlink() or any(path.is_symlink() for path in evals.rglob("*")):
+            raise ValueError("evals/ must contain its own files, without symlinks")
+        shutil.copytree(evals, copy / "evals")
+    else:
+        selected = [evals / name for name in case_names]
+        if evals.is_symlink() or any(
+            path.is_symlink() for case in selected for path in (case, *case.rglob("*"))
+        ):
+            raise ValueError("evals/ must contain its own files, without symlinks")
+        (copy / "evals").mkdir()
+        for case in selected:
+            shutil.copytree(case, copy / "evals" / case.name)
     manifests = [copy / PLUGIN_MANIFEST]
     root_manifest = copy / "plugin.json"
     if root_manifest.exists() or root_manifest.is_symlink():
@@ -192,9 +225,13 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     output = _output_path(root, args.label)
     if output.exists():
         raise ValueError(f"result label already exists: {args.label}")
+    case_names = _case_names(root, args)
     executable = os.environ.get("SDD_EVAL_CLAUDE_BIN", "claude")
     if args.dry_run:
         print(shlex.join(_command(executable, output, args)))
+        # One selected case name per line, sorted, after the command line.
+        for name in case_names or ():
+            print(name)
         return 0
 
     resolved = shutil.which(executable)
@@ -214,7 +251,7 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     started = datetime.now(timezone.utc)
     copy = Path(tempfile.mkdtemp(prefix="sdd-eval-")).resolve()
     try:
-        _copy_pack(root, copy, revision, args.working_tree)
+        _copy_pack(root, copy, revision, args.working_tree, case_names)
         # Reserve the label atomically before launching Claude.
         output.mkdir(parents=True, mode=0o700)
         invocation = [*command[:3], str(copy), *command[4:]]
@@ -233,6 +270,7 @@ def _run(root: Path, args: argparse.Namespace) -> int:
                 "model": args.model, "claudeVersion": version, "runs": args.runs,
                 "maxCostUsd": float(args.max_cost_usd), "startedAt": started.isoformat(),
                 "partial": partial, "exitCode": exit_code, "caseFilter": args.case,
+                "caseNames": case_names,
                 "command": command,
             }
             (output / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")

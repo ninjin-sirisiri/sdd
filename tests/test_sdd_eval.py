@@ -105,6 +105,7 @@ record = {"args": args}
 if args[:2] == ["plugin", "eval"]:
     copy = Path(args[2])
     record["cwd"] = str(Path.cwd())
+    record["evals"] = sorted(path.name for path in (copy / "evals").iterdir())
     record["files"] = {
         str(file.relative_to(copy)): file.read_text()
         for file in copy.rglob("*.txt")
@@ -262,6 +263,7 @@ def test_run_archives_revision_and_replaces_its_evals(pack, fake_claude):
         "label": "before", "revision": base, "workingTree": False,
         "model": MODEL, "claudeVersion": "2.1.330", "runs": 3, "maxCostUsd": 0.5,
         "partial": False, "exitCode": 0, "caseFilter": None,
+        "caseNames": None,
         "command": [meta["command"][0], "plugin", "eval", "<pack-copy>", *invocation["args"][3:]],
     }
     assert Path(meta["command"][0]).name == "fake-claude"
@@ -445,3 +447,185 @@ def test_compare_missing_or_unreadable_is_read_only(pack, fake_claude):
     assert not (before.parent / "missing").exists()
     assert {file: file.read_bytes() for file in (pack / ".sdd").rglob("*.json")} == records
     assert _calls(fake_claude[0]) == []
+
+
+@pytest.fixture
+def cases_pack(pack):
+    for name in ("a-one", "b-two", "c-three"):
+        (pack / "evals" / name).mkdir()
+        (pack / "evals" / name / "prompt.txt").write_text(f"prompt of {name}")
+        (pack / "evals" / name / "case.yaml").write_text(f"name: {name}\n")
+    return pack
+
+
+def _tmp_copies(tmp):
+    return sorted(path.name for path in tmp.glob("sdd-eval-*"))
+
+
+@pytest.fixture
+def private_tmp(tmp_path, monkeypatch):
+    tmp = tmp_path / "private-tmp"
+    tmp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp))
+    return tmp
+
+
+def test_case_name_copies_only_the_selected_cases(cases_pack, fake_claude, private_tmp):
+    outcome = _run(
+        cases_pack, "run", "--label", "named", "--max-cost-usd", "1",
+        "--case-name", "c-three", "--case-name", "a-one",
+    )
+    _show(outcome)
+    assert outcome.returncode == 0, outcome.stderr
+    version, invocation = _calls(fake_claude[0])
+    assert version == {"args": ["--version"]}
+    assert invocation["evals"] == ["a-one", "c-three"]
+    assert {name for name in invocation["files"] if name.startswith("evals/")} == {
+        "evals/a-one/prompt.txt", "evals/c-three/prompt.txt",
+    }
+    assert invocation["files"]["evals/c-three/prompt.txt"] == "prompt of c-three"
+    assert invocation["files"]["tracked.txt"] == "at revision"
+    assert "--case" not in invocation["args"]
+    assert not any(arg.startswith("--case") for arg in invocation["args"])
+    output = cases_pack / ".sdd" / "evals" / "named"
+    meta = json.loads((output / "meta.json").read_text())
+    print(f"meta.json: {json.dumps(meta)}")
+    assert meta["caseNames"] == ["a-one", "c-three"]
+    assert meta["caseFilter"] is None
+    assert "--case" not in meta["command"]
+    assert meta["command"][1:4] == ["plugin", "eval", "<pack-copy>"]
+    assert _tmp_copies(private_tmp) == []
+
+
+def test_case_name_works_with_working_tree_and_keep_temp(cases_pack, fake_claude, private_tmp):
+    outcome = _run(
+        cases_pack, "run", "--label", "named", "--max-cost-usd", "1", "--working-tree",
+        "--keep-temp", "--case-name", "b-two",
+    )
+    _show(outcome)
+    assert outcome.returncode == 0, outcome.stderr
+    invocation = _calls(fake_claude[0])[1]
+    assert invocation["evals"] == ["b-two"]
+    assert "--keep-temp" in invocation["args"]
+    assert invocation["files"]["tracked.txt"] == "in working tree"
+    assert Path(invocation["args"][2]).exists()
+    meta = json.loads((cases_pack / ".sdd" / "evals" / "named" / "meta.json").read_text())
+    assert meta["caseNames"] == ["b-two"]
+
+
+def test_case_name_ignores_symlinks_outside_the_selection_but_refuses_them_inside(
+    cases_pack, fake_claude, private_tmp
+):
+    (cases_pack / "evals" / "b-two" / "link.txt").symlink_to("prompt.txt")
+    ok = _run(cases_pack, "run", "--label", "named", "--max-cost-usd", "1",
+              "--case-name", "a-one", "--case-name", "c-three")
+    _show(ok)
+    assert ok.returncode == 0, ok.stderr
+    refused = _run(cases_pack, "run", "--label", "linked", "--max-cost-usd", "1",
+                   "--case-name", "b-two")
+    _show(refused)
+    assert refused.returncode == 2
+    assert "symlink" in refused.stderr
+    calls = _calls(fake_claude[0])
+    assert [call["args"][:2] for call in calls].count(["plugin", "eval"]) == 1  # only the first run
+    assert not (cases_pack / ".sdd" / "evals" / "linked").exists()
+    assert _tmp_copies(private_tmp) == []
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize(
+    ("options", "reason"),
+    [
+        (["--case-name", "missing"], "no such eval case"),
+        (["--case-name", "a-one", "--case-name", "missing"], "no such eval case"),
+        (["--case-name", "a-ONE"], "no such eval case"),
+        (["--case-name", "a-one", "--case-name", "a-one"], "more than once"),
+        (["--case-name", "a-one", "--case-name", "c-three", "--case-name", "a-one"], "more than once"),
+        (["--case-name", "a-one", "--case", "a-*"], "cannot be combined"),
+        (["--case", "a-*", "--case-name", "a-one"], "cannot be combined"),
+        (["--case-name", "current.txt"], "no such eval case"),
+        (["--case-name", ".."], "directory name"),
+        (["--case-name", "."], "directory name"),
+        (["--case-name", "a-one/../b-two"], "directory name"),
+        (["--case-name", "./a-one"], "directory name"),
+    ],
+)
+def test_case_name_refusals_create_nothing(cases_pack, fake_claude, private_tmp, options, reason, dry_run):
+    existing = cases_pack / ".sdd" / "evals" / "existing"
+    (existing / "raw").mkdir(parents=True)
+    (existing / "result.json").write_text("existing data")
+    (existing / "meta.json").write_text("existing meta")
+    before = sorted(str(p.relative_to(cases_pack)) for p in (cases_pack / ".sdd").rglob("*"))
+    extra = ["--dry-run"] if dry_run else []
+    outcome = _run(cases_pack, "run", "--label", "refused", "--max-cost-usd", "1", *options, *extra)
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert reason in outcome.stderr
+    assert outcome.stdout == ""
+    assert not fake_claude[0].exists()
+    assert _calls(fake_claude[0]) == []
+    assert not (cases_pack / ".sdd" / "evals" / "refused").exists()
+    assert _tmp_copies(private_tmp) == []
+    assert sorted(str(p.relative_to(cases_pack)) for p in (cases_pack / ".sdd").rglob("*")) == before
+    assert (existing / "result.json").read_text() == "existing data"
+    assert (existing / "meta.json").read_text() == "existing meta"
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_case_name_refusal_on_existing_label_leaves_it_untouched(cases_pack, fake_claude, private_tmp, dry_run):
+    output = cases_pack / ".sdd" / "evals" / "before"
+    output.mkdir(parents=True)
+    (output / "result.json").write_text("existing data")
+    extra = ["--dry-run"] if dry_run else []
+    outcome = _run(cases_pack, "run", "--label", "before", "--max-cost-usd", "1",
+                   "--case-name", "missing", *extra)
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert not fake_claude[0].exists()
+    assert [p.name for p in output.iterdir()] == ["result.json"]
+    assert (output / "result.json").read_text() == "existing data"
+    assert _tmp_copies(private_tmp) == []
+
+
+def test_case_name_refuses_option_like_values(cases_pack, fake_claude):
+    outcome = _run(cases_pack, "run", "--label", "named", "--max-cost-usd", "1",
+                   "--case-name=--publish-report")
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "--case-name" in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert not (cases_pack / ".sdd").exists()
+
+
+def test_case_name_dry_run_prints_command_then_sorted_names(cases_pack, fake_claude, private_tmp):
+    outcome = _run(
+        cases_pack, "run", "--label", "preview", "--max-cost-usd", "0.25", "--dry-run",
+        "--keep-temp", "--case-name", "c-three", "--case-name", "a-one",
+    )
+    _show(outcome)
+    assert outcome.returncode == 0, outcome.stderr
+    lines = outcome.stdout.splitlines()
+    assert lines[1:] == ["a-one", "c-three"]
+    argv = shlex.split(lines[0])
+    assert argv[1:4] == ["plugin", "eval", "<pack-copy>"]
+    assert "--case" not in argv
+    assert argv[-5:] == ["--keep-temp", "--allow-tools", "Write", "Edit", "Bash"]
+    assert _calls(fake_claude[0]) == []
+    assert not fake_claude[0].exists()
+    assert not (cases_pack / ".sdd").exists()
+    assert _tmp_copies(private_tmp) == []
+
+
+def test_without_case_name_dry_run_prints_only_the_command(cases_pack):
+    outcome = _run(cases_pack, "run", "--label", "preview", "--max-cost-usd", "1", "--dry-run")
+    assert outcome.returncode == 0
+    assert len(outcome.stdout.splitlines()) == 1
+
+
+def test_without_case_name_the_whole_evals_directory_is_copied(cases_pack, fake_claude):
+    outcome = _run(cases_pack, "run", "--label", "all", "--max-cost-usd", "1")
+    assert outcome.returncode == 0, outcome.stderr
+    invocation = _calls(fake_claude[0])[1]
+    assert invocation["evals"] == ["a-one", "b-two", "c-three", "current.txt"]
+    meta = json.loads((cases_pack / ".sdd" / "evals" / "all" / "meta.json").read_text())
+    assert meta["caseNames"] is None
