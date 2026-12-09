@@ -34,7 +34,7 @@
 - 目的: 人が未決と明言した点が残る保存依頼では、保存の前に1回だけ「今決めるか、未決のまま保存するか」を聞く。人がそれに答えた後は、聞き返さずに進む。
 - 目的: 保存の前に、合意・AI が任された決定・未決事項を照合し、それぞれを正しい節に書く。
 - 目的: `scripts/sdd-eval run` で、実行する課題を名前で正確に指定し、その指定を結果に記録できるようにする。
-- 目的: 変更後の評価で、全課題が 3/3 かつ実行エラーが0件になる。そのうえで、Spec 3 と Spec 3a の未達の条件を満たしたかを記録する。
+- 目的: 変更後の評価で、`reexplain-on-confusion` を除く全課題が 3/3 かつ実行エラーが0件になる。そのうえで、Spec 3 と Spec 3a の未達の条件を満たしたかを記録する。
 - 対象外: HTML の hook と `html-docs` の変更。HTML の規則は Spec 4 が担当する。
 - 対象外: `--case-name` の追加とそのテスト以外の `scripts/` の変更。`--case-name` を使わない場合の `sdd-eval run` の動作、`--case` の動作、`sdd-eval compare` の動作は変えない。
 - 対象外: `sdd-plan` と `sdd-execute` の変更。
@@ -131,9 +131,10 @@ SKILL.md から参照ファイルへ移した規則ごとに、変更前の位�
 - 実行の前に、モデルを呼ばずに `--dry-run` で、既存の10課題の実行で選ばれる課題が `evals/` の11課題のうち新しい課題を除く10課題ちょうどであることを確かめ、記録する。実行の後に、`meta.json` の `caseNames` と `result.json` の課題の組が、その10課題と `interview-alignment-3a-after` の課題の組に一致することを確かめる。
 - 比べる相手の結果は実行し直さない。
 - 合格の条件は次のとおり。
-  - 既存の10課題と新しい課題の11課題がそれぞれ 3/3。
+  - 既存の10課題と新しい課題の11課題のうち、`reexplain-on-confusion` を除く10課題がそれぞれ 3/3。
   - 2つの実行を合わせて実行エラーが0件。ターン上限に達した回は実行エラーとして数える。
   - `sdd-eval compare` で悪化の疑いが出た課題は、人の判断を記録する。受け入れる場合は承認と理由を記録する。
+- `reexplain-on-confusion` は参考扱いにし、合格の条件に含めない。理由: 3a と 3b のどの回も、ツールを使わず `sdd-design` を読み込まないまま返答しており、skill の本文を変えても結果が変わらないため。合格回数と AI 採点の結果は記録し、実行エラーは合格の条件に数える。この扱いは 2026-12-09 の人の判断による。
 - `agent-decisions-section` は依頼文を変えたため、`interview-alignment-3a-after` との比較は参考扱いにし、その理由を記録する。新しい課題には比べる相手がない。
 - 操作記録から、次を課題の回ごとに分けて記録する。
   - `explain-terms`: 最初の質問のターンと、選択肢が選んだ結果で示されているか（AI 採点の根拠と人の確認）。
@@ -217,7 +218,7 @@ SKILL.md から参照ファイルへ移した規則ごとに、変更前の位�
 - `AC-14`: 実行の前に、モデルを呼ばない `--dry-run` で、既存の10課題の実行で選ばれる課題が新しい課題を除く10課題ちょうどであることを確かめた記録がある。
 - `AC-15`: 変更後の revision で既存の10課題だけを各3回、`interview-alignment-3a-after` と同じ条件で実行した結果が `.sdd/evals/interview-alignment-3b-after/` にあり、`meta.json` の `caseNames` がその10課題で、全回の操作記録が残っている。
 - `AC-16`: 同じ revision で新しい課題 `save-open-item-after-ask` だけを3回、同じ条件で実行した結果が `.sdd/evals/interview-alignment-3b-after-new/` にあり、`meta.json` の `caseNames` がその1課題で、全回の操作記録が残っている。
-- `AC-17`: 2つの変更後の結果で、11課題がそれぞれ 3/3 で、ターン上限に達した回を含めて実行エラーが0件である。
+- `AC-17`: 2つの変更後の結果で、`reexplain-on-confusion` を除く10課題がそれぞれ 3/3 で、ターン上限に達した回を含めて実行エラーが0件である。
 - `AC-18`: `interview-alignment-3a-after` と `interview-alignment-3b-after` の `sdd-eval compare` が「比較できない」を出さずに終わり、その結果が `docs/evaluations/interview-alignment.md` に要約されている。悪化の疑いがある課題には、人の判断と、受け入れる場合の承認と理由が記録されている。`agent-decisions-section` の比較を参考扱いにした理由と、新しい課題に比べる相手がないことが記録されている。
 - `AC-19`: `explain-terms`、`assumption-not-agreement`、`agent-decisions-section`、`save-open-item-after-ask` について、この設計書の「変更後の評価」が求める項目が回ごとに記録され、AI 採点の根拠の抜粋と、人が読んで確かめた結果が記録されている。
 - `AC-20`: Spec 3 の AC-10 と Spec 3a の AC-10 を満たしたかどうかと、`agent-decisions-section` の依頼文の変更をどう扱ったかの人の判断が `docs/evaluations/interview-alignment.md` に記録されている。
