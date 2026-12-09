@@ -297,6 +297,17 @@ def test_sdd_design_does_not_recommend_or_default_when_reexplaining():
     )
 
 
+def test_sdd_design_keeps_details_that_follow_from_an_agreement_out_of_agent_decisions():
+    text = (ROOT / "skills" / "sdd-design" / "references" / "spec-sections.md").read_text(encoding="utf-8")
+    section = text.partition("## Agent decisions")[2].partition("## Self-review")[0]
+    assert_phrases(
+        section,
+        "## Agent decisions in spec-sections.md",
+        "A detail that restates or follows from an agreement is part of that agreement",
+        "Write it with the requirements, not in `## Agent decisions`",
+    )
+
+
 def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_saving():
     assert_phrases(
         design_section("Confirm before saving"),

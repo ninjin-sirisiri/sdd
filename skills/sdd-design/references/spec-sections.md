@@ -38,6 +38,9 @@ Keep three categories distinct: human decisions, agent decisions, and
 undecided items. Decisions outside `## Agent decisions` are human decisions.
 Record undecided items separately, with their impact and when they must be
 resolved. Do not put human decisions or undecided items in `## Agent decisions`.
+A detail that restates or follows from an agreement is part of that agreement.
+For example, if the human agreed "export as CSV", then "separate fields
+with commas" follows from it. Write it with the requirements, not in `## Agent decisions`.
 
 Later phases must not treat `## Agent decisions` as human agreement. Their
 specs determine what to do when one of those decisions needs to change.
