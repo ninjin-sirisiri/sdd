@@ -57,7 +57,7 @@ Only for a new design with a stated purpose and a decision for the human:
    If this checkout records design history, also search the case before interviewing (see Confirm before saving).
 3. **Ask and stop.** Ask as soon as you find one decision for the human and have
    the facts that decision needs. Show what the user would experience with each
-   option in one example. For meaningful choices, recommend one and say why.
+   option in one example. For meaningful choices, recommend one and say why, except when re-explaining.
    Use Interview's plain language. Ask one question and end the turn.
 
    Continue the remaining investigation after the answer. Defer broad scans,
@@ -91,6 +91,7 @@ scenario; don't repeat. Ask again and wait for their answer: keep that question
 undecided, with no default, further design, or save.
 Follow Recorded history. End this turn with the question.
 Do not offer a fallback or default, even conditionally. Do not recommend one.
+Do not say what you will do if they stay unsure.
 
 ### Normal interview
 

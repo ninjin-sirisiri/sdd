@@ -280,6 +280,23 @@ def test_sdd_design_makes_a_confused_followup_a_stop_before_normal_interview_wor
     assert any(ref.endswith("/interview-practice.md") for ref in references_in(normal))
 
 
+def test_sdd_design_does_not_recommend_or_default_when_reexplaining():
+    text = SDD_DESIGN_SKILL.read_text(encoding="utf-8")
+    ask_and_stop = text.partition("3. **Ask and stop.**")[2].partition("### Remaining investigation")[0]
+    assert_phrases(
+        ask_and_stop,
+        "Ask and stop",
+        "For meaningful choices, recommend one and say why, except when re-explaining",
+    )
+    branch = design_section("Interview").partition("### Normal interview")[0]
+    assert_phrases(
+        branch,
+        "### Re-explain and wait",
+        "Do not recommend one",
+        "Do not say what you will do if they stay unsure",
+    )
+
+
 def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_saving():
     assert_phrases(
         design_section("Confirm before saving"),
