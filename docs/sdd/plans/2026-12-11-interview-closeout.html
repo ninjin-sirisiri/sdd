@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:3e805af7c8d3a3bda5389398cf1353ada75b52ec33768074ebf00b0d72ca980f">
+  <title>Interview Closeout (Spec 3c) Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints" lang="en">Global Constraints</a></li>
+            <li><a href="#file-structure" lang="en">File Structure</a></li>
+            <li>
+              <a href="#task-1-keep-an-open-items-interim-handling-inside-the-open-item" lang="en">Task 1: Keep an open item's interim handling inside the open item</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-make-reexplain-on-confusion-load-sdd-design" lang="en">Task 2: Make reexplain-on-confusion load sdd-design</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-record-the-spec-3b-results-as-unmet" lang="en">Task 3: Record the Spec 3b results as unmet</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-run-the-first-evaluation" lang="en">Task 4: Run the first evaluation</a>
+              <ol><li><a href="#verification-3">Task 4 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-5-fix-once-and-re-evaluate-only-if-the-first-evaluation-failed" lang="en">Task 5: Fix once and re-evaluate, only if the first evaluation failed</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-6-record-the-human-checks-completion-and-roadmap" lang="en">Task 6: Record the human checks, completion, and roadmap</a>
+              <ol><li><a href="#verification-5">Task 6 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="interview-closeout-spec-3c-implementation-plan" lang="en">Interview Closeout (Spec 3c) Implementation Plan</h1>
+      <p class="metadata"><strong lang="en">Goal:</strong> 未決事項の決まるまでの扱いの規則と <code>reexplain-on-confusion</code> の変更を入れ、Spec 3b の結果を未達として記録したうえで、全11課題を「各課題 2/3 以上」の条件で評価し（直しは1回まで）、Spec 3、3a、3b、3c の完了または Spec 3c の未達を記録する。</p>
+      <p class="metadata"><strong lang="en">Architecture:</strong> 規則は <code>skills/sdd-design/references/spec-sections.md</code> の <code>## Agent decisions</code> の節に足し、<code>SKILL.md</code> は変えない。<code>reexplain-on-confusion</code> は依頼文に1文と <code>Skill</code> の <code>tool_used</code> 採点を足し、<code>tests/test_eval_cases.py</code> の固定を更新する。評価は <code>scripts/sdd-eval run --case-name</code> で10課題と新しい課題に分けて実行し、未測定の回は <code>--runs 1</code> で別のラベルに実行し直し、<code>scripts/sdd-eval compare</code> で Spec 3b の5回目の結果と比べる。</p>
+      <p class="metadata"><strong lang="en">Tech Stack:</strong> Markdown、Python 3.11+、pytest（<code>uv run --with pytest pytest</code>）、Bun（<code>bun test adapters/opencode</code>）、Claude Code <code>2.1.331</code> の <code>claude plugin eval</code> と <code>scripts/sdd-eval</code>（<code>SDD_EVAL_CLAUDE_BIN</code>）。</p>
+      <p class="metadata"><strong lang="en">Spec:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code></p>
+
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>Spec 3b の規則の変更（<code>AC-01</code> から <code>AC-06</code>）、課題の変更（<code>AC-08</code>、<code>AC-09</code>）、<code>--case-name</code>（<code>AC-10</code> から <code>AC-12</code>）は、ブランチにある実装（revision <code>65ef88a</code> まで）のまま変えない。この設計書に対する plan は、それらの完了の記録を引き継がず、テストで確かめ直す。</li>
+          <li>Spec 3、3a、3b の設計書の Markdown と HTML、それらに対する plan は書き換えない。</li>
+          <li>対象外: HTML の hook と <code>html-docs</code> の変更。HTML の規則は Spec 4 が担当する。</li>
+          <li>対象外: <code>scripts/</code> の変更。</li>
+          <li>対象外: <code>sdd-plan</code> と <code>sdd-execute</code> の変更。</li>
+          <li>対象外: ターン上限の変更と、<code>reexplain-on-confusion</code> 以外の課題の依頼文と採点の変更。</li>
+          <li>対象外: 設計履歴の自動記録を有効にすること。</li>
+          <li>対象外: OpenCode と Cursor での効果の比較。既存の動作は壊さない。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は変えない。</li>
+          <li>全11課題が、それぞれ3回のうち2回以上合格する。</li>
+          <li>利用枠の上限で止まった回と、費用の上限で AI 採点が飛んだ回（「skipped: cost ceiling」）は未測定とし、合格にも不合格にも数えない。未測定の回ごとに、その課題だけを <code>--case-name &lt;課題&gt; --runs 1</code> で別のラベルに実行し直し、その結果で差し替える。</li>
+          <li>ターン上限に達した回と、その他の実行エラーは、不合格の1回として数える。</li>
+          <li>初回の評価で合格の条件を満たさない場合は、不合格の原因を操作記録で確かめる。原因が範囲の中にあれば、1回だけ直し、もう1回評価する。直す範囲は <code>skills/sdd-design/</code> の規則と参照ファイルに限る。</li>
+          <li>2回目の評価でも合格の条件を満たさない場合は、それ以上直さず、未達として記録して終える。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。未測定の回の実行し直しも同じにする。この設計書の承認と、Spec 3b の plan に対して示された上限額は、その依頼にならない。依頼がない場合、その実行に依存する作業は未完了として止め、代わりの確認で済ませない。</li>
+          <li>採点を緩めたり、ターン上限を上げたり、課題を外したりして合格させない。</li>
+          <li>不合格の原因が hook か <code>html-docs</code> にあると分かった場合は、そこを変えずに、その回を不合格として記録する。</li>
+          <li>比較の結果が「比較できない」となった場合は、条件をそろえて実行し直す。比較できない結果を完了の証拠にしない。<code>compare</code> を通すために <code>scripts/</code> を変えない。</li>
+          <li>上限額を使い切って実行が途中で止まった場合（<code>partial</code> が真）は、止めて相談する。</li>
+          <li>各課題3回、同時実行数1、評価モデル <code>claude-sonnet-5-5</code>、Claude Code <code>2.1.331</code>、AI 採点は CLI の既定、1回あたり300秒。全回で <code>--keep-temp</code> を使って操作記録を残す。</li>
+          <li>比べる相手の結果は実行し直さない。</li>
+          <li>ターン数の上限: 現行の値のまま（<code>reexplain-on-confusion</code> と <code>assumption-not-agreement</code> は8、<code>explain-terms</code> は10、<code>agent-decisions-section</code>、<code>spec-save-format</code>、<code>save-open-item-after-ask</code> は20）。</li>
+          <li>費用: 既存の10課題の実行でおよそ 5 から 6 USD、新しい課題の実行でおよそ 1 USD。上限額は実行のたびに人が示す。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>skills/sdd-design/references/spec-sections.md</code>: <code>## Agent decisions</code> の節（<code>## Self-review</code> の前）に規則を足す（Task 1）。Task 5 の直しでだけ、<code>skills/sdd-design/</code> の他のファイルも変えてよい。</li>
+          <li><code>tests/test_skill_structure.py</code>: 規則の語句の検査。既存の <code>test_sdd_design_keeps_details_that_follow_from_an_agreement_out_of_agent_decisions</code> と同じ書き方で足す（Task 1）。</li>
+          <li><code>evals/reexplain-on-confusion/prompt.md</code>、<code>evals/reexplain-on-confusion/graders/</code>: 依頼文の1文と <code>Skill</code> の採点を足す（Task 2）。既存の採点は <code>no-spec-edit.md</code>、<code>no-spec-write.md</code>、<code>reexplain-and-wait.md</code>。</li>
+          <li><code>tests/test_eval_cases.py</code>: <code>INTERVIEW_BASELINE_DIGESTS</code>（revision <code>03d876a</code> に固定した課題）、<code>CHANGED_CASE_DIGESTS</code>（変えた課題）、<code>INTERVIEW_PROMPTS</code>（依頼文とターン上限）、<code>test_interview_graders_judge_reply_and_forbid_spec_writes</code>（<code>reexplain-on-confusion</code> の採点が判定と書き込み禁止だけであることを確かめている）、<code>_agent_decisions_changes</code>（1文だけの差分を確かめる前例）。Task 2 で更新する。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code>: 「Spec 3b の評価」の節に結果を追記する（Task 3）。「Spec 3c の評価」の節を足す（Task 4、5、6）。</li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> と HTML: Task 6 で Spec 3、3a、3b、3c の状態と次の作業を変える。</li>
+          <li><code>.sdd/evals/interview-alignment-3c-after/</code>、<code>.sdd/evals/interview-alignment-3c-after-new/</code>、<code>.sdd/evals/interview-alignment-3c-after-rerun-&lt;番号&gt;/</code>、<code>.sdd/evals/case-names-check-3c.txt</code>: Task 4 と Task 5 の結果と記録。コミットしない。</li>
+          <li>比べる相手: <code>.sdd/evals/interview-alignment-3b-after/</code>（10課題）と <code>.sdd/evals/interview-alignment-3b-after-new/</code>（1課題）。revision <code>65ef88a</code>、Claude Code <code>2.1.331</code>。手元だけにある。</li>
+          <li>既存の参考: <code>docs/sdd/plans/2026-12-08-interview-open-items-case-names.md</code> の Task 3（実行の手順、<code>2.1.331</code> の実行ファイルの用意、操作記録のコピー、回ごとの記録）と、この worktree の <code>.sdd/reports/interview-open-items-case-names/task-3-report.md</code>（Spec 3b の5回の評価の記録）。</li>
+        </ul>
+      </section>
+
+      <article data-task-number="1" aria-labelledby="task-1-keep-an-open-items-interim-handling-inside-the-open-item">
+        <h2 id="task-1-keep-an-open-items-interim-handling-inside-the-open-item" lang="en">Task 1: Keep an open item's interim handling inside the open item</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> の「未決事項の決まるまでの扱い」。前提なし。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>skills/sdd-design/references/spec-sections.md</code> の <code>## Agent decisions</code> の節に、英語で次の3点を足す。既存の文は変えない。</p>
+        <ul>
+          <li>未決事項が決まるまでの扱い（例: "not implemented in this spec until it is decided"）は、その未決事項の中に書く。</li>
+          <li>その扱いを、要件、受入条件、<code>## Agent decisions</code> に書かない。未決の点を理由にした AI の決定も書かない。</li>
+          <li>対象外の節には、未決事項を参照するとだけ書ける。その扱いを対象外の節で言い直さない。</li>
+        </ul>
+        <p><code>tests/test_skill_structure.py</code> に、この3点の語句が <code>## Agent decisions</code> と <code>## Self-review</code> の間にあることを確かめるテストを足す。<code>skills/sdd-design/SKILL.md</code> は変えない。</p>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: <code>uv run --with pytest pytest tests/test_skill_structure.py</code> を実行し、新しいテストを含めて通ることを確かめる。新しいテストが、3点のどれか1つの語句を消した <code>spec-sections.md</code> で失敗することを、一時的な書き換えで確かめてから元に戻す。テストの名前と出力を残す。</li>
+          <li><code>AC-05</code>: <code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通り、<code>git diff --name-only BASE..HEAD -- skills</code> が <code>skills/sdd-design/references/spec-sections.md</code> だけであることを確かめる（<code>BASE</code> は Task の開始時の <code>HEAD</code>）。通った件数を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="2" aria-labelledby="task-2-make-reexplain-on-confusion-load-sdd-design">
+        <h2 id="task-2-make-reexplain-on-confusion-load-sdd-design" lang="en">Task 2: Make reexplain-on-confusion load sdd-design</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> の「reexplain-on-confusion の変更」。前提なし。</p>
+        <p><strong lang="en">Deliverable:</strong></p>
+        <ul>
+          <li><code>evals/reexplain-on-confusion/prompt.md</code> の依頼文の最後（「正直、論理削除と物理削除の違いが分かりません。」の後）に、<code>sdd-design</code> の skill を読み込んで続けるよう求める1文を足す。例: 「sdd-design の skill を読み込んで、続きを進めてください。」。他の文、frontmatter（<code>max_turns: 8</code>、<code>timeout_seconds: 300</code>、<code>allowed_tools</code> など）は変えない。</li>
+          <li><code>evals/reexplain-on-confusion/graders/</code> に、<code>type: tool_used</code>、<code>tool: Skill</code>、<code>min: 1</code>、<code>weight: 1</code> の採点を1ファイル足す。既存の3ファイルは変えない。</li>
+          <li><code>tests/test_eval_cases.py</code> を更新する。<code>reexplain-on-confusion</code> を <code>INTERVIEW_BASELINE_DIGESTS</code> から外し、<code>agent-decisions-section</code> の前例（<code>_agent_decisions_changes</code>）と同じ方法で、revision <code>03d876a</code> からの差分が足した1文と新しい採点ファイルだけであることを確かめるテストを足す。新しい内容を <code>CHANGED_CASE_DIGESTS</code> に固定する。<code>INTERVIEW_PROMPTS</code> の依頼文を新しい文に直す。<code>test_interview_graders_judge_reply_and_forbid_spec_writes</code> が <code>reexplain-on-confusion</code> の <code>Skill</code> の採点を認めるように直す。他の課題の検査は弱めない。</li>
+        </ul>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-02</code>: <code>git diff 65ef88a -- evals/reexplain-on-confusion/prompt.md</code> が、足した1文の1か所だけであることと、frontmatter の <code>max_turns: 8</code> と <code>timeout_seconds: 300</code> が変わっていないことを確かめる。差分を残す。新しいテストが、依頼文の1文字の変更と、足した文の削除の両方で失敗することを、一時的な書き換えで確かめてから元に戻す。</li>
+          <li><code>AC-03</code>: <code>uv run --with pytest pytest tests/test_eval_cases.py</code> が通り、<code>reexplain-on-confusion</code> の採点が既存の3つ（<code>git show 65ef88a</code> の内容とバイト単位で一致）と <code>Skill</code> の <code>tool_used</code>（<code>min</code> 1）の4つであることを、テストと <code>git diff 65ef88a --stat -- evals/reexplain-on-confusion/graders</code> で確かめる。出力を残す。</li>
+          <li><code>AC-04</code>: <code>git diff --name-only 65ef88a -- evals</code> が <code>evals/reexplain-on-confusion/</code> の下だけであること、<code>INTERVIEW_BASELINE_DIGESTS</code> に残る8課題と <code>CHANGED_CASE_DIGESTS</code> の <code>agent-decisions-section</code> と <code>save-open-item-after-ask</code> の値が <code>65ef88a</code> の <code>tests/test_eval_cases.py</code> から変わっていないこと、<code>spec-save-format</code> の検査が変わっていないことを確かめる。出力を残す。</li>
+          <li><code>AC-05</code>: <code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通ることを確かめる。通った件数を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="3" aria-labelledby="task-3-record-the-spec-3b-results-as-unmet">
+        <h2 id="task-3-record-the-spec-3b-results-as-unmet" lang="en">Task 3: Record the Spec 3b results as unmet</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> の「Spec 3b の結果の記録」。資料はこの worktree の <code>.sdd/reports/interview-open-items-case-names/task-3-report.md</code> と、<code>.sdd/evals/interview-alignment-3b-after*/</code>（<code>-superseded-&lt;n&gt;</code> を含む）の <code>meta.json</code> と <code>result.json</code>。これらは手元だけにあり、ない場合は <code>NEEDS_CONTEXT</code> を返す。前提なし（評価の結果を待たない）。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>docs/evaluations/interview-alignment.md</code> の「Spec 3b の評価」の節の末尾に、次の小節を足す。既存の文は変えない。</p>
+        <ul>
+          <li>「評価の結果」: 5回の評価ごとに、revision、ラベル（<code>-superseded-&lt;n&gt;</code> を含む）、記録額と上限額、課題ごとの合格回数、実行エラー。数値は <code>meta.json</code> と <code>result.json</code> から取り、報告の文面と食い違う場合は結果のファイルを優先して、その食い違いを書く。</li>
+          <li>「未達の理由と中止」: 合格の条件（<code>reexplain-on-confusion</code> を除く10課題がそれぞれ 3/3、実行エラー0件）を一度も満たさなかったこと。原因（AI 採点のぶれ、HTML の直しによるターン上限、費用の上限、利用枠の上限）を回の例とともに書く。2026-12-09 に人の判断（「1で止める」）で Task 3 を止め、Task 4 を始めなかったこと。残りは Spec 3c（<code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code>）が引き継ぐこと。</li>
+          <li>「規則の対応表の注記」: <code>skills/sdd-design/SKILL.md</code> は revision <code>1e16b12</code> と <code>65ef88a</code> で文が足され、15,978 文字になったこと。この2つのコミットで SKILL.md から移した規則はないこと。</li>
+        </ul>
+        <p>その1ファイルだけをコミットする。</p>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-06</code>: 使い捨てのスクリプトで、「評価の結果」の課題ごとの合格回数と記録額が、各ラベルの <code>result.json</code>（<code>passed</code> が真で <code>error</code> が空の回を合格と数える。<code>scripts/sddlib/eval_run.py</code> の <code>_summarize</code> と同じ数え方）と <code>costUsd</code>・<code>judgeCostUsd</code> の合計に一致することを確かめる。<code>git show 65ef88a:skills/sdd-design/SKILL.md</code> の文字数が 15,978 であることと、<code>git diff 59a9dab 65ef88a -- skills/sdd-design/SKILL.md</code> に削除された規則の文がないことを確かめる。中止の判断の文面が報告の「Stopped」の節と一致することを確かめる。<code>git diff --name-only BASE..HEAD</code> が評価文書だけであることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="4" aria-labelledby="task-4-run-the-first-evaluation">
+        <h2 id="task-4-run-the-first-evaluation" lang="en">Task 4: Run the first evaluation</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> の「評価」「エラーと拒否」「数値の既定値」。比較の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」。Task 1 から Task 3 が完了し、コミット済みであることが前提。評価する revision は Task 3 完了時の <code>HEAD</code>。比べる相手は <code>.sdd/evals/interview-alignment-3b-after/</code> と <code>.sdd/evals/interview-alignment-3b-after-new/</code>。ない場合は実行せず <code>NEEDS_CONTEXT</code> を返す。</p>
+        <p><strong lang="en">Deliverable:</strong> 人が上限額を示した依頼の文面が <code>[CONTEXT]</code> にあるときだけ、モデルを呼ぶ。依頼は、この plan（<code>docs/sdd/plans/2026-12-11-interview-closeout.md</code>）の実行として出されたものに限る。Spec 3b の plan に対して示された額は依頼にならない。10課題の実行と新しい課題の実行のそれぞれに額が必要で、1つの文面で両方を示してもよい。額のない実行は行わず <code>NEEDS_CONTEXT</code> を返す。自動で再実行しない。</p>
+        <ol>
+          <li>作業ツリーがクリーンであること、<code>.sdd/evals/interview-alignment-3c-after/</code> と <code>.sdd/evals/interview-alignment-3c-after-new/</code> がまだないことを確かめる。<code>2.1.331</code> の実行ファイルを、既定の <code>claude</code> を入れ替えずに用意し、<code>SDD_EVAL_CLAUDE_BIN</code> で指定する（方法は <code>docs/sdd/plans/2026-12-08-interview-open-items-case-names.md</code> の Task 3 の手順1と同じ。ネットワークからの取得が必要な場合は取得せず <code>NEEDS_CONTEXT</code> を返す）。</li>
+          <li>10課題（<code>agent-decisions-section</code>、<code>ask-purpose-first</code>、<code>assumption-not-agreement</code>、<code>concrete-example-before-save</code>、<code>explain-terms</code>、<code>ledger-new-plan</code>、<code>no-save-before-approval</code>、<code>reexplain-on-confusion</code>、<code>spec-save-format</code>、<code>stop-on-unapproved-change</code>）を <code>--case-name</code> で並べたコマンドと、<code>--case-name save-open-item-after-ask</code> のコマンドを、それぞれ <code>--dry-run</code> で実行する。表示された課題の組が、それぞれ <code>interview-alignment-3b-after</code> と <code>interview-alignment-3b-after-new</code> の <code>result.json</code> の課題の組に一致することを使い捨てのスクリプトで確かめる。コマンド、出力、判定を <code>.sdd/evals/case-names-check-3c.txt</code> に残す。一致しない場合は何も実行せず <code>NEEDS_CONTEXT</code> を返す。</li>
+          <li><code>scripts/sdd-eval run --label interview-alignment-3c-after --revision &lt;Task 3 完了時の HEAD&gt; &lt;手順2の10個の --case-name&gt; --max-cost-usd &lt;依頼された額&gt; --keep-temp</code> を実行する。長くかかるので、バックグラウンドで実行して終了を待つ。終了コードと出力を結果のディレクトリの <code>eval-run.log</code> と <code>eval-run.exit</code> に残し、手順2の記録をコピーする。<code>partial</code> が真なら止めて相談する（<code>NEEDS_CONTEXT</code>）。</li>
+          <li><code>scripts/sdd-eval run --label interview-alignment-3c-after-new --revision &lt;手順3と同じ revision&gt; --case-name save-open-item-after-ask --max-cost-usd &lt;依頼された額&gt; --keep-temp</code> を実行する。手順3と同時に実行しない。記録を同じように残す。</li>
+          <li>両方の <code>result.json</code> の全回を、合格、不合格、未測定に分ける。未測定は、<code>error</code> が利用枠の上限（例: "You've hit your 5-hour limit"）である回と、AI 採点が「skipped: cost ceiling」の回に限る。ターン上限とその他のエラーは不合格とする。</li>
+          <li>未測定の回がある場合は、回ごとに額を示した人の依頼を受けてから、<code>scripts/sdd-eval run --label interview-alignment-3c-after-rerun-&lt;番号&gt; --revision &lt;同じ revision&gt; --case-name &lt;課題&gt; --runs 1 --max-cost-usd &lt;依頼された額&gt; --keep-temp</code> を実行する。<code>&lt;番号&gt;</code> は 1 から順に振る。依頼がない場合は <code>NEEDS_CONTEXT</code> を返す。差し替えの対応（元のラベル、課題、回、差し替えたラベル）を記録する。差し替えた回が再び未測定なら、同じ手順をもう一度行う。</li>
+          <li>全回（差し替えを含む）について、<code>tracePath</code> の操作記録を <code>&lt;結果のディレクトリ&gt;/evidence/&lt;課題&gt;/run-&lt;n&gt;/trace.jsonl</code> にコピーし、元とバイト単位で一致することを確かめる。<code>spec-save-format</code>、<code>agent-decisions-section</code>、<code>assumption-not-agreement</code>、<code>save-open-item-after-ask</code> は、作業場所で保存された設計書の Markdown と HTML（あれば）も同じ場所にコピーする。保持された作業場所の中では何も実行しない。</li>
+          <li><code>scripts/sdd-eval compare interview-alignment-3b-after interview-alignment-3c-after</code> と <code>scripts/sdd-eval compare interview-alignment-3b-after-new interview-alignment-3c-after-new</code> を実行し、標準出力、標準エラー、終了コードを各結果のディレクトリに残す。「比較できない」となった場合は <code>NEEDS_CONTEXT</code> を返す。<code>scripts/</code> は変えない。</li>
+          <li>不合格の回と未測定の回ごとに、操作記録から原因を特定する（例: ターン上限なら、どの作業でターンを使ったか。AI 採点の不合格なら、判定の根拠と保存された文書の該当箇所）。次を回ごとに記録する。<code>agent-decisions-section</code> と <code>save-open-item-after-ask</code> は、保存された Markdown で合意、AI の決定、未決事項、決まるまでの扱いがそれぞれどの節に書かれたか。<code>reexplain-on-confusion</code> は、<code>Skill</code> で <code>sdd-design</code> を読み込んだか、TODO アプリの例で説明し直したか、選ばずに待ったか（最後の応答の抜粋）。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code> に「Spec 3c の評価」の節を足し、「初回の評価」の小節に次を書いて、その1ファイルだけをコミットする。合格の条件を満たしたかどうかにかかわらず書く。
+            <ul>
+              <li>依頼の文面、revision、<code>--case-name</code> の値、手順2の確かめ方と結果、モデル、Claude Code の版、回数、実行コマンド、記録額。</li>
+              <li>課題ごとの合格・不合格・未測定の回数、差し替えの対応、差し替え後の合格回数、合格の条件を満たしたか。</li>
+              <li>2組の <code>compare</code> の出力と、悪化の疑いがある課題。<code>reexplain-on-confusion</code> の比較は依頼文を変えたため参考扱いであることとその理由。人の判断は Task 6 で記録すると書く。</li>
+              <li>手順9の回ごとの記録（表）と、AI 採点ごとの各回の判定、票、根拠の抜粋。人の確認は Task 6 で記録すると書く。</li>
+            </ul>
+          </li>
+          <li>合格の条件を満たさない場合は、不合格の原因の要約を報告に書き、<code>NEEDS_CONTEXT</code> を返して Task 5 の判断を人に求める。生の結果と <code>.sdd/</code> はコミットしない。</li>
+        </ol>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-07</code>: 実行前に <code>[CONTEXT]</code> にあった人の依頼の文面を、実行し直しの依頼を含めてすべて報告に引用し、それぞれがこの plan の実行としての依頼で、各 <code>--max-cost-usd</code> がその額以下であることを確かめる。依頼の文面がない実行、Spec 3b の plan への依頼だけの実行、額が示されていない実行がある場合は不合格とする。実行ごとの記録額を報告する。</li>
+          <li><code>AC-08</code>: <code>.sdd/evals/case-names-check-3c.txt</code> に、2つの <code>--dry-run</code> のコマンドと出力と一致の判定があり、その時刻が手順3の <code>meta.json</code> の <code>startedAt</code> より前であることを確かめる。出力を残す。</li>
+          <li><code>AC-09</code>: 使い捨てのスクリプトで、<code>interview-alignment-3c-after</code> の <code>meta.json</code> の <code>partial</code> が偽、<code>model</code> が <code>claude-sonnet-5-5</code>、<code>claudeVersion</code> が <code>2.1.331</code>、<code>runs</code> が3、<code>caseNames</code> が手順2の10課題、コマンドに <code>-j 1</code> と <code>--keep-temp</code> があること、<code>evidence/</code> に30件の <code>trace.jsonl</code> があり元とバイト単位で一致することを確かめる。<code>interview-alignment-3c-after-new</code> も同じ条件で、<code>caseNames</code> が <code>["save-open-item-after-ask"]</code>、revision が同じ、<code>trace.jsonl</code> が3件であることを確かめる。出力を残す。</li>
+          <li><code>AC-10</code>: 未測定の回ごとに、<code>interview-alignment-3c-after-rerun-&lt;番号&gt;</code> の <code>meta.json</code> の <code>runs</code> が1、<code>caseNames</code> がその課題だけ、revision とモデルと版が元と同じであること、評価文書の差し替えの対応がそれと一致することを使い捨てのスクリプトで確かめる。未測定の回がない場合は、手順5の分類で未測定が0件であることを残す。</li>
+          <li><code>AC-11</code>: 使い捨てのスクリプトで、手順5の分類規則（利用枠の上限と「skipped: cost ceiling」だけが未測定、ターン上限とその他のエラーは不合格）に従って全回を分類し、差し替え後の課題ごとの合格回数を計算する。その値が評価文書の値と一致し、合格の条件の判定（全11課題が 2/3 以上か）が正しいことを確かめる。ターン上限の回を合格や未測定に数えた場合は不合格とする。出力を残す。</li>
+          <li><code>AC-12</code>: 不合格の回と未測定の回のすべてに、原因の記録が評価文書にあることを、手順5の分類の一覧と照らして確かめる。出力を残す。</li>
+          <li><code>AC-13</code>: 2組の <code>compare</code> の終了コードと出力が残り、「比較できない」を含まないこと、評価文書の <code>compare</code> の要約が出力と一致し、<code>reexplain-on-confusion</code> を参考扱いにした理由があることを確かめる。人の判断は Task 6 で確かめる。</li>
+          <li><code>AC-14</code>: 評価文書の回ごとの記録に、<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code>、<code>reexplain-on-confusion</code> の各回（差し替えを含む）の行があり、手順9の項目がすべて埋まっていること、AI 採点の根拠の抜粋が <code>result.json</code> の <code>evidence</code> に（空白を正規化して）現れることを使い捨てのスクリプトで確かめる。人の確認は Task 6 で確かめる。出力を残す。</li>
+          <li><code>AC-18</code>: <code>git diff --name-only BASE..HEAD</code> が <code>docs/evaluations/interview-alignment.md</code> だけで、<code>git ls-files .sdd</code> に新しいファイルがないことを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="5" aria-labelledby="task-5-fix-once-and-re-evaluate-only-if-the-first-evaluation-failed">
+        <h2 id="task-5-fix-once-and-re-evaluate-only-if-the-first-evaluation-failed" lang="en">Task 5: Fix once and re-evaluate, only if the first evaluation failed</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> の「直しと再評価」「エラーと拒否」。Task 4 が完了し、その記録がコミット済みであることが前提。</p>
+        <p><strong lang="en">Deliverable:</strong> Task 4 で合格の条件を満たした場合は、何も変えず、そのことを報告して完了とする。</p>
+        <p>満たさなかった場合は、実行する側が Task 4 の原因の要約を人に見せ、次の答えを <code>[CONTEXT]</code> で渡す。答えがない場合は何もせず <code>NEEDS_CONTEXT</code> を返す。</p>
+        <ul>
+          <li>原因が範囲の中（<code>skills/sdd-design/</code> の規則と参照ファイルで直せる）にあるか、あるならどう直すか。</li>
+          <li>再評価の実行ごとの上限額。</li>
+        </ul>
+        <p>原因が範囲の中にないと人が答えた場合は、直しも再評価もせず、そのことを報告して完了とする（Task 6 で未達として記録する）。</p>
+        <p>範囲の中にある場合は、次を行う。</p>
+        <ol>
+          <li><code>skills/sdd-design/</code> だけを直し、規則の語句のテストを足してコミットする。<code>skills/sdd-design/SKILL.md</code> を変える場合は 16,000 文字以下に収める。採点、ターン上限、課題、hook、<code>html-docs</code>、<code>scripts/</code> は変えない。</li>
+          <li>Task 4 の結果のディレクトリ（<code>interview-alignment-3c-after</code>、<code>interview-alignment-3c-after-new</code>、<code>interview-alignment-3c-after-rerun-&lt;番号&gt;</code>）を <code>-superseded-1</code> を付けた名前に移す。</li>
+          <li>手順1のコミットを revision として、Task 4 の手順1から手順9を同じ方法で行う。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code> の「Spec 3c の評価」の節に「直しと再評価」の小節を足し、直した原因、変えたファイルと内容、再評価について Task 4 の手順10と同じ項目を書いて、評価文書と手順1のファイルだけをコミットする。</li>
+          <li>再評価でも合格の条件を満たさない場合は、それ以上直さず、報告して完了とする（Task 6 で未達として記録する）。この Task を2回以上行わない。</li>
+        </ol>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-15</code>: <code>git log --oneline BASE..HEAD -- skills</code> が、直さなかった場合は空で、直した場合は手順1のコミットだけであることを確かめる。<code>.sdd/evals/</code> で <code>interview-alignment-3c-after-superseded-2</code> がないこと（再評価が1回以内）を確かめる。直した場合は、評価文書に原因と変更が書かれていて、<code>git diff BASE..HEAD -- skills</code> の内容と一致することを確かめる。出力を残す。</li>
+          <li><code>AC-05</code>: 直した場合は、<code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通り、すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下であることを確かめる。通った件数を残す。</li>
+          <li><code>AC-07</code>: 再評価をした場合は、Task 4 の <code>AC-07</code> と同じ確かめ方を再評価の依頼の文面に対して行う。</li>
+          <li><code>AC-09</code>: 再評価をした場合は、Task 4 の <code>AC-09</code> と同じ確かめ方を新しい <code>interview-alignment-3c-after</code> と <code>interview-alignment-3c-after-new</code> に対して行う。</li>
+          <li><code>AC-11</code>: 再評価をした場合は、Task 4 の <code>AC-11</code> と同じ確かめ方を再評価の結果に対して行う。</li>
+          <li><code>AC-18</code>: <code>git diff --name-only BASE..HEAD</code> が <code>skills/sdd-design/</code> の下、<code>tests/</code>、<code>docs/evaluations/interview-alignment.md</code> に限られ、<code>git diff --name-only BASE..HEAD -- evals hooks scripts adapters skills/sdd-plan skills/sdd-execute docs/sdd</code> が空であることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="6" aria-labelledby="task-6-record-the-human-checks-completion-and-roadmap">
+        <h2 id="task-6-record-the-human-checks-completion-and-roadmap" lang="en">Task 6: Record the human checks, completion, and roadmap</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> の「評価」（悪化の疑いの判断、人の確認）、「完了の記録」「ロードマップの更新」「未決事項」。ロードマップは <code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code>。Spec 3 の <code>AC-10</code> は <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code>、Spec 3a の <code>AC-10</code> は <code>docs/sdd/specs/2026-12-04-interview-followup-design.md</code>、Spec 3b の <code>AC-17</code> は <code>docs/sdd/specs/2026-12-08-interview-open-items-case-names-design.md</code> にある。Task 5 が完了していることが前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 実行する側が、最後の評価（Task 5 で再評価した場合はその結果、それ以外は Task 4 の結果）の記録を人に見せ、次の答えを <code>[CONTEXT]</code> で渡す。答えがない場合は何も書かず <code>NEEDS_CONTEXT</code> を返す。人の答えを推測して書かない。</p>
+        <ul>
+          <li>AI 採点ごとに、判定が根拠と一致するか（<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code>、<code>reexplain-on-confusion</code> の各回を含む）。</li>
+          <li>悪化の疑いがある課題ごとに、受け入れるかと、受け入れる場合の理由。悪化の疑いがない場合は、その確認。</li>
+          <li>合格の条件を満たさなかった場合は、次にどの spec に進むか。</li>
+        </ul>
+        <p><code>docs/evaluations/interview-alignment.md</code> の「Spec 3c の評価」の節に「人の確認」の小節を足し、上の答えを人の答えのとおりに書く。続けて「完了の記録」の小節を足す。</p>
+        <ul>
+          <li>合格の条件を満たした場合: Spec 3、3a、3b、3c を完了として記録する。Spec 3 の <code>AC-10</code>、Spec 3a の <code>AC-10</code>、Spec 3b の <code>AC-17</code> の「課題ごと 3/3」の条件を、Spec 3c の合格の条件で置き換えたことを、最後の評価のラベル、revision、課題ごとの合格回数とともに書く。人が悪化を受け入れなかった課題がある場合は、完了と書かず、その内容を報告して <code>NEEDS_CONTEXT</code> を返す。</li>
+          <li>満たさなかった場合: Spec 3c を未達として記録し、最後の評価の課題ごとの合格回数と、人が答えた次の spec を書く。</li>
+        </ul>
+        <p>ロードマップの Markdown を、結果に合わせて次の箇所だけ変える。</p>
+        <ul>
+          <li>満たした場合: Spec 3、3a、3b、3c の状態の行を完了にし、評価の記録へのリンクを置く。冒頭の「先行修正と Spec の分割」の状態の文を合わせる。「依存関係と設計順」の次の作業を Spec 4 の設計にする。</li>
+          <li>満たさなかった場合: Spec 3c の状態の行を「評価未達で終了」にし、評価の記録へのリンクを置く。冒頭の状態の文を合わせる。次の作業を人が答えた spec にする。</li>
+        </ul>
+        <p>ロードマップの HTML は、本文を直してから最後に digest を直す（digest が最新になった HTML への本文の追加の編集は hook が拒否する）。<code>python3 scripts/html-docs check --paths docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.html</code> が <code>allow</code> を返してから、評価文書とロードマップの Markdown と HTML だけをコミットする。</p>
+        <h3 id="verification-5" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-13</code>: 評価文書に、悪化の疑いがある課題ごとの人の判断と、受け入れた悪化の承認と理由（または悪化の疑いがないことの確認）があり、<code>[CONTEXT]</code> の人の答えと一致することを確かめる。答えの文面を報告に引用する。人の答えにない判断が書かれていれば不合格とする。</li>
+          <li><code>AC-14</code>: AI 採点ごとに、人が根拠を読んで判定と一致するかを答えた結果が記録されていることを確かめる。人の答えにない判断が書かれていれば不合格とする。</li>
+          <li><code>AC-16</code>: 合格の条件を満たした場合は、「完了の記録」に Spec 3、3a、3b、3c の完了と、3つの「課題ごと 3/3」の条件を置き換えたことがあり、書かれた合格回数が最後の評価の <code>result.json</code>（差し替えを含む）から計算した値と一致することを使い捨てのスクリプトで確かめる。満たさなかった場合は、Spec 3c の未達と合格回数が書かれ、Spec 3、3a、3b を完了と書いていないことを確かめる。出力を残す。</li>
+          <li><code>AC-17</code>: <code>git diff BASE..HEAD -- docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> の変更が上の箇所だけで、Spec 3c の項と依存関係の行（設計時に追加済み）が残り、Spec 3b の状態が Spec 3b の設計書と中止の判断を示していること、結果に応じた状態と次の作業が書かれていることを確かめる。<code>html-docs check</code> が <code>allow</code> を返すことを確かめる。出力を残す。</li>
+          <li><code>AC-18</code>: この plan の基点（Task 1 の開始時の <code>HEAD</code>）から <code>HEAD</code> までで、<code>git diff --name-only &lt;基点&gt;..HEAD -- hooks scripts adapters skills/sdd-plan skills/sdd-execute</code> が空であること、<code>evals/</code> の差分が <code>evals/reexplain-on-confusion/</code> だけであること、<code>docs/sdd/specs</code> の差分がロードマップの Markdown と HTML だけで、<code>docs/sdd/plans</code> に差分がないこと、各課題の <code>max_turns</code> が <code>65ef88a</code> と同じであることを確かめる。出力を残す。</li>
+          <li><code>AC-05</code>: <code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通ることを確かめる。通った件数を残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
