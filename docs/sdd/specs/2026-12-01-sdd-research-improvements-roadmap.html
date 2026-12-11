@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:c198576e00008c812cbf78794df6a5a92adcd0a18eb8f895b113d32ddc784732">
+  <meta name="sdd-source-digest" content="sha256:dcd56ef2123fad77effcba44f8958efceb6bd5f11e955a55f6cc3df4aad6c341">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -96,7 +96,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は設計書を作成済み。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は設計書を承認済み。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -151,7 +151,7 @@
           <ul>
             <li>目的と範囲: Spec 3b の評価で残った問題を締めくくる。未決事項が決まるまでの扱いを未決事項の中だけに書く規則を足し、<code>reexplain-on-confusion</code> で <code>sdd-design</code> を読み込ませ、合格の条件を各課題 2/3 以上に変えて全11課題を評価する。Spec 3b の結果を未達として記録する。</li>
             <li>完了の目安: 全11課題がそれぞれ 2/3 以上合格する。直しと再評価は1回まで。合格したら Spec 3、3a、3b、3c をまとめて完了として記録する。</li>
-            <li>状態: <a href="2026-12-11-interview-closeout-design.md">Spec 3c の設計書</a>を作成した。</li>
+            <li>状態: <a href="2026-12-11-interview-closeout-design.md">Spec 3c の設計書</a>を作成し、承認済み。</li>
           </ul>
         </section>
         <section>
