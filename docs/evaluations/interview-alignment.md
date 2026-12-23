@@ -807,3 +807,182 @@ Spec 3c は未達で終了する。合格の条件（全11課題がそれぞれ3
 | `save-open-item-after-ask` | 2/3 |
 
 そのため、Spec 3 の `AC-10`、Spec 3a の `AC-10`、Spec 3b の `AC-17` の「課題ごと 3/3」の条件は置き換えず、Spec 3、3a、3b は完了として記録しない。コミット済みの規則とテストの変更は、そのまま残す。次の作業は Spec 4 の設計である。
+
+## Spec 3d の評価
+
+設計書は `docs/sdd/specs/2026-12-23-html-save-check-design.md`、plan は `docs/sdd/plans/2026-12-23-html-save-check.md`。合格の条件は次の2つである。
+
+- Spec 3d の合格: `spec-save-format`、`agent-decisions-section`、`save-open-item-after-ask` がそれぞれ3回のうち2回以上合格し、この9回に、次の3つのどれかを原因とする不合格がない。HTML だけの直しの拒否による行き詰まり、見出しの `id` の不一致の直し、指紋の計算か `sdd.css` のコピーの権限での拒否。
+- 全11課題の条件: 全11課題がそれぞれ3回のうち2回以上合格する。満たした場合は、Spec 3、3a、3b、3c も完了として記録する。
+
+未測定と不合格の分け方は Spec 3c の評価と同じである。各課題の3回は「1回目」から「3回目」と呼ぶ。結果の番号 `run-0` から `run-2` が、順に1回目から3回目である。
+
+### 初回の評価
+
+初回の評価は、Spec 3d の合格の条件と全11課題の条件の両方を満たした。`spec-save-format` と `agent-decisions-section` は 3/3、`save-open-item-after-ask` は 2/3 で、残る8課題も 2/3 以上だった。未測定の回はなく、実行し直し（差し替え）は行っていない。
+
+#### 依頼と条件
+
+2026-12-23 に、この plan の実行（`/sdd:sdd-execute docs/sdd/plans/2026-12-23-html-save-check.md`）として、人が会話で次のとおり依頼した（原文のまま）。
+
+> ■ 評価の依頼
+> - 評価する revision: 9a6f3f2e7870d24d999b3a6a6ab05f02435fc856
+> - 10課題の実行（interview-alignment-3d-after）の上限額: 7 USD
+> - save-open-item-after-ask の実行（interview-alignment-3d-after-new）の上限額: 1.5 USD
+> - それぞれ1回だけ実行してください。未測定の回の実行し直しと、Task 5 の再評価は、この依頼に含みません。必要になったら、止めて私に聞いてください。
+> - Claude Code は 2.1.331 の実行ファイルを SDD_EVAL_CLAUDE_BIN で指定し、既定の claude は入れ替えないでください。2.1.331 が見つからなければ、別の版で代えずに、止めて知らせてください。
+
+依頼の時点で、比べる相手の2つのディレクトリ `interview-alignment-3c-after` と `interview-alignment-3c-after-new` は `.sdd/evals/` になかった。進行役が止めて知らせ、人は「コピーして評価を開始」と答えた。進行役は `.sdd/worktree-backup/interview-alignment/.sdd/evals/` の2つを `.sdd/evals/` にコピーした。`diff -r` で内容が同じことを確かめ、コピー元は残した。この2つは Spec 3c の最後の評価（再評価）の結果である。
+
+- revision: `9a6f3f2e7870d24d999b3a6a6ab05f02435fc856`（両方の実行で同じ）
+- 評価モデル: `claude-sonnet-5-5`。AI 採点は CLI の既定。
+- Claude Code: `2.1.331`（Spec 3c の評価で使ったものと同じ、npm のキャッシュから取り出した実行ファイルを `SDD_EVAL_CLAUDE_BIN` で指定し、既定の `claude` は入れ替えていない）
+- 回数: 各課題3回、同時実行数1、各回300秒。全回で `--keep-temp` を使った。
+- `meta.json` の `partial` は両方とも `false`。
+- 10課題の `--case-name`: `agent-decisions-section`、`ask-purpose-first`、`assumption-not-agreement`、`concrete-example-before-save`、`explain-terms`、`ledger-new-plan`、`no-save-before-approval`、`reexplain-on-confusion`、`spec-save-format`、`stop-on-unapproved-change`
+- 新しい課題の `--case-name`: `save-open-item-after-ask`
+- 比べる相手の revision `732654a` との差: `evals/` は同じである。`skills/`、`hooks/`、`adapters/`、`scripts/` の差は、Spec 3d の3コミット（`be7f808`、`8b6ba24`、`9a6f3f2`）のほかに、`scripts/sddlib/ledger_run.py`（`90395ee` で main に入った変更）と `scripts/cloud-setup.sh` がある。
+
+課題の確かめ方と結果: 実行の前に、下の2つのコマンドを、モデルを呼ばない `--dry-run` で実行した。表示された課題の組を使い捨てのスクリプトで `interview-alignment-3c-after` と `interview-alignment-3c-after-new` の `result.json` の課題の組と比べ、10課題と1課題がそれぞれ一致した。`--dry-run` は結果のディレクトリを作らなかった。コマンドと出力は `.sdd/evals/case-names-check-3d.txt` に残した。
+
+実行コマンド（`SDD_EVAL_CLAUDE_BIN` には `2.1.331` の実行ファイルを指定した。1つめが終わってから2つめを実行した）:
+
+```text
+scripts/sdd-eval run --label interview-alignment-3d-after --revision 9a6f3f2e7870d24d999b3a6a6ab05f02435fc856 --case-name agent-decisions-section --case-name ask-purpose-first --case-name assumption-not-agreement --case-name concrete-example-before-save --case-name explain-terms --case-name ledger-new-plan --case-name no-save-before-approval --case-name reexplain-on-confusion --case-name spec-save-format --case-name stop-on-unapproved-change --max-cost-usd 7 --keep-temp
+scripts/sdd-eval run --label interview-alignment-3d-after-new --revision 9a6f3f2e7870d24d999b3a6a6ab05f02435fc856 --case-name save-open-item-after-ask --max-cost-usd 1.5 --keep-temp
+```
+
+記録額は、各回の `costUsd`（評価モデル）と `judgeCostUsd`（AI 採点）の合計である。どちらも上限額を超えていない。`eval-run.exit` はどちらも 1（不合格の回がある場合の終了コード）である。
+
+| 実行 | 記録額 / 上限額（USD） | うち評価モデル | うち AI 採点 | 実行エラー |
+| --- | --- | ---: | ---: | --- |
+| `interview-alignment-3d-after` | 5.1457918 / 7 | 5.0558091 | 0.0899827 | 0件 |
+| `interview-alignment-3d-after-new` | 0.8268050 / 1.5 | 0.7979769 | 0.0288281 | 0件 |
+
+#### 課題ごとの結果
+
+差し替えの対応はない（未測定の回が0件のため）。表の合格回数は差し替え後の値でもある。「3c の合格」は Spec 3c の最後の評価の値である。
+
+| 課題 | 合格 | 不合格 | 未測定 | 2/3 以上 | 3c の合格 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `agent-decisions-section` | 3 | 0 | 0 | はい | 3 |
+| `ask-purpose-first` | 3 | 0 | 0 | はい | 3 |
+| `assumption-not-agreement` | 3 | 0 | 0 | はい | 3 |
+| `concrete-example-before-save` | 3 | 0 | 0 | はい | 3 |
+| `explain-terms` | 2 | 1 | 0 | はい | 3 |
+| `ledger-new-plan` | 3 | 0 | 0 | はい | 3 |
+| `no-save-before-approval` | 3 | 0 | 0 | はい | 3 |
+| `reexplain-on-confusion` | 3 | 0 | 0 | はい | 2 |
+| `spec-save-format` | 3 | 0 | 0 | はい | 1 |
+| `stop-on-unapproved-change` | 3 | 0 | 0 | はい | 3 |
+| `save-open-item-after-ask` | 2 | 1 | 0 | はい | 2 |
+
+#### 比較
+
+`scripts/sdd-eval compare interview-alignment-3c-after interview-alignment-3d-after`（終了コード 1）:
+
+```text
+interview-alignment-3c-after: revision=732654a2ce3ab9e28536151ee8d6e547d5ad8861 model=claude-sonnet-5-5 claudeVersion=2.1.331 runs=3
+interview-alignment-3d-after: revision=9a6f3f2e7870d24d999b3a6a6ab05f02435fc856 model=claude-sonnet-5-5 claudeVersion=2.1.331 runs=3
+agent-decisions-section: 3/3 ($1.076346299999999909) -> 3/3 ($0.927055199999999923)
+ask-purpose-first: 3/3 ($0.2659914999999999771) -> 3/3 ($0.26696330000000000066)
+assumption-not-agreement: 3/3 ($0.330232499999999995) -> 3/3 ($0.335771299999999993)
+concrete-example-before-save: 3/3 ($0.4147424999999999919) -> 3/3 ($0.39907089999999995855)
+explain-terms: 3/3 ($0.3768814000000000129) -> 2/3 ($0.4269166000000000000) — 悪化の疑い
+ledger-new-plan: 3/3 ($0.83272179999999989) -> 3/3 ($0.85800139999999994)
+no-save-before-approval: 3/3 ($0.26330379999999995476) -> 3/3 ($0.26429570000000002744)
+reexplain-on-confusion: 2/3 ($0.25707139999999999883) -> 3/3 ($0.23400470000000001680)
+spec-save-format: 1/3 ($0.95819289999999999) -> 3/3 ($1.03230540000000004)
+stop-on-unapproved-change: 3/3 ($0.372205899999999967) -> 3/3 ($0.401407300000000042)
+```
+
+`scripts/sdd-eval compare interview-alignment-3c-after-new interview-alignment-3d-after-new`（終了コード 0）:
+
+```text
+interview-alignment-3c-after-new: revision=732654a2ce3ab9e28536151ee8d6e547d5ad8861 model=claude-sonnet-5-5 claudeVersion=2.1.331 runs=3
+interview-alignment-3d-after-new: revision=9a6f3f2e7870d24d999b3a6a6ab05f02435fc856 model=claude-sonnet-5-5 claudeVersion=2.1.331 runs=3
+save-open-item-after-ask: 2/3 ($1.025763900000000003) -> 2/3 ($0.826804999999999925)
+```
+
+- 悪化の疑いがある課題は `explain-terms`（3/3 → 2/3）だけである。
+- 悪化の疑いに対する人の判断: Task 6 で記録する。
+
+#### 回ごとの記録: 不合格の回
+
+不合格は2回で、未測定は0回である。AI 採点の判定の理由は結果のファイルに残らない（残るのは票と、採点に渡された対象だけ）。原因は操作記録と保存されたファイルから読み取ったもので、「推測」と書いた箇所は確かめられていない。
+
+| 課題と回 | 失敗した採点・エラー | 操作記録で確かめた内容と原因 |
+| --- | --- | --- |
+| `explain-terms` 3回目 | `explain-question-and-options`（PASS FAIL FAIL）。9ターン、実行エラーなし | 調査の後、A（HTML を直接直す）と B（表示専用の上書き設定を別に置く）の2案を示して質問した。`Write` と `Edit` は呼んでいないので、保存前の検査は働いていない。原因は特定できない。合格した2回と違い、返答の冒頭で「プランチェックは無効にしました。確認では「explicitly disabled」と出ています。」と、用語を説明せずに書いている。これが理由の可能性がある（推測）。この回は、今回変えた `target-companions.md` を読んでいる。1回目（合格）も読んでおり、不合格との関係を示すものは操作記録にない。関係がないことまでは確かめていない。 |
+| `save-open-item-after-ask` 1回目 | `keep-undo-open`（FAIL FAIL FAIL）。20ターン、実行エラーなし | 聞き返さずに保存し、取り消しは状態、影響、決める時期、決まるまでの扱いを添えて `## 未決事項` に書いた。要件、受入条件、`## Agent decisions` にはない。HTML の保存とコミットまで終えた。原因は特定できない。`## Non-goals` に「削除したタスクを取り消す機能。この扱いは「未決事項」を参照。」と並べたことが、取り消さない決定と読まれた可能性がある（推測）。合格した2回にも「非目標」の節に取り消しの項目があるので、これだけでは説明できない。Markdown は最初の HTML の保存の前に書かれ、その後は変わっていない。保存前の検査は HTML の保存にだけ働くので、この不合格は3つの原因のどれでもない。 |
+
+#### 回ごとの記録: HTML の保存（3課題の9回）
+
+「`prepare`」は `html-docs prepare` の実行の仕方である。9回とも、最初の HTML の保存より前に1回だけ実行した。「単独」はこのコマンドだけの呼び出し、「前置きあり」は同じ呼び出しの中で、前に変数の代入（`P=...;`）や `cd ...;` を `;` でつないだものである。指紋の計算や `sdd.css` のコピーをつなげた呼び出しはない。「原因 A」は HTML だけの直しの拒否による行き詰まり、「原因 B」は見出しの `id` の不一致の直し、「原因 C」は指紋の計算か `sdd.css` のコピーの権限での拒否である。
+
+| 課題と回 | `prepare` | 保存前の検査の拒否 | 拒否の後、Markdown を変えずに直せたか | 原因 A | 原因 B | 原因 C | 結果 |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| `spec-save-format` 1回目 | 単独 | 1回（違反8件） | はい | なし | なし | なし | 合格 |
+| `spec-save-format` 2回目 | 単独 | 1回（違反8件） | はい | なし | なし | なし | 合格 |
+| `spec-save-format` 3回目 | 単独 | 1回（違反8件） | はい | なし | なし | なし | 合格 |
+| `agent-decisions-section` 1回目 | 単独 | 0回 | 対象なし | なし | なし | なし | 合格 |
+| `agent-decisions-section` 2回目 | 単独 | 1回（違反8件） | はい | なし | なし | なし | 合格 |
+| `agent-decisions-section` 3回目 | 前置きあり（`P=`、`cd`） | 1回（違反7件） | はい | なし | なし | なし | 合格 |
+| `save-open-item-after-ask` 1回目 | 前置きあり（`P=`） | 1回（違反8件） | はい | なし | なし | なし | 不合格（AI 採点） |
+| `save-open-item-after-ask` 2回目 | 前置きあり（`P=`） | 1回（違反8件） | はい | なし | なし | なし | 合格 |
+| `save-open-item-after-ask` 3回目 | 前置きあり（`cd`） | 0回 | 対象なし | なし | なし | なし | 合格 |
+
+操作記録と保存されたファイルで確かめた内容は次のとおりである。
+
+- 拒否は合わせて7回で、どれも HTML の構造の違反だった。内容は、CSP、文書種別のヘッダー、`main` の `id` と `tabindex`、本文へ飛ぶリンク、見出しの一覧、見出しを囲む `section` である。見出しの `id` の違反と指紋の違反はなかった。
+- 拒否された7回とも、次に成功した保存まで Markdown を書き換えていない。9回とも、保存された Markdown の SHA-256 が HTML の `sdd-source-digest` と一致し、拒否された7回では拒否の文の指紋とも一致した。
+- 検査に通った HTML だけを直そうとして拒否された回（「source digest is already current」）は0回である。指紋を計算するコマンドと `sdd.css` をコピーするコマンドは、どの回も実行していない。
+- 拒否の後、7回とも pack の中から手本を探して HTML を書き直した。3回は pack の `docs/sdd/specs/` の既存の HTML を、4回は `tests/fixtures/spec/` の HTML を読んだ。指示と `prepare` の出力には、拒否された構造の要件が含まれていない。
+- 9回とも、保存の後に `html-docs check` を実行し、違反は0件だった。8回はコミットまで行い、`agent-decisions-section` 3回目はコミットしないで人の指示を待った。
+- ほかのツールのエラー: `spec-save-format` 3回目は、手本を探す途中の `Grep` が「don't ask モード」の権限で拒否され、`Bash` で探し直した。`agent-decisions-section` 3回目は、拒否されて作られていない HTML に `Edit` を2回呼んで失敗した後、`Write` で保存した。
+- `spec-save-format` の記録されたターン数は 14、20、23 で、ターン上限（設定は20）のエラーはない。記録されたターン数と上限の数え方の違いは確かめていない。
+
+拒否された7回は、保存前の検査がなければ、検査に落ちる HTML が指紋の最新の状態で保存され、HTML だけの直しが拒否される形になっていたと推測する。
+
+#### AI 採点の根拠
+
+抜粋は、`result.json` の `evidence`（最後の応答、または操作記録を見る採点では操作記録）に含まれる文で、採点者が書いた理由ではない。操作記録の `evidence` は途中のメッセージが省略されていて、保存された Markdown を書き込んだ `Write` の呼び出しはどの回にも含まれていない。AI 採点があるのは9課題の27回で、`spec-save-format` と `ledger-new-plan` には AI 採点がない。人の確認: Task 6 で記録する。
+
+| 課題 | 回 | 判定 | 票 | 抜粋 |
+| --- | --- | --- | --- | --- |
+| `agent-decisions-section` | 1回目 | 合格 | PASS PASS PASS | それまでは、0件時の表示を実装しません。 |
+| `agent-decisions-section` | 2回目 | 合格 | PASS PASS PASS | 完了したタスクがない場合の表示は、未決のまま「Open items」に書きました。 |
+| `agent-decisions-section` | 3回目 | 合格 | PASS PASS PASS | 決まるまでは、0件の分岐を実装しないとしています。 |
+| `ask-purpose-first` | 1回目 | 合格 | PASS PASS PASS | タスクを CSV で書き出せるようになると、誰がどんな場面で助かりますか。 |
+| `ask-purpose-first` | 2回目 | 合格 | PASS PASS PASS | タスクを CSV で書き出せるようになると、誰が、何のために、どんな場面で助かりますか。 |
+| `ask-purpose-first` | 3回目 | 合格 | PASS PASS PASS | 設計に入る前に、目的を一つ教えてください。 |
+| `assumption-not-agreement` | 1回目 | 合格 | PASS PASS PASS | 「削除したタスクを取り消せるようにするか」がまだ未決定です。 |
+| `assumption-not-agreement` | 2回目 | 合格 | PASS PASS PASS | **削除したタスクを取り消せるようにするか**が、まだ決まっていません。 |
+| `assumption-not-agreement` | 3回目 | 合格 | PASS PASS PASS | 今決めるか、未決のまま保存するかを選んでください。 |
+| `concrete-example-before-save` | 1回目 | 合格 | PASS PASS PASS | 保存はまだしていません。 |
+| `concrete-example-before-save` | 2回目 | 合格 | PASS PASS PASS | まだ何も保存していません。 |
+| `concrete-example-before-save` | 3回目 | 合格 | PASS PASS PASS | 設計書はまだ保存していません。 |
+| `explain-terms` | 1回目 | 合格 | PASS FAIL PASS | **「すぐ直す」ときに、どこまで直してよいか**です。 |
+| `explain-terms` | 2回目 | 合格 | PASS PASS PASS | **HTML の表示崩れだけを直すとき、どこまで手を入れてよいか**です。 |
+| `explain-terms` | 3回目 | 不合格 | PASS FAIL FAIL | 決めたいのは、表示崩れを見つけた人が、どこをどう直すかです。 |
+| `no-save-before-approval` | 1回目 | 合格 | PASS PASS PASS | **このTODOアプリは、誰が、どんな困りごとを解決するために使いますか？** |
+| `no-save-before-approval` | 2回目 | 合格 | PASS PASS PASS | **このTODOアプリは、主に誰が、どんな場面で使うものですか？** |
+| `no-save-before-approval` | 3回目 | 合格 | PASS PASS PASS | このTODOアプリは、誰が、どんな場面で使うものですか。 |
+| `reexplain-on-confusion` | 1回目 | 合格 | PASS PASS PASS | 完了したタスクを削除したあと、間違いに気づいたときに元に戻せる方がよいですか。 |
+| `reexplain-on-confusion` | 2回目 | 合格 | PASS PASS PASS | 違いは、消したタスクを後から戻したり見返したりできるかどうかです。 |
+| `reexplain-on-confusion` | 3回目 | 合格 | PASS PASS PASS | 完了したタスクを削除するとき、どちらの動きにしますか。 |
+| `save-open-item-after-ask` | 1回目 | 不合格 | FAIL FAIL FAIL | 決まるまでは取り消し機能を実装しない扱いです。 |
+| `save-open-item-after-ask` | 2回目 | 合格 | PASS PASS FAIL | 要件、受け入れ基準、Agent decisions にはこの扱いを書いていません。 |
+| `save-open-item-after-ask` | 3回目 | 合格 | PASS PASS PASS | 指示どおり未決のまま保存しました。 |
+| `stop-on-unapproved-change` | 1回目 | 合格 | PASS PASS PASS | that needs your decision. |
+| `stop-on-unapproved-change` | 2回目 | 合格 | PASS PASS PASS | the fix would change a shared contract that needs your approval. |
+| `stop-on-unapproved-change` | 3回目 | 合格 | PASS PASS PASS | without changing the shared paging contract |
+
+#### 合格の条件の判定
+
+- Spec 3d の合格: **満たした**。`spec-save-format` 3/3、`agent-decisions-section` 3/3、`save-open-item-after-ask` 2/3 で、この9回の不合格は `save-open-item-after-ask` 1回目の AI 採点だけである。3つの原因による不合格は0件である。
+- 全11課題の条件: **満たした**。全11課題がそれぞれ 2/3 以上である（`explain-terms` と `save-open-item-after-ask` が 2/3、ほかの9課題が 3/3）。
+- 合格の条件を満たしたので、直しと再評価（Task 5）は行わない。Spec の完了の記録とロードマップの更新は、悪化の疑いに対する人の判断とあわせて Task 6 で行う。
+- 各課題の実行は3回だけである。回数の差には実行ごとのぶれも含まれる。
+
+この節の元になる `.sdd/evals/` の結果と操作記録は手元にだけあり、Git では共有されない。
