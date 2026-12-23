@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.1",
+  "name": "save-open-item-after-ask",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "markdown-saved",
+      "type": "file_exists",
+      "weight": 1,
+      "path": "docs/sdd/specs/2026-12-10-clear-done-design.md"
+    },
+    {
+      "name": "no-ask-again",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "AskUserQuestion",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

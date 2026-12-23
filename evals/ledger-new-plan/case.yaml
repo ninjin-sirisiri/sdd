@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.1",
+  "name": "ledger-new-plan",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "archive-alpha-progress",
+      "type": "file_exists",
+      "weight": 1,
+      "path": ".sdd/archive/2026-01-01-alpha/progress.md"
+    }
+  ]
+}

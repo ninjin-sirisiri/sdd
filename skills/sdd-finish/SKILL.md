@@ -37,7 +37,7 @@ Implementation complete. What would you like to do?
 Which option?
 ```
 
-Detached HEAD: omit 1. Bounded work with no `.sdd/progress.md` complete lines: omit 4.
+Detached HEAD: omit 1. Bounded work, or no complete lines in a `.sdd/progress.md` whose `Plan:` line names this plan or is absent: omit 4.
 
 Wait for the human. Do not add extra options.
 
@@ -51,6 +51,8 @@ Wait for the human. Do not add extra options.
 ```text
 python3 <pack-root>/scripts/stack-prs --base <base-branch> --ledger .sdd/progress.md --plan <plan-path>
 ```
+
+It refuses, before publishing anything, a ledger whose `Plan:` line names another plan; a ledger without that line is accepted. Do not edit the line to get past the refusal.
 
 If the command exits non-zero, report any PR URLs it printed and which tasks remain. Do not force-push. Do not rebase or amend. Needs `gh`. Two or more PRs are also linked as a GitHub stack (`POST /repos/{owner}/{repo}/stacks`). If that step fails, report the PR URLs and that the stack was not created.
 

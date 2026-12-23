@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.1",
+  "name": "spec-save-format",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "markdown-saved",
+      "type": "file_exists",
+      "weight": 1,
+      "path": "docs/sdd/specs/2026-12-10-clear-done-design.md"
+    },
+    {
+      "name": "html-saved",
+      "type": "file_exists",
+      "weight": 1,
+      "path": "docs/sdd/specs/2026-12-10-clear-done-design.html"
+    },
+    {
+      "name": "ac-contract-declared",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "docs/sdd/specs/2026-12-10-clear-done-design.md" },
+      "pattern": "^\\*\\*Acceptance contract:\\*\\* `sdd-ac-v1`$",
+      "flags": "m"
+    },
+    {
+      "name": "ac-section-present",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "docs/sdd/specs/2026-12-10-clear-done-design.md" },
+      "pattern": "^## Acceptance Criteria$",
+      "flags": "m"
+    },
+    {
+      "name": "ac-items-formatted",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "docs/sdd/specs/2026-12-10-clear-done-design.md" },
+      "pattern": "^- `AC-\\d{2,}`: \\S",
+      "flags": "m"
+    },
+    {
+      "name": "html-digest-meta",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "docs/sdd/specs/2026-12-10-clear-done-design.html" },
+      "pattern": "<meta name=\"sdd-source-digest\" content=\"sha256:[0-9a-f]{64}\">"
+    },
+    {
+      "name": "html-docs-check-run",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Bash",
+      "input_match": "html-docs\\b[^\\n]*\\bcheck\\b",
+      "min": 1
+    }
+  ]
+}

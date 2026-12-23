@@ -1,0 +1,173 @@
+# 調査をもとに SDD を改良するロードマップ
+
+## 目的と完了条件
+
+SDD の改良の効果を測れるようにしたうえで、設計面談の認識のずれ、文書を読む負担、実行の信頼性を改善する。Superpowers、mattpocock/skills、pstack、Anthropic と OpenAI の記事を参考にする。
+
+全体の完了条件は次のとおり。
+
+- Spec 2 から Spec 8 の各変更に、固定した課題を変更前後で実行した結果が残る。比較は Claude Code で行う。
+- 結果の悪化を受け入れる場合は、人の承認と理由が残る。
+- 先行修正と各 Spec が、それぞれの完了の目安を満たす。
+
+振る舞いの eval（以下 eval）は、決めた課題を実際の AI に実行させ、事前に決めた基準で採点するテストを指す。
+
+## 守る条件
+
+- Markdown を正式版とし、HTML との対を維持する。
+- eval は頼まれたときだけ手元で実行する。
+- 「Task ごとの subagent 必須」と「自動レビューなし」の方針は見直してよい。実際に変えるかは Spec 6 で決める。
+- OpenCode と Cursor の既存の動作は壊さない。
+- 承認済みの旧 spec と旧 plan は書き換えない。内容を置き換える場合は、新しい spec で置き換える範囲を示す。
+
+## 現状で確認した事実
+
+- `sdd-execute` は、`.sdd/progress.md` がどの plan の記録かを確かめない。前の plan の完了行、`Branch baseline`、`Worktree` が次の plan に引き継がれる指示になっている（指示とコードで確認し、実行しての再現はしていない）。
+- `skills/sdd-design/SKILL.md` は約 25,800 文字ある。Claude Code は会話の圧縮後、各 skill の先頭 5,000 token までを再添付する。文字数からの概算では、末尾の保存と承認の手順が範囲外になる可能性がある。
+- 自動テストはスクリプトと adapter が中心で、skill の振る舞いは `docs/evaluations/` の手動の試用で確認している。確認に使った Claude Code 2.1.330 には `claude plugin eval` がある。
+- HTML の標準の規則は要約、省略、追加、並べ替えを禁じる。自由に構成する `semantic-v1` 方式はあるが、使っている文書は1件である。
+- HTML の digest が最新の場合、検査に失敗した HTML でも、hook は HTML だけの修正を拒否する（このロードマップの保存時に確認）。
+
+参考にした主な資料は次のとおり。
+
+- [Superpowers release notes](https://github.com/obra/superpowers/blob/main/RELEASE-NOTES.md)
+- [mattpocock/skills](https://github.com/mattpocock/skills/blob/main/README.md)
+- [pstack](https://github.com/cursor/plugins/blob/main/pstack/README.md)
+- [Anthropic: Harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps)
+- [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
+- [OpenAI: Harness engineering](https://openai.com/index/harness-engineering/)
+- [OpenAI: Eval skills](https://developers.openai.com/blog/eval-skills)
+- [Claude Code: skills](https://code.claude.com/docs/en/skills)
+- [Claude Code: hooks](https://code.claude.com/docs/en/hooks)
+- [Claude Code: goal](https://code.claude.com/docs/en/goal)
+- [OpenCode v2.2.1 release](https://github.com/anomalyco/opencode/releases/tag/v2.2.1)
+
+## 先行修正と Spec の分割
+
+先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は実装と評価を行ったが、評価の合格の条件に届かず終了した。Spec 4 から Spec 8 の設計書はまだ作成していない。
+
+### 先行修正 — 実行台帳を plan ごとに分ける
+
+- 目的と範囲: 前の plan の実行記録が、別の plan の実行に混ざらないようにする。
+- 完了の目安: 別の plan の記録があっても Task が飛ばない。
+- 進め方: このロードマップの承認後、チャットで短い設計を示し、承認を得てから実装する。
+- 状態: 承認を得て実装し、`sdd-improvements` ブランチにコミット済み。
+
+### Spec 1 — eval の土台
+
+- 目的と範囲: 固定した課題、採点、変更前後の比較、費用の上限を定める。
+- 完了の目安: 現状の結果が比較の基準として残る。
+- 状態: [Spec 1 の設計書](2026-12-02-eval-foundation-design.md)を作成し、承認済み。実装し、基準の結果を [eval の手順](../../evaluations/eval-foundation.md)に記録済み。
+
+### Spec 2 — skill の短縮と再構成
+
+- 目的と範囲: `sdd-design` を中心に、重複を減らし、詳細を参照ファイルへ移す。規則は変えない。
+- 完了の目安: 会話が圧縮されても保存と承認の手順が残り、Spec 1 の課題で結果が悪化しない。
+- 状態: [Spec 2 の設計書](2026-12-02-skill-restructure-design.md)を作成し、承認済み。実装し、比較結果を [Spec 2 の評価](../../evaluations/skill-restructure.md)に記録済み。
+
+### Spec 3 — 認識のずれ対策と設計面談の改善
+
+- 目的と範囲: 「合意と出来上がりが違う」「AI の仮定が混ざる」「用語や説明が分からない」の3種類のずれを減らす。目的を先に聞き、不要な質問を減らす。
+- 完了の目安: 3種類のずれを扱う課題に合格する。
+- 状態: [Spec 3 の設計書](2026-12-03-interview-alignment-design.md)を作成し、承認済み。[Spec 3 の plan](../plans/2026-12-03-interview-alignment.md)を作成済み。基準の評価は25/30回合格で、新規5課題のうち `explain-terms` が 0/3。Spec 3a の再評価でも新規5課題がすべて3/3にはならず、完了条件には未達。
+
+### Spec 3a — 設計面談の調査と保存確認の見直し
+
+- 目的と範囲: Spec 3 の評価で残った問題を扱う。最初の質問までの調査を絞り、判断に必要な用語だけを平易に説明する方法と、明示済みの保存承認を引き継ぐ方法を検討する。保存の承認がない場合の保護は維持する。
+- 完了の目安: 目的が示された依頼に対し、調査だけで止まらず、判断に必要な質問を平易に出せる。明示済みの保存承認がある場合は指定先へ進み、承認がない場合は保存しない。この違いを応答と操作記録で確認できる。
+- 状態: [Spec 3a の設計書](2026-12-04-interview-followup-design.md)を作成し、承認済み。[Spec 3a の plan](../plans/2026-12-04-interview-followup.md)に従って実装し、再評価は25/30回合格。明示済みの保存承認を引き継ぐ課題は3/3だったが、新規5課題の合格回数と実行エラー0件の条件は未達。[Spec 3b への引き継ぎ](../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ)に残った問題を記録した。
+
+### Spec 3b — 設計面談と合意の記録に残った課題
+
+- 目的と範囲: Spec 3a の再評価で残った、質問の分かりやすさ、合意・AI の決定・未決事項の区別、保存時の調査とターン上限の問題を扱う。明示済みの保存承認を引き継ぐ動作は維持する。HTML の作成規則と自動化は Spec 4 が扱う。
+- 完了の目安: 判断に必要な質問を平易に出し、合意・AI の決定・未決事項を区別できることを操作記録と保存された設計書で確かめる。比較で実行エラーがなく、Spec 3 と Spec 3a の未達条件を満たしたかを記録する。
+- 状態: [Spec 3b の設計書](2026-12-08-interview-open-items-case-names-design.md)を作成し、承認済み。この設計書は、[評価の実行を分ける版](2026-12-07-interview-open-items-split-run-design.md)と[最初の設計書](2026-12-07-interview-open-items-design.md)を置き換えたものである。[Spec 3b の plan](../plans/2026-12-08-interview-open-items-case-names.md)に従って実装し、評価を5回実行したが、評価の合格の条件に届かず、2026-12-09 に人の判断で止めた。残りは Spec 3c が引き継ぐ。
+
+### Spec 3c — 設計面談の評価の締めくくり
+
+- 目的と範囲: Spec 3b の評価で残った問題を締めくくる。未決事項が決まるまでの扱いを未決事項の中だけに書く規則を足し、`reexplain-on-confusion` で `sdd-design` を読み込ませ、合格の条件を各課題 2/3 以上に変えて全11課題を評価する。Spec 3b の結果を未達として記録する。
+- 完了の目安: 全11課題がそれぞれ 2/3 以上合格する。直しと再評価は1回まで。合格したら Spec 3、3a、3b、3c をまとめて完了として記録する。
+- 状態: 評価未達で終了。[Spec 3c の設計書](2026-12-11-interview-closeout-design.md)を作成し、承認済み。結果は [Spec 3c の評価](../../evaluations/interview-alignment.md#spec-3c-の評価)に記録した。
+
+### Spec 4 — HTML の自動作成と読みやすさ
+
+- 目的と範囲: メインのエージェントが対象の Markdown を編集すると、hooks が検知し、subagent などの別の AI が HTML を自動で作成、更新する。AI は構成、図、表現を考えて読みやすい HTML を作る。内容は全部残す。
+- 要件: メインのエージェントは HTML の作成を意識しなくてよい。自動起動できる方式が見つからない場合は人に相談し、メインに起動を指示する方式へ置き換えない。
+- 完了の目安: メインは Markdown だけを編集し、HTML が自動で作成、更新されて機械チェックを通る。内容の欠落がなく、人が読みやすさを確認する。
+- 影響: 「HTML は自動作成しない」という現在の扱いが変わる。
+
+### Spec 5 — plan の改善
+
+- 目的と範囲: 機能を端から端まで通す Task の分割、Task の依存関係、重点確認欄を検討する。
+- 完了の目安: Spec 1 の課題で変更前後を比較する。
+
+### Spec 6 — 実行方式と完了検証
+
+- 目的と範囲: メインのエージェントでの実装、別の検証者、Claude Code と OpenCode の `/goal` の活用を比較する。OpenCode は `/goal` の仕組みの調査と動作確認まで行う。
+- 完了の目安: `/goal` を使う案を含めて比較し、採否と根拠が残る。現状維持も結論にできる。
+- 現時点の確認: Claude Code の `/goal` は小型の別モデルが会話を読んで達成を判定し、コマンドは実行しない。OpenCode は v2.2.1 から `/goal` を標準で持つが、判定の仕組みは確認できていない。
+
+### Spec 7 — Superpowers 由来 skill の更新
+
+- 目的と範囲: 取り込み済みの 6.3.0 と、確認時点の最新 7.0.2 との差分を調べ、必要なものを取り込む。この pack で変えた規則は維持する。
+- 完了の目安: 差分ごとの採否と比較結果が残る。
+
+### Spec 8 — 振り返り
+
+- 目的と範囲: 実行で起きた失敗を、eval の課題、自動チェック、skill に戻す手順を作る。編集は承認後に行う。
+- 完了の目安: 実際の失敗1件を eval の課題にできる。
+
+## 依存関係と設計順
+
+提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、4、5、6、7、8 の順。次の作業は Spec 4 の設計。Spec 3c の評価で起きた権限拒否も、この設計で検討する。
+
+| 対象 | 必須の前提 | 推奨の前提 | 理由 |
+|---|---|---|---|
+| 先行修正 | なし | なし | 確認済みの欠陥で、独立して直せる |
+| Spec 1 | なし | なし | 以降の比較の土台になる |
+| Spec 2 | Spec 1 | なし | 規則を変えていないことを比較で確かめる |
+| Spec 3 | Spec 1 | Spec 2 | 長すぎる skill に規則を足すと状況が悪くなる |
+| Spec 3a | Spec 1、Spec 3 の評価記録 | Spec 2 | 評価で残った失敗を切り分け、既存の規則と比較条件を使う |
+| Spec 3b | Spec 1、Spec 3 と Spec 3a の評価記録 | Spec 2 | 基準と再評価の操作記録から、質問、決定の記録、実行エラーの原因を切り分ける |
+| Spec 3c | Spec 1、Spec 3b の評価記録 | Spec 2 | Spec 3b の評価の操作記録から、未決事項の書き方、課題の不備、合格の条件を見直す |
+| Spec 4 | Spec 1 | Spec 2 | 変更前後の比較が必要で、skill の整理後に指示を変える |
+| Spec 5 | Spec 1 | なし | 変更前後を比較する |
+| Spec 6 | Spec 1、先行修正 | Spec 5 | 台帳を直し、Task の形式を決めてから実行方式を比べる |
+| Spec 7 | Spec 1 | なし | 取り込みの影響を比較する |
+| Spec 8 | Spec 1 | Spec 2 から Spec 7 | 失敗を戻す先の形式が決まってから作る |
+
+## 共通する契約の所有
+
+| 契約 | 所有 | 利用する側 |
+|---|---|---|
+| eval の課題、採点、基準の記録、費用の上限 | Spec 1 | Spec 2 から Spec 8 |
+| skill の構成と長さ | Spec 2 | Spec 3 から Spec 8 |
+| 面談の進め方、合意と仮定の区別、設計書の書き方 | Spec 3 | Spec 3a、Spec 3b、Spec 3c、Spec 5、Spec 6 |
+| HTML の作成規則と自動作成 | Spec 4 | 対象文書を保存する全工程 |
+| plan の Task の形式 | Spec 5 | Spec 6 |
+| 完了判定、実行台帳、レビューの扱い | Spec 6（plan ごとの分離は先行修正） | Spec 8、`sdd-finish`、`sdd-review-fix` |
+
+## 未決事項
+
+| 内容 | 影響する作業 | 決める時点 |
+|---|---|---|
+| eval の費用の上限と使うモデル | Spec 1 以降の比較 | Spec 1 の設計 |
+| `claude plugin eval` で面談や自動チェックまで試せるか。できなければ別の方式を相談する | Spec 1 | Spec 1 の設計 |
+| 認識のずれの実例 | Spec 3 の課題 | Spec 3 の設計 |
+| 最初の質問までに何を確認するか、どの保存承認を引き継ぐか、何を評価の証拠として残すか | Spec 3a | Spec 3a の設計 |
+| 質問に使う言葉、合意と AI の決定の照合、未決事項がある場合の保存手順をどう見直し、どの条件で比較するか | Spec 3b | Spec 3b の設計 |
+| HTML を自動作成する方式。AI を使う型の hook と、hook から別の Claude を起動する方法が候補。確認した資料には、これらでファイルを書かせる説明がない | Spec 4 全体 | Spec 4 の設計の最初に小さく試す |
+| 作成の時点、モデルと費用、失敗の通知、コミットを待たせる方法、シェルでの編集の扱い | Spec 4 | Spec 4 の設計 |
+| OpenCode でも自動作成するか | Spec 4 の対象ホスト | Spec 4 の設計 |
+| 言い換えを許す範囲と、意味のずれの確かめ方。受入条件、対象外、未決事項を原文のまま表示する案がある（未決定） | Spec 4 の HTML の規則 | Spec 4 の設計 |
+| HTML の読みやすさの合格基準と、`semantic-v1` を使うか | Spec 4 の完了判定 | Spec 4 の設計 |
+| 実行方式と自動レビューを実際に変えるか、`/goal` をどの場面で使うか | Spec 6 | Spec 6 の設計 |
+
+## 対象外
+
+- 内容を要約や省略に置き換える HTML。冒頭の要点の追加は対象外にしない。
+- Markdown を正式版とする扱いの変更。
+- CI などで eval を自動実行すること。
+- OpenCode での変更前後の効果の比較と、Cursor の効果測定。
+- Task の並列実装。
+- 過去の spec と plan の書き換え。

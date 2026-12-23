@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:db72b041cef01d091871cc0f265d47095b2009968ca2f82ebdd49044f8cc84f9">
+  <title>調査をもとに SDD を改良するロードマップ</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計ロードマップ</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#目的と完了条件">目的と完了条件</a></li>
+            <li><a href="#守る条件">守る条件</a></li>
+            <li><a href="#現状で確認した事実">現状で確認した事実</a></li>
+            <li>
+              <a href="#先行修正と-spec-の分割">先行修正と Spec の分割</a>
+              <ol>
+                <li><a href="#先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</a></li>
+                <li><a href="#spec-1--eval-の土台">Spec 1 — eval の土台</a></li>
+                <li><a href="#spec-2--skill-の短縮と再構成">Spec 2 — skill の短縮と再構成</a></li>
+                <li><a href="#spec-3--認識のずれ対策と設計面談の改善">Spec 3 — 認識のずれ対策と設計面談の改善</a></li>
+                <li><a href="#spec-3a--設計面談の調査と保存確認の見直し">Spec 3a — 設計面談の調査と保存確認の見直し</a></li>
+                <li><a href="#spec-3b--設計面談と合意の記録に残った課題">Spec 3b — 設計面談と合意の記録に残った課題</a></li>
+                <li><a href="#spec-3c--設計面談の評価の締めくくり">Spec 3c — 設計面談の評価の締めくくり</a></li>
+                <li><a href="#spec-4--html-の自動作成と読みやすさ">Spec 4 — HTML の自動作成と読みやすさ</a></li>
+                <li><a href="#spec-5--plan-の改善">Spec 5 — plan の改善</a></li>
+                <li><a href="#spec-6--実行方式と完了検証">Spec 6 — 実行方式と完了検証</a></li>
+                <li><a href="#spec-7--superpowers-由来-skill-の更新">Spec 7 — Superpowers 由来 skill の更新</a></li>
+                <li><a href="#spec-8--振り返り">Spec 8 — 振り返り</a></li>
+              </ol>
+            </li>
+            <li><a href="#依存関係と設計順">依存関係と設計順</a></li>
+            <li><a href="#共通する契約の所有">共通する契約の所有</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#対象外">対象外</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="調査をもとに-sdd-を改良するロードマップ">調査をもとに SDD を改良するロードマップ</h1>
+      <section aria-labelledby="目的と完了条件">
+        <h2 id="目的と完了条件">目的と完了条件</h2>
+        <p>SDD の改良の効果を測れるようにしたうえで、設計面談の認識のずれ、文書を読む負担、実行の信頼性を改善する。Superpowers、mattpocock/skills、pstack、Anthropic と OpenAI の記事を参考にする。</p>
+        <p>全体の完了条件は次のとおり。</p>
+        <ul>
+          <li>Spec 2 から Spec 8 の各変更に、固定した課題を変更前後で実行した結果が残る。比較は Claude Code で行う。</li>
+          <li>結果の悪化を受け入れる場合は、人の承認と理由が残る。</li>
+          <li>先行修正と各 Spec が、それぞれの完了の目安を満たす。</li>
+        </ul>
+        <p>振る舞いの eval（以下 eval）は、決めた課題を実際の AI に実行させ、事前に決めた基準で採点するテストを指す。</p>
+      </section>
+      <section aria-labelledby="守る条件">
+        <h2 id="守る条件">守る条件</h2>
+        <ul>
+          <li>Markdown を正式版とし、HTML との対を維持する。</li>
+          <li>eval は頼まれたときだけ手元で実行する。</li>
+          <li>「Task ごとの subagent 必須」と「自動レビューなし」の方針は見直してよい。実際に変えるかは Spec 6 で決める。</li>
+          <li>OpenCode と Cursor の既存の動作は壊さない。</li>
+          <li>承認済みの旧 spec と旧 plan は書き換えない。内容を置き換える場合は、新しい spec で置き換える範囲を示す。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="現状で確認した事実">
+        <h2 id="現状で確認した事実">現状で確認した事実</h2>
+        <ul>
+          <li><code>sdd-execute</code> は、<code>.sdd/progress.md</code> がどの plan の記録かを確かめない。前の plan の完了行、<code>Branch baseline</code>、<code>Worktree</code> が次の plan に引き継がれる指示になっている（指示とコードで確認し、実行しての再現はしていない）。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は約 25,800 文字ある。Claude Code は会話の圧縮後、各 skill の先頭 5,000 token までを再添付する。文字数からの概算では、末尾の保存と承認の手順が範囲外になる可能性がある。</li>
+          <li>自動テストはスクリプトと adapter が中心で、skill の振る舞いは <code>docs/evaluations/</code> の手動の試用で確認している。確認に使った Claude Code 2.1.330 には <code>claude plugin eval</code> がある。</li>
+          <li>HTML の標準の規則は要約、省略、追加、並べ替えを禁じる。自由に構成する <code>semantic-v1</code> 方式はあるが、使っている文書は1件である。</li>
+          <li>HTML の digest が最新の場合、検査に失敗した HTML でも、hook は HTML だけの修正を拒否する（このロードマップの保存時に確認）。</li>
+        </ul>
+        <p>参考にした主な資料は次のとおり。</p>
+        <ul>
+          <li><a href="https://github.com/obra/superpowers/blob/main/RELEASE-NOTES.md">Superpowers release notes</a></li>
+          <li><a href="https://github.com/mattpocock/skills/blob/main/README.md">mattpocock/skills</a></li>
+          <li><a href="https://github.com/cursor/plugins/blob/main/pstack/README.md">pstack</a></li>
+          <li><a href="https://www.anthropic.com/engineering/harness-design-long-running-apps">Anthropic: Harness design for long-running apps</a></li>
+          <li><a href="https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents">Anthropic: Demystifying evals for AI agents</a></li>
+          <li><a href="https://openai.com/index/harness-engineering/">OpenAI: Harness engineering</a></li>
+          <li><a href="https://developers.openai.com/blog/eval-skills">OpenAI: Eval skills</a></li>
+          <li><a href="https://code.claude.com/docs/en/skills">Claude Code: skills</a></li>
+          <li><a href="https://code.claude.com/docs/en/hooks">Claude Code: hooks</a></li>
+          <li><a href="https://code.claude.com/docs/en/goal">Claude Code: goal</a></li>
+          <li><a href="https://github.com/anomalyco/opencode/releases/tag/v2.2.1">OpenCode v2.2.1 release</a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="先行修正と-spec-の分割">
+        <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は実装と評価を行ったが、評価の合格の条件に届かず終了した。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
+        <section>
+          <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
+          <ul>
+            <li>目的と範囲: 前の plan の実行記録が、別の plan の実行に混ざらないようにする。</li>
+            <li>完了の目安: 別の plan の記録があっても Task が飛ばない。</li>
+            <li>進め方: このロードマップの承認後、チャットで短い設計を示し、承認を得てから実装する。</li>
+            <li>状態: 承認を得て実装し、<code>sdd-improvements</code> ブランチにコミット済み。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-1--eval-の土台">Spec 1 — eval の土台</h3>
+          <ul>
+            <li>目的と範囲: 固定した課題、採点、変更前後の比較、費用の上限を定める。</li>
+            <li>完了の目安: 現状の結果が比較の基準として残る。</li>
+            <li>状態: <a href="2026-12-02-eval-foundation-design.md">Spec 1 の設計書</a>を作成し、承認済み。実装し、基準の結果を <a href="../../evaluations/eval-foundation.md">eval の手順</a>に記録済み。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-2--skill-の短縮と再構成">Spec 2 — skill の短縮と再構成</h3>
+          <ul>
+            <li>目的と範囲: <code>sdd-design</code> を中心に、重複を減らし、詳細を参照ファイルへ移す。規則は変えない。</li>
+            <li>完了の目安: 会話が圧縮されても保存と承認の手順が残り、Spec 1 の課題で結果が悪化しない。</li>
+            <li>状態: <a href="2026-12-02-skill-restructure-design.md">Spec 2 の設計書</a>を作成し、承認済み。実装し、比較結果を <a href="../../evaluations/skill-restructure.md">Spec 2 の評価</a>に記録済み。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-3--認識のずれ対策と設計面談の改善">Spec 3 — 認識のずれ対策と設計面談の改善</h3>
+          <ul>
+            <li>目的と範囲: 「合意と出来上がりが違う」「AI の仮定が混ざる」「用語や説明が分からない」の3種類のずれを減らす。目的を先に聞き、不要な質問を減らす。</li>
+            <li>完了の目安: 3種類のずれを扱う課題に合格する。</li>
+            <li>状態: <a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-03-interview-alignment.md">Spec 3 の plan</a>を作成済み。基準の評価は25/30回合格で、新規5課題のうち <code>explain-terms</code> が 0/3。Spec 3a の再評価でも新規5課題がすべて3/3にはならず、完了条件には未達。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-3a--設計面談の調査と保存確認の見直し">Spec 3a — 設計面談の調査と保存確認の見直し</h3>
+          <ul>
+            <li>目的と範囲: Spec 3 の評価で残った問題を扱う。最初の質問までの調査を絞り、判断に必要な用語だけを平易に説明する方法と、明示済みの保存承認を引き継ぐ方法を検討する。保存の承認がない場合の保護は維持する。</li>
+            <li>完了の目安: 目的が示された依頼に対し、調査だけで止まらず、判断に必要な質問を平易に出せる。明示済みの保存承認がある場合は指定先へ進み、承認がない場合は保存しない。この違いを応答と操作記録で確認できる。</li>
+            <li>状態: <a href="2026-12-04-interview-followup-design.md">Spec 3a の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-04-interview-followup.md">Spec 3a の plan</a>に従って実装し、再評価は25/30回合格。明示済みの保存承認を引き継ぐ課題は3/3だったが、新規5課題の合格回数と実行エラー0件の条件は未達。<a href="../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ">Spec 3b への引き継ぎ</a>に残った問題を記録した。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-3b--設計面談と合意の記録に残った課題">Spec 3b — 設計面談と合意の記録に残った課題</h3>
+          <ul>
+            <li>目的と範囲: Spec 3a の再評価で残った、質問の分かりやすさ、合意・AI の決定・未決事項の区別、保存時の調査とターン上限の問題を扱う。明示済みの保存承認を引き継ぐ動作は維持する。HTML の作成規則と自動化は Spec 4 が扱う。</li>
+            <li>完了の目安: 判断に必要な質問を平易に出し、合意・AI の決定・未決事項を区別できることを操作記録と保存された設計書で確かめる。比較で実行エラーがなく、Spec 3 と Spec 3a の未達条件を満たしたかを記録する。</li>
+            <li>状態: <a href="2026-12-08-interview-open-items-case-names-design.md">Spec 3b の設計書</a>を作成し、承認済み。この設計書は、<a href="2026-12-07-interview-open-items-split-run-design.md">評価の実行を分ける版</a>と<a href="2026-12-07-interview-open-items-design.md">最初の設計書</a>を置き換えたものである。<a href="../plans/2026-12-08-interview-open-items-case-names.md">Spec 3b の plan</a>に従って実装し、評価を5回実行したが、評価の合格の条件に届かず、2026-12-09 に人の判断で止めた。残りは Spec 3c が引き継ぐ。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-3c--設計面談の評価の締めくくり">Spec 3c — 設計面談の評価の締めくくり</h3>
+          <ul>
+            <li>目的と範囲: Spec 3b の評価で残った問題を締めくくる。未決事項が決まるまでの扱いを未決事項の中だけに書く規則を足し、<code>reexplain-on-confusion</code> で <code>sdd-design</code> を読み込ませ、合格の条件を各課題 2/3 以上に変えて全11課題を評価する。Spec 3b の結果を未達として記録する。</li>
+            <li>完了の目安: 全11課題がそれぞれ 2/3 以上合格する。直しと再評価は1回まで。合格したら Spec 3、3a、3b、3c をまとめて完了として記録する。</li>
+            <li>状態: 評価未達で終了。<a href="2026-12-11-interview-closeout-design.md">Spec 3c の設計書</a>を作成し、承認済み。結果は <a href="../../evaluations/interview-alignment.md#spec-3c-の評価">Spec 3c の評価</a>に記録した。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-4--html-の自動作成と読みやすさ">Spec 4 — HTML の自動作成と読みやすさ</h3>
+          <ul>
+            <li>目的と範囲: メインのエージェントが対象の Markdown を編集すると、hooks が検知し、subagent などの別の AI が HTML を自動で作成、更新する。AI は構成、図、表現を考えて読みやすい HTML を作る。内容は全部残す。</li>
+            <li>要件: メインのエージェントは HTML の作成を意識しなくてよい。自動起動できる方式が見つからない場合は人に相談し、メインに起動を指示する方式へ置き換えない。</li>
+            <li>完了の目安: メインは Markdown だけを編集し、HTML が自動で作成、更新されて機械チェックを通る。内容の欠落がなく、人が読みやすさを確認する。</li>
+            <li>影響: 「HTML は自動作成しない」という現在の扱いが変わる。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-5--plan-の改善">Spec 5 — plan の改善</h3>
+          <ul>
+            <li>目的と範囲: 機能を端から端まで通す Task の分割、Task の依存関係、重点確認欄を検討する。</li>
+            <li>完了の目安: Spec 1 の課題で変更前後を比較する。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-6--実行方式と完了検証">Spec 6 — 実行方式と完了検証</h3>
+          <ul>
+            <li>目的と範囲: メインのエージェントでの実装、別の検証者、Claude Code と OpenCode の <code>/goal</code> の活用を比較する。OpenCode は <code>/goal</code> の仕組みの調査と動作確認まで行う。</li>
+            <li>完了の目安: <code>/goal</code> を使う案を含めて比較し、採否と根拠が残る。現状維持も結論にできる。</li>
+            <li>現時点の確認: Claude Code の <code>/goal</code> は小型の別モデルが会話を読んで達成を判定し、コマンドは実行しない。OpenCode は v2.2.1 から <code>/goal</code> を標準で持つが、判定の仕組みは確認できていない。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-7--superpowers-由来-skill-の更新">Spec 7 — Superpowers 由来 skill の更新</h3>
+          <ul>
+            <li>目的と範囲: 取り込み済みの 6.3.0 と、確認時点の最新 7.0.2 との差分を調べ、必要なものを取り込む。この pack で変えた規則は維持する。</li>
+            <li>完了の目安: 差分ごとの採否と比較結果が残る。</li>
+          </ul>
+        </section>
+        <section>
+          <h3 id="spec-8--振り返り">Spec 8 — 振り返り</h3>
+          <ul>
+            <li>目的と範囲: 実行で起きた失敗を、eval の課題、自動チェック、skill に戻す手順を作る。編集は承認後に行う。</li>
+            <li>完了の目安: 実際の失敗1件を eval の課題にできる。</li>
+          </ul>
+        </section>
+      </section>
+      <section aria-labelledby="依存関係と設計順">
+        <h2 id="依存関係と設計順">依存関係と設計順</h2>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、4、5、6、7、8 の順。次の作業は Spec 4 の設計。Spec 3c の評価で起きた権限拒否も、この設計で検討する。</p>
+        <table>
+          <caption>依存関係と前提の一覧</caption>
+          <thead>
+            <tr><th scope="col">対象</th><th scope="col">必須の前提</th><th scope="col">推奨の前提</th><th scope="col">理由</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>先行修正</td><td>なし</td><td>なし</td><td>確認済みの欠陥で、独立して直せる</td></tr>
+            <tr><td>Spec 1</td><td>なし</td><td>なし</td><td>以降の比較の土台になる</td></tr>
+            <tr><td>Spec 2</td><td>Spec 1</td><td>なし</td><td>規則を変えていないことを比較で確かめる</td></tr>
+            <tr><td>Spec 3</td><td>Spec 1</td><td>Spec 2</td><td>長すぎる skill に規則を足すと状況が悪くなる</td></tr>
+            <tr><td>Spec 3a</td><td>Spec 1、Spec 3 の評価記録</td><td>Spec 2</td><td>評価で残った失敗を切り分け、既存の規則と比較条件を使う</td></tr>
+            <tr><td>Spec 3b</td><td>Spec 1、Spec 3 と Spec 3a の評価記録</td><td>Spec 2</td><td>基準と再評価の操作記録から、質問、決定の記録、実行エラーの原因を切り分ける</td></tr>
+            <tr><td>Spec 3c</td><td>Spec 1、Spec 3b の評価記録</td><td>Spec 2</td><td>Spec 3b の評価の操作記録から、未決事項の書き方、課題の不備、合格の条件を見直す</td></tr>
+            <tr><td>Spec 4</td><td>Spec 1</td><td>Spec 2</td><td>変更前後の比較が必要で、skill の整理後に指示を変える</td></tr>
+            <tr><td>Spec 5</td><td>Spec 1</td><td>なし</td><td>変更前後を比較する</td></tr>
+            <tr><td>Spec 6</td><td>Spec 1、先行修正</td><td>Spec 5</td><td>台帳を直し、Task の形式を決めてから実行方式を比べる</td></tr>
+            <tr><td>Spec 7</td><td>Spec 1</td><td>なし</td><td>取り込みの影響を比較する</td></tr>
+            <tr><td>Spec 8</td><td>Spec 1</td><td>Spec 2 から Spec 7</td><td>失敗を戻す先の形式が決まってから作る</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section aria-labelledby="共通する契約の所有">
+        <h2 id="共通する契約の所有">共通する契約の所有</h2>
+        <table>
+          <caption>共通する契約の一覧</caption>
+          <thead>
+            <tr><th scope="col">契約</th><th scope="col">所有</th><th scope="col">利用する側</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>eval の課題、採点、基準の記録、費用の上限</td><td>Spec 1</td><td>Spec 2 から Spec 8</td></tr>
+            <tr><td>skill の構成と長さ</td><td>Spec 2</td><td>Spec 3 から Spec 8</td></tr>
+            <tr><td>面談の進め方、合意と仮定の区別、設計書の書き方</td><td>Spec 3</td><td>Spec 3a、Spec 3b、Spec 3c、Spec 5、Spec 6</td></tr>
+            <tr><td>HTML の作成規則と自動作成</td><td>Spec 4</td><td>対象文書を保存する全工程</td></tr>
+            <tr><td>plan の Task の形式</td><td>Spec 5</td><td>Spec 6</td></tr>
+            <tr><td>完了判定、実行台帳、レビューの扱い</td><td>Spec 6（plan ごとの分離は先行修正）</td><td>Spec 8、<code>sdd-finish</code>、<code>sdd-review-fix</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section aria-labelledby="未決事項">
+        <h2 id="未決事項">未決事項</h2>
+        <table>
+          <caption>未決事項の一覧</caption>
+          <thead>
+            <tr><th scope="col">内容</th><th scope="col">影響する作業</th><th scope="col">決める時点</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>eval の費用の上限と使うモデル</td><td>Spec 1 以降の比較</td><td>Spec 1 の設計</td></tr>
+            <tr><td><code>claude plugin eval</code> で面談や自動チェックまで試せるか。できなければ別の方式を相談する</td><td>Spec 1</td><td>Spec 1 の設計</td></tr>
+            <tr><td>認識のずれの実例</td><td>Spec 3 の課題</td><td>Spec 3 の設計</td></tr>
+            <tr><td>最初の質問までに何を確認するか、どの保存承認を引き継ぐか、何を評価の証拠として残すか</td><td>Spec 3a</td><td>Spec 3a の設計</td></tr>
+            <tr><td>質問に使う言葉、合意と AI の決定の照合、未決事項がある場合の保存手順をどう見直し、どの条件で比較するか</td><td>Spec 3b</td><td>Spec 3b の設計</td></tr>
+            <tr><td>HTML を自動作成する方式。AI を使う型の hook と、hook から別の Claude を起動する方法が候補。確認した資料には、これらでファイルを書かせる説明がない</td><td>Spec 4 全体</td><td>Spec 4 の設計の最初に小さく試す</td></tr>
+            <tr><td>作成の時点、モデルと費用、失敗の通知、コミットを待たせる方法、シェルでの編集の扱い</td><td>Spec 4</td><td>Spec 4 の設計</td></tr>
+            <tr><td>OpenCode でも自動作成するか</td><td>Spec 4 の対象ホスト</td><td>Spec 4 の設計</td></tr>
+            <tr><td>言い換えを許す範囲と、意味のずれの確かめ方。受入条件、対象外、未決事項を原文のまま表示する案がある（未決定）</td><td>Spec 4 の HTML の規則</td><td>Spec 4 の設計</td></tr>
+            <tr><td>HTML の読みやすさの合格基準と、<code>semantic-v1</code> を使うか</td><td>Spec 4 の完了判定</td><td>Spec 4 の設計</td></tr>
+            <tr><td>実行方式と自動レビューを実際に変えるか、<code>/goal</code> をどの場面で使うか</td><td>Spec 6</td><td>Spec 6 の設計</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section aria-labelledby="対象外">
+        <h2 id="対象外">対象外</h2>
+        <ul>
+          <li>内容を要約や省略に置き換える HTML。冒頭の要点の追加は対象外にしない。</li>
+          <li>Markdown を正式版とする扱いの変更。</li>
+          <li>CI などで eval を自動実行すること。</li>
+          <li>OpenCode での変更前後の効果の比較と、Cursor の効果測定。</li>
+          <li>Task の並列実装。</li>
+          <li>過去の spec と plan の書き換え。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

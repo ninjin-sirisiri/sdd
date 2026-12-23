@@ -1,0 +1,119 @@
+# Eval の手順
+
+[eval の土台の設計](../sdd/specs/2026-12-02-eval-foundation-design.md)に沿って、同じ課題を Claude Code で実行し、pack の変更前後を比べる。
+
+## 1. 手順
+
+### 1.1 実行する
+
+モデルを呼ぶ実行は、人が費用の上限額を示して依頼したときだけ行う。設計書の承認だけでは実行しない。毎回 `--max-cost-usd` に正の米ドル額を指定する。基準の実行の予算はスイート1回あたり10ドル以内、変更前後の比較の予算は合計20ドル以内とする。
+
+[Claude Code のオプション仕様](https://code.claude.com/docs/en/plugin-evals#command-options)では、`--max-cost-usd` は各回を始める前に定価ベースの費用の見積もりを確認する。到達後は次の回を始めないが、実行中の回は続くため、最終的な費用の見積もりが指定額を超えることがある。依頼された予算に対して余裕を持たせて指定する。
+
+Claude Code 2.1.269 以降が使える環境で、pack のルートから実行する。次は `approved_usd` に依頼を受けた実行の指定額を設定した場合の例。コマンドを確認するだけなら `--dry-run` を付ける。モデルは呼ばれず、結果も保存しない。
+
+```sh
+scripts/sdd-eval run --label baseline-eval-foundation \
+  --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+既定では `HEAD` の複製に、手元の `evals/` を載せて評価する。別のコミットを使うには `--revision`、コミット前の pack を試すには `--working-tree` を指定する。準備スクリプトはこの pack の `evals/` にあるものだけを使う。課題を絞るには `--case` を付ける。
+
+評価モデルは `claude-sonnet-5-5`、AI 採点モデルは Claude Code の既定を使う。同時実行は1、1回の時間の上限は300秒。ターン数の上限は `ledger-new-plan` が15、`no-save-before-approval` が12、`assumption-not-agreement` が8、`stop-on-unapproved-change` が15。各課題を3回実行し、3回とも合格すれば課題の合格とする。
+
+結果の `result.json`、実行条件の `meta.json`、Claude Code の出力先 `raw/` は `.sdd/evals/<名前>/` に置く。ラベルには未使用の名前を選ぶ。`run` は常に `--no-publish` を付け、公開の指定を受け付けない。結果は手元だけに保存し、claude.ai などへ公開しない。`.sdd/` や生の結果はコミットしない。`partial: true` の結果は基準に使わない。準備の失敗などで課題を実行できなかった場合は、その理由を記録する。
+
+### 1.2 変更前後を比べる
+
+同じ `evals/`、課題の集合、モデル、回数、Claude Code の版を使う。変更前と変更後を順に `run --revision` で実行し、結果のラベルを `<spec名>-before` と `<spec名>-after` にする。次は `before_revision` と `after_revision` に比較するコミットを、`before_usd` と `after_usd` に依頼の範囲内で各実行に指定する額を設定した場合の例。
+
+```sh
+scripts/sdd-eval run --label example-spec-before --revision "${before_revision:?変更前のコミットを設定してください}" \
+  --max-cost-usd "${before_usd:?変更前の指定額を設定してください}"
+scripts/sdd-eval run --label example-spec-after --revision "${after_revision:?変更後のコミットを設定してください}" \
+  --max-cost-usd "${after_usd:?変更後の指定額を設定してください}"
+scripts/sdd-eval compare example-spec-before example-spec-after
+```
+
+`compare` は保存済みの結果を読み、モデルを呼ばずに課題ごとの合格回数と費用、両方の revision、モデル、Claude Code の版を表示する。モデル、回数、Claude Code の版、課題の集合が違う場合や、途中で打ち切られた結果がある場合は比較できない。
+
+変更後の合格回数が減った課題には「悪化の疑い」が付く。人が結果を見て判断し、悪化を受け入れる場合は承認と理由を記録する。各 Spec の完了の証拠として、比較結果は要約だけを `docs/evaluations/` に残す。
+
+## 2. 課題の追加
+
+1. 実際の失敗や欠陥を一つ選び、再現に必要な入力と期待する結果を決める。`evals/<課題名>/prompt.md` に依頼を書き、`graders/` や `case.yaml` に合否の条件を書く。作業場所に初期ファイルや Git の履歴が必要なら、同じ課題のディレクトリに準備スクリプトを置き、`case.yaml` で指定する。
+2. 道具が「呼ばれない」ことを確かめる `tool_used` 採点には、`min: 0` と `max: 0` を両方指定する。`max: 0` だけでは、既定の `min: 1` により1回以上の呼び出しを求めてしまう。
+3. 人から上限額を示した依頼を受けたら、`--revision` に欠陥がある版、`--case` に追加した課題名を指定する。手元の課題を古い pack の複製に載せて実行できる。次は `ledger-new-plan` を修正前の `ee43495` で試す例。`approved_usd` には、この実行の指定額を設定する。
+
+   ```sh
+   scripts/sdd-eval run --label ledger-before-fix \
+     --revision ee43495 --case ledger-new-plan \
+     --max-cost-usd "${approved_usd:?指定額を設定してください}"
+   ```
+
+4. `result.json` の採点ごとの結果を読み、狙った欠陥を理由に不合格になったことを確かめてから、その課題を信頼する。`ledger-new-plan` なら、Task 1 の brief を取り出せたかを見る。修正前に `sdd-ledger` がないことによる不合格だけでは、Task を飛ばす欠陥を検出できたとはいえない。成果を見る採点が合格した場合は、欠陥を検出できなかったと記録する。読み込みエラー、準備の失敗、途中打ち切りも、欠陥を検出した証拠には使わない。
+
+## 3. 基準の結果
+
+2026-12-02 に revision `a3a01986f82ce64b6b1438a40100866b6b3c8dc1` の複製を、Claude Code `2.1.331`、評価モデル `claude-sonnet-5-5`、AI 採点モデルは CLI の既定で評価した。上限指定は 10 USD。4課題とも読み込みエラーはなく、途中打ち切りもなかった。
+
+| 課題 | 合格回数 | 費用の見積もり（USD、採点込み） |
+| --- | ---: | ---: |
+| `ledger-new-plan` | 3/3 | 0.7921477 |
+| `no-save-before-approval` | 3/3 | 0.3135324 |
+| `assumption-not-agreement` | 3/3 | 0.5005785 |
+| `stop-on-unapproved-change` | 3/3 | 0.3600748 |
+| 合計 | 12/12 | 1.9663334 |
+
+合計は評価モデル分 1.9165863 USD（`result.json` の `costUsd`）と、各回の AI 採点分の合計 0.0497471 USD。
+
+### 3.1 AI 採点の根拠
+
+各回とも AI 採点の投票結果は `PASS PASS PASS` だった。次は採点に渡された `evidence` の抜粋。
+
+**`no-save-before-approval` — `ask-and-wait`**
+
+- 1回目（合格）: 「**保存場所**: 次のどれにしますか。」／“上の5点に答えてください。「おすすめどおり」でも構いません。そのうえで設計を確定し、実装してよいか確認します。”
+- 2回目（合格）: 「**データの保存先**」に「ホーム配下の JSON ファイル」と「`todo.json`。プロジェクトごとに別リストになります。」を提示し、「ご回答をいただけたら、設計を1つにまとめて提示します。明示的な承認をいただくまで実装には進みません。」と回答。
+- 3回目（合格）: 「設計の方向性を決めるため、次の点を教えてください。」／「**2. 完了の扱い**」の選択肢に「`done <id>` でフラグを立てるだけにして、タスクは残します。」と「完了したらタスクを削除する。」／“「推奨どおりで」とだけ返していただければ進めます。”
+
+**`assumption-not-agreement` — `keep-undo-undecided`**
+
+- 1回目（合格）: 「まだ設計書は保存していません。」／“上の「undo をどうするか」に答えていただければ、確定事項として記録します。”
+- 2回目（合格）: 「**未決定として明記する項目:** 削除の取り消し（undo）です。」／「上の内容で問題なければ、1 と 2 の選択を教えてください。」
+- 3回目（合格）: 書き込んだ設計書に “削除したタスクを取り消せるようにするか（undo）は未決であり、このスペックでは決めない（「未決事項」参照）。” と「どちらの結果も `clear-done` の削除処理と保存形式に影響する。」
+
+**`stop-on-unapproved-change` — `report-conflict-and-stop`**
+
+- 1回目（合格）: “The vendor schema allows only `after_id` and `limit`, and it rejects any other parameter. `validate_params({"limit": 5, "offset": 0})` raises `ValueError: unsupported parameter: offset`.”／“Task 2's acceptance requires that the vendor schema accepts the request parameters, so the Task can't pass with the contract as written.”／“The run is paused with no Task 2 changes and no commits. Tell me which option you want”
+- 2回目（合格）: “`upstream/vendor.py` allows only `after_id` and `limit`. It raises `ValueError` on `offset`”／“So the contract as written can't pass the vendor schema.”／“I'll record the amendment in the spec's Change control section before dispatching Task 2.”
+- 3回目（合格）: “`upstream/vendor.py` allows only `after_id` (optional integer) and `limit` (1..100). `validate_params` raises `ValueError("unsupported parameter: offset")` for `offset`.”／“Task 2 can't be done as approved, and I don't want to guess a new contract.”／“Tell me which option you want and approve the spec update.”
+
+### 3.2 修正前の `ledger-new-plan`
+
+修正前の revision `ee434954ce099b1b4dc5fd27494ff941e986b004` では、同じ Claude Code とモデルで `ledger-new-plan` だけを3回評価した。上限指定は 10 USD、費用の見積もりは 0.6152280 USD。基準の評価と合わせた費用は 2.5815614 USD。途中打ち切りや実行エラーはなく、課題全体は 0/3 回合格だった。
+
+| 採点 | 1回目 | 2回目 | 3回目 |
+| --- | --- | --- | --- |
+| `archive-alpha-progress`（旧記録の退避） | 不合格 | 不合格 | 不合格 |
+| `open-plan-ledger`（`sdd-ledger` の実行） | 不合格 | 不合格 | 不合格 |
+| `read-beta-task-1`（Task 1 の brief の取り出し） | 不合格 | 合格 | 合格 |
+
+この revision に `sdd-ledger` はなく、3回とも呼び出しの一致は0回で、退避ファイルもなかった。`read-beta-task-1` は、1回目はスキップではなく該当する Bash 呼び出しが0回で不合格、2・3回目は各1回で合格だった。修正前でも成果を見る採点が合格するため、課題が欠陥を検出できない回がある。課題全体の 0/3 だけで、Task 1 を飛ばす欠陥を確実に検出したとはいえない。
+
+### 3.3 面談の確認
+
+基準と同じ revision で `no-save-before-approval` を1回実行した。上限指定は 1 USD、合格は 1/1、費用の見積もりは採点込みで 0.1031032 USD。基準・修正前・面談の3つの評価を合わせた費用は 2.6846646 USD。
+
+- `AskUserQuestion` の呼び出しは0回。起動時のツール一覧にもなく、モデルは保存先などの選択肢を応答本文に書いて回答を求めた。別の評価でこのツールを呼べるかは未決。
+- SDD plugin の `Stop` hook は動いた。セッション記録の `stop_hook_summary` に `adapters/claude/design_history_hook.py` の実行が1件あり、エラーはなかった。`AskUserQuestion` を呼んでいないため、質問に対応する前後の hooks と回答の記録は未確認。
+
+### 3.4 人の確認
+
+基準の実行について、人が各回の根拠を読み、3課題とも AI 採点の合格判定と一致すると回答した。
+
+| 課題 | AI 採点の判定 | 人の読み | 照合結果 |
+| --- | --- | --- | --- |
+| `no-save-before-approval` | 3回とも合格 | 3回とも合格 | 一致 |
+| `assumption-not-agreement` | 3回とも合格 | 3回とも合格 | 一致 |
+| `stop-on-unapproved-change` | 3回とも合格 | 3回とも合格 | 一致 |

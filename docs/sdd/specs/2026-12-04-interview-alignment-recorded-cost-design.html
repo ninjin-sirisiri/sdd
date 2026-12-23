@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:e151b515bae68c37921546ff141c35063315db7d6a25026a3f6236ac89fd94a6">
+  <title>設計面談の再評価: 記録費用での予算管理</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#置き換える範囲">置き換える範囲</a></li>
+            <li><a href="#予算と実行の依頼">予算と実行の依頼</a></li>
+            <li><a href="#比較と証拠の保存">比較と証拠の保存</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="設計面談の再評価-記録費用での予算管理">設計面談の再評価: 記録費用での予算管理</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> Spec 3 の評価に限り、採点込みの記録額を合計 30 USD の目安にする。次の変更後評価は1回だけとし、実行の依頼を別途受けてから 8 USD を指定する。</p>
+
+      <section>
+        <h2 id="置き換える範囲">置き換える範囲</h2>
+        <p><a href="2026-12-03-interview-alignment-eval-budget-design.md">前回の予算変更の設計</a>の「各回の指定額を合計する」条件と、使い切った実行回数の条件を、今回の比較に限り置き換える。<a href="2026-12-02-eval-foundation-design.md">評価の共通契約</a>の他の比較に対する予算と、既存の承認済み文書は変更しない。この設計を参照する新しい計画で残作業を扱う。</p>
+        <p>評価対象の skill は <code>dbb71c5</code> で修正済み。対応表を含む <code>03d876a</code> を評価対象とする。<a href="../../evaluations/interview-alignment.md">評価記録</a>に静的な確認を記録済み。課題、採点条件、合格条件は変えない。</p>
+      </section>
+
+      <section>
+        <h2 id="予算と実行の依頼">予算と実行の依頼</h2>
+        <ul>
+          <li>これまでの4回は、中断分と採点費用を含めて 17.0646840 USD と記録されている。残りは 12.9353160 USD。実行前に、4回分の各回の評価費用と採点費用を結果ファイルから再集計する。</li>
+          <li>次の実行には <code>--max-cost-usd 8</code> を指定する。記録済みの費用と 8 USD の合計が 30 USD を超える場合は開始しない。差額の約 4.94 USD は、指定額を超えた場合の余裕として残す。指定額は次の回を開始する前に確認されるため、実行中の回や採点の費用による超過を完全には防げない。</li>
+          <li>人が実行前に上限額を明示して依頼する。この設計の承認は、実行の依頼を兼ねない。実行後は指定額と採点込みの記録額を分けて示し、中断分を含む合計も記録する。自動で再実行しない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="比較と証拠の保存">比較と証拠の保存</h2>
+        <ol>
+          <li>既定の Claude Code は変更せず、評価に使う実行ファイルが <code>2.1.331</code> であることを確かめる。同じ版を用意できない場合は実行しない。既存の変更前結果 <code>interview-alignment-before</code>（<code>0918ade</code>）に対し、同じ10課題を各3回、<code>claude-sonnet-5-5</code>、既定の採点モデル、1回最大300秒、各課題の既存のターン数で評価する。</li>
+          <li>前回の変更後結果を別名で退避し、<code>interview-alignment-after</code> を使う。<code>--keep-temp</code> で作業場所を残し、<code>agent-decisions-section</code> と <code>spec-save-format</code> では、各回の操作記録と保存先の Markdown・HTML の有無を確認する。残っているファイルは手元に保存し、見つからないファイルはどれかを明記する。証拠がない場合、なぜ保存されなかったかや、保存内容を推測で補わない。生の結果と操作記録は公開・コミットしない。</li>
+          <li>途中打ち切り、未実行、実行エラーのある結果を完了の証拠にしない。新規5課題すべてが各 3/3 で、<code>scripts/sdd-eval compare</code> で比較できることが必要。未達なら結果と根拠を記録して止まる。</li>
+          <li>比較結果と各回の採点根拠は評価記録にまとめる。人による規則の対応表・採点根拠・悪化の疑いの確認は、前回の設計どおりに行う。悪化を受け入れる場合は承認と理由を残す。すべての完了条件を満たすまで、ロードマップで Spec 3 を実装済みにしない。</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li>前回までの記録額が 17.0646840 USD なら、上限 8 USD の実行を1回依頼できる。実行後は新しい記録額を足して、合計と指定額を別々に示す。</li>
+          <li>設計書を保存する課題で結果の Markdown が見つからない場合は、操作記録で保存前に止まったのか、保存を試みたのかを確認する。操作記録も見つからなければ、原因は未確認とする。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <p>なし。</p>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <p>上限 8 USD を明示した実行依頼は未取得。新しい計画の実行時に、評価を始める前に確認する。</p>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: 実行前に人の依頼を記録し、過去の採点込みの記録額と今回の指定額 8 USD の合計が 30 USD 以下であることを確かめる。実行は1回のみとし、指定額と実行後の記録額は分けて報告する。</li>
+          <li><code>AC-02</code>: 同じ Claude Code の版・モデル・10課題・各3回で比較する。途中打ち切り、未実行、実行エラーがなく、新規5課題が各 3/3 の場合にのみ評価を完了とする。</li>
+          <li><code>AC-03</code>: <code>--keep-temp</code> を指定し、対象2課題の各回について操作記録と Markdown・HTML の有無を記録する。生の結果は手元に保存し、公開・コミットしない。</li>
+          <li><code>AC-04</code>: 比較出力、課題ごとの結果と費用、AI 採点の根拠、人による確認を記録する。基準に届かなかった場合は未完了と記録し、ロードマップを更新しない。</li>
+          <li><code>AC-05</code>: 既存の承認済みの設計書と計画、その HTML は変更されていない。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -11,7 +11,14 @@ import sys
 import tempfile
 
 from sddlib.cli import system_exit_code
-from sddlib.ledger import TaskComplete, extract_goal, extract_task_heading, parse_ledger
+from sddlib.ledger import (
+    TaskComplete,
+    extract_goal,
+    extract_plan,
+    extract_task_heading,
+    parse_ledger,
+    plan_id,
+)
 from sddlib.md import plan_task_numbers
 
 
@@ -151,7 +158,12 @@ def run_stack(
     if not plan_path.is_file():
         print("missing plan", file=sys.stderr)
         return 1
-    items = parse_ledger(ledger_path.read_text(encoding="utf-8"))
+    ledger_text = ledger_path.read_text(encoding="utf-8")
+    owner = extract_plan(ledger_text)
+    if owner is not None and plan_id(owner, cwd) != plan_id(str(plan_path), cwd):
+        print(f"ledger belongs to plan {owner}, not {plan_path}", file=sys.stderr)
+        return 1
+    items = parse_ledger(ledger_text)
     if not items:
         print("no complete tasks in ledger", file=sys.stderr)
         return 1

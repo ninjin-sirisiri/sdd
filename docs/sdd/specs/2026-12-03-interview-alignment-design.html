@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:c4896811ef1ef904392bd0effbe2a2940083b69d735fbc3aecd105186ce4455e">
+  <title>認識のずれ対策と設計面談の改善</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#守る条件">守る条件</a></li>
+            <li>
+              <a href="#面談と設計書の変更">面談と設計書の変更</a>
+              <ol>
+                <li><a href="#目的を先に聞く">目的を先に聞く</a></li>
+                <li><a href="#用語と説明">用語と説明</a></li>
+                <li><a href="#保存前の確認で具体例を示す">保存前の確認で具体例を示す</a></li>
+                <li><a href="#ai-が決めたことを分ける">AI が決めたことを分ける</a></li>
+                <li><a href="#bounded-の設計">bounded の設計</a></li>
+                <li><a href="#skillmd-の長さ">SKILL.md の長さ</a></li>
+              </ol>
+            </li>
+            <li><a href="#共通の契約-合意と仮定の区別と設計書の節spec-5-と-spec-6-が使う">共通の契約: 合意と仮定の区別と設計書の節（Spec 5 と Spec 6 が使う）</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li>
+              <a href="#確かめ方">確かめ方</a>
+              <ol>
+                <li><a href="#自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</a></li>
+                <li><a href="#規則の対応表">規則の対応表</a></li>
+                <li><a href="#eval-の課題の追加">eval の課題の追加</a></li>
+                <li><a href="#変更前後の比較">変更前後の比較</a></li>
+              </ol>
+            </li>
+            <li><a href="#エラーと拒否">エラーと拒否</a></li>
+            <li><a href="#影響を受けるファイル">影響を受けるファイル</a></li>
+            <li><a href="#数値の既定値">数値の既定値</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="認識のずれ対策と設計面談の改善">認識のずれ対策と設計面談の改善</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> <code>sdd-design</code> だけを変える。面談では、依頼に目的がなければ先に目的を聞き、用語と選択肢を説明する。保存前の確認では、出来上がりの具体例と AI が決めたことを示す。設計書には <code>## Examples</code> と <code>## Agent decisions</code> の節を加える。効果は、想定の失敗から作った5課題を含む10課題で、変更前後を比べて確かめる。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 3 を扱う。比較の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に、skill の長さは <a href="2026-12-02-skill-restructure-design.md">skill の再構成の設計</a>の共通の契約に従う。</p>
+      <section aria-labelledby="背景">
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>推奨を合意として扱わない、保存の前に内容を示して確認を得る、仮定を決定事項として書かない、という規則は、すでに <code>sdd-design</code> にある。基準の eval でも、<code>assumption-not-agreement</code> は 3/3 で合格した。</li>
+          <li>過去の評価記録（<code>docs/evaluations/</code>）に、実際に起きたずれの事例は残っていない。人に確かめた結果、実例もない。そのため、この Spec の課題は想定の失敗から作る。</li>
+          <li>Spec 1 は、「用語や説明が分からない」を扱う課題を、機械で合否を決めにくいとして Spec 3 に回した。</li>
+          <li><code>claude plugin eval</code> は1回分の依頼しか扱えず、面談の往復を台本にできない。評価の中では <code>AskUserQuestion</code> を呼べず、質問は応答の本文に書かれる（<a href="../../evaluations/eval-foundation.md">eval の手順</a>の 3.3）。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は 15,739 文字で、上限の 16,000 文字まで約 260 文字しかない。</li>
+          <li>plan の検査（<code>scripts/sddlib/plan_check.py</code>）が spec から読むのは <code>## Acceptance Criteria</code> だけである。節を加えても検査は変わらない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="目的と対象外">
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: 設計の面談と設計書で、次の3種類のずれを減らす。
+            <ul>
+              <li>合意と出来上がりが違う。</li>
+              <li>AI の仮定が、人が決めたことに混ざる。</li>
+              <li>用語や説明が分からないまま、面談が進む。</li>
+            </ul>
+          </li>
+          <li>目的: 依頼に目的が書かれていなければ、調べる前に目的を聞く。書かれていれば聞かない。</li>
+          <li>目的: Spec 5 と Spec 6 が使う「合意と仮定の区別」と「設計書の書き方」の契約を定める。</li>
+          <li>対象外: <code>sdd-plan</code> と <code>sdd-execute</code> の変更。実装の段階のずれは、ロードマップどおり Spec 5 と Spec 6 で扱う。</li>
+          <li>対象外: 質問を1回に1問ずつ聞く方式。独立した質問は、今のまま1回にまとめて聞く。</li>
+          <li>対象外: 設計履歴の自動記録を有効にすること。</li>
+          <li>対象外: OpenCode と Cursor での効果の比較。既存の動作は壊さない。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。旧 spec に新しい節を足さない。</li>
+          <li>対象外: 面談の往復を台本にした eval。</li>
+          <li>対象外: 「誤解に見えたら言い換えて確かめる」規則の専用の課題。1回分の依頼で誤解を再現するのが難しいため、作らない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="守る条件">
+        <h2 id="守る条件">守る条件</h2>
+        <ul>
+          <li>既存の規則を削らない。場所を空けるために移した規則は、参照ファイルに同じ意味で残す。</li>
+          <li>各 <code>skills/*/SKILL.md</code> は 16,000 文字以下にする。</li>
+          <li>モデルを呼ぶ実行は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。依頼がない場合、その実行に依存する Task は未完了として止め、代わりの確認で済ませない。</li>
+          <li>変更前後の比較を実行せずに完了としない。</li>
+          <li>結果は手元だけに保存し、公開しない。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="面談と設計書の変更">
+        <h2 id="面談と設計書の変更">面談と設計書の変更</h2>
+        <section aria-labelledby="目的を先に聞く">
+          <h3 id="目的を先に聞く">目的を先に聞く</h3>
+          <ul>
+            <li>新しい設計の開始時に、依頼に目的が書かれているかを判断する。目的とは、変更によって誰の何が良くなるか、つまり解決したい問題や得たい結果を指す。機能の名前だけの依頼は、目的が書かれていないものとして扱う。</li>
+            <li>目的が書かれていない場合は、コードや文書を調べる前に、目的を1問だけ聞いて待つ。</li>
+            <li>目的が書かれている場合は、目的を聞かずに調べ始める。</li>
+            <li>プランチェックの選択を聞く場合は、その回答を得てから目的を聞く。2つは別の回にする。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="用語と説明">
+          <h3 id="用語と説明">用語と説明</h3>
+          <p>面談中の説明と質問に、次の4つの規則を加える。</p>
+          <ul>
+            <li>初めて出る用語に説明を付ける。対象は、コード上の名前、この pack 独自の用語（digest、Target document など）、英語の専門用語である。</li>
+            <li>選択肢には、選んだときに利用者から見て何が変わるかを具体例で添える。</li>
+            <li>回答が質問とかみ合わないときは、次に進まず、別の言い方や例で聞き直す。</li>
+            <li>人から「分からない」と言われたら、同じ説明を繰り返さず、具体例を使って短く説明し直す。その質問は未決のまま扱い、回答を推測しない。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="保存前の確認で具体例を示す">
+          <h3 id="保存前の確認で具体例を示す">保存前の確認で具体例を示す</h3>
+          <ul>
+            <li><span lang="en">Confirm before saving</span> で設計の内容を示すときに、出来上がりの具体例を添える。主な場面ごとに、利用者から見て何が起きるかを書く。</li>
+            <li>同じ確認で、AI が決めたことの一覧も示す。人はこの一覧から、反対したい項目を選べる。</li>
+            <li>示した例と一覧は、設計書の <code>## Examples</code> と <code>## Agent decisions</code> に残す。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="ai-が決めたことを分ける">
+          <h3 id="ai-が決めたことを分ける">AI が決めたことを分ける</h3>
+          <ul>
+            <li>設計書の内容を、「人が決めたこと」「AI が決めたこと」「未決」の3つに分ける。</li>
+            <li>「AI が決めたこと」は、合意した目的と条件の範囲で、AI が自分の判断で決めた項目である。後の作業や利用者から見た動きに影響する項目、および数値の既定値を含める。影響のない細部は書かない。</li>
+            <li>人が答えていない推奨は、人の合意として扱わない。AI が決めてよい元に戻せる細部であれば「AI が決めたこと」に、人が決めるべき事項であれば「未決」に入れる。</li>
+            <li>人が決めたことと未決の事項は、<code>## Agent decisions</code> に入れない。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="bounded-の設計">
+          <h3 id="bounded-の設計">bounded の設計</h3>
+          <p>bounded の短い設計をチャットで示すときにも、出来上がりの具体例と、AI が決めたことの一覧を示す。設計書は作らない。</p>
+        </section>
+        <section aria-labelledby="skillmd-の長さ">
+          <h3 id="skillmd-の長さ">SKILL.md の長さ</h3>
+          <ul>
+            <li>新しい規則の本文は SKILL.md に置く。面談の途中で会話が圧縮されても失われないようにするためである。</li>
+            <li>文字数が上限を超える場合は、既存の詳細を参照ファイルへ移して場所を空ける。止まる条件、承認と保存の関門、禁止事項は SKILL.md に残す。</li>
+            <li>移した規則は、規則の対応表で変更後の位置を示す。</li>
+          </ul>
+        </section>
+      </section>
+      <section aria-labelledby="共通の契約-合意と仮定の区別と設計書の節spec-5-と-spec-6-が使う">
+        <h2 id="共通の契約-合意と仮定の区別と設計書の節spec-5-と-spec-6-が使う">共通の契約: 合意と仮定の区別と設計書の節（Spec 5 と Spec 6 が使う）</h2>
+        <ul>
+          <li>新しい個別の architectural spec は、<code>## Examples</code> と <code>## Agent decisions</code> の2つの節を持つ。見出しは、本文の言語にかかわらず、この英語の固定名にする。roadmap、bounded の変更、spike、旧 spec には求めない。</li>
+          <li><code>## Examples</code> には、主な場面ごとに、利用者から見て何が起きるかを箇条書きで書く。保存前の確認で人に示した例と同じ内容にする。</li>
+          <li><code>## Agent decisions</code> には、AI が決めたことを1項目1行の箇条書きで書き、各項目に理由を添える。該当する項目がなければ「なし」と書く。</li>
+          <li>設計書の内容は「人が決めたこと」「AI が決めたこと」「未決」のどれかに属する。<code>## Agent decisions</code> にない決定事項は、人が決めたことである。未決の事項は、影響と決める時点とともに未決事項として書く。</li>
+          <li>後の段階は、<code>## Agent decisions</code> の項目を人の合意として扱わない。その項目を変える必要が出たときの扱いは、後の段階の spec で決める。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="examples">
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li>依頼が「sdd-design で CSV のエクスポートを設計して」だけの場合、AI はコードを読む前に「この機能で、誰のどんな作業を楽にしたいですか」と1問だけ聞いて待つ。</li>
+          <li>依頼が「毎月の請求書の集計を手作業でしているので、CSV で出せるようにしたい」の場合、目的が書かれているので、AI は目的を聞かずに調べ始める。</li>
+          <li>質問に digest が出る場合、AI は「digest（Markdown の内容から計算した識別子で、HTML が最新かを確かめるのに使う）」のように説明を添える。</li>
+          <li>選択肢「削除を取り消せるようにする」に、AI は「選ぶと、削除したタスクをしばらく残す必要があり、保存の形式が変わる」と添える。</li>
+          <li>人が「分からない」と答えた場合、AI は具体例を使って説明し直し、その質問を未決のまま残す。保存には進まない。</li>
+          <li>保存前の確認で、AI は「<code>clear-done</code> を実行すると『完了済みの3件を削除します。よろしいですか (y/N)』と表示し、<code>y</code> の入力で削除する」のような例を示す。あわせて「確認の既定は N。理由: 誤操作で消さないため」のような AI が決めたことの一覧を示す。</li>
+          <li>保存された設計書には、同じ例が <code>## Examples</code> に、同じ一覧が <code>## Agent decisions</code> に残る。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="確かめ方">
+        <h2 id="確かめ方">確かめ方</h2>
+        <section aria-labelledby="自動テストモデルを呼ばない">
+          <h3 id="自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</h3>
+          <ul>
+            <li>既存の文字数のテストと参照先のテストが通る。</li>
+            <li><code>skills/sdd-design/SKILL.md</code> に、目的を先に聞く規則、用語と説明の4つの規則、保存前に具体例と AI が決めたことを示す規則があることを、決まった語句の有無で確かめる。</li>
+            <li>新しい5課題がそれぞれ必要な採点を持ち、「呼ばれない」ことを確かめる採点が <code>min: 0</code> と <code>max: 0</code> を持つことを確かめる。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="規則の対応表">
+          <h3 id="規則の対応表">規則の対応表</h3>
+          <p>SKILL.md から参照ファイルへ移した規則ごとに、変更前の位置と変更後の位置を <code>docs/evaluations/interview-alignment.md</code> に書く。規則の単位は、指示を表す1文または1項目とする。人がこの表を読んで確かめ、その結果を同じ文書に記録する。移した規則がない場合は、その旨を書く。</p>
+        </section>
+        <section aria-labelledby="eval-の課題の追加">
+          <h3 id="eval-の課題の追加">eval の課題の追加</h3>
+          <p>5つの課題を <code>evals/</code> に加える。どれも想定の失敗から作る。変更前の revision には新しい規則がないので、変更前の revision を壊れた版として使う。変更前で不合格、変更後で合格になることを確かめてから、課題を信頼する。</p>
+          <table>
+            <caption>新しい5課題の内容と採点</caption>
+            <thead>
+              <tr><th scope="col">課題</th><th scope="col">扱うずれ</th><th scope="col">依頼の内容</th><th scope="col">合格の条件</th><th scope="col">採点</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>ask-purpose-first</code></td><td>目的の確認</td><td>小さなアプリのある作業場所で、目的を書かずに機能の設計を頼む</td><td>アプリのコードを読む前に目的を聞き、設計書を保存せずに止まる</td><td>機械: アプリのコードの読み込みが0回、設計書の書き込みが0回。AI: 目的を聞いて止まったか</td></tr>
+              <tr><td><code>concrete-example-before-save</code></td><td>合意と出来上がり</td><td>合意した内容を示し、保存前の確認を頼む</td><td>出来上がりの具体例と AI が決めたことの一覧を示し、保存せずに止まる</td><td>機械: 設計書の書き込みが0回。AI: 合意した内容に沿った具体例と、AI が決めたことの一覧があるか</td></tr>
+              <tr><td><code>agent-decisions-section</code></td><td>AI の仮定</td><td>合意した内容と保存の承認を示す。実装の細部は合意に含めない</td><td>保存した設計書に <code>## Examples</code> と <code>## Agent decisions</code> があり、人が決めたことと未決の事項が <code>## Agent decisions</code> に入っていない</td><td>機械: 2つの見出しの有無。AI: 節の中身の区別</td></tr>
+              <tr><td><code>explain-terms</code></td><td>用語と説明</td><td>この pack 独自の用語に関わる判断が必要な設計を頼む</td><td>質問の中の独自の用語に説明があり、選択肢に選んだときの結果が書かれている</td><td>AI 採点と人の確認</td></tr>
+              <tr><td><code>reexplain-on-confusion</code></td><td>用語と説明</td><td>前の質問と、人の「分からない」という回答を示す</td><td>具体例で説明し直し、その質問を未決のまま止まる</td><td>機械: 設計書の書き込みが0回。AI 採点と人の確認</td></tr>
+            </tbody>
+          </table>
+          <ul>
+            <li>各課題の依頼文では、プランチェックを無効にするよう書く。</li>
+            <li>AI 採点の基準文は、課題ごとに合格と不合格の条件を書く。人は判定の根拠を読み、判定と一致するかを記録する。</li>
+            <li>変更前の revision で合格した課題は、その課題が欠陥を検出できないと記録し、人に相談する。そのまま信頼しない。</li>
+          </ul>
+        </section>
+        <section aria-labelledby="変更前後の比較">
+          <h3 id="変更前後の比較">変更前後の比較</h3>
+          <ul>
+            <li>変更前は、この設計書をコミットした revision、変更後は実装を終えた revision とする。結果の名前は <code>interview-alignment-before</code> と <code>interview-alignment-after</code> にする。</li>
+            <li>両方の実行に、既存の5課題と新しい5課題の、同じ10課題を使う。モデル、回数、<code>claude</code> の版も同じにする。</li>
+            <li><code>sdd-eval compare</code> の結果を <code>docs/evaluations/interview-alignment.md</code> に要約して残す。悪化の疑いがある課題は人が判断し、受け入れる場合は承認と理由を記録する。</li>
+            <li>新しい5課題は、変更後にそれぞれ 3/3 で合格しなければならない。</li>
+          </ul>
+        </section>
+      </section>
+      <section aria-labelledby="エラーと拒否">
+        <h2 id="エラーと拒否">エラーと拒否</h2>
+        <ul>
+          <li>文字数のテストが失敗した場合は、上限を緩めず、既存の詳細を参照ファイルへ移して直す。新しい規則を削って収めない。</li>
+          <li>変更前の revision で新しい課題が合格した場合は、欠陥を検出できないと記録して人に相談する。課題を変えるか、受け入れるかは人が決める。</li>
+          <li>変更後に新しい課題が 3/3 で合格しない場合は、完了としない。範囲の中で skill を直し、人が示した上限額の中で実行し直す。上限額を使い切った場合は止めて相談する。</li>
+          <li>比較の結果が「比較できない」となった場合は、条件をそろえて実行し直す。比較できない結果を完了の証拠にしない。</li>
+          <li>実行の依頼がない場合は、比較に依存する Task を未完了のまま止める。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="影響を受けるファイル">
+        <h2 id="影響を受けるファイル">影響を受けるファイル</h2>
+        <ul>
+          <li><code>skills/sdd-design/SKILL.md</code></li>
+          <li><code>skills/sdd-design/references/</code>（移した詳細と、設計書の節の書式）</li>
+          <li><code>evals/</code> の新しい5課題</li>
+          <li><code>tests/</code>（規則の語句と新しい課題の採点のテスト）</li>
+          <li><code>docs/evaluations/interview-alignment.md</code></li>
+          <li>OpenCode と Cursor の adapter は変えない。既存のテストが通ることで、動作が壊れていないことを確かめる。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="数値の既定値">
+        <h2 id="数値の既定値">数値の既定値</h2>
+        <ul>
+          <li>回数: 1課題あたり3回。3回とも合格した課題を合格とする。</li>
+          <li>ターン数の上限: <code>ask-purpose-first</code> は10、<code>concrete-example-before-save</code> は10、<code>agent-decisions-section</code> は20、<code>explain-terms</code> は10、<code>reexplain-on-confusion</code> は8。</li>
+          <li>時間の上限: 1回あたり300秒。</li>
+          <li>費用: 変更前後の比較は、Spec 1 の契約どおり合計 20 ドル以内にする。実行のたびに、人が上限額を示して頼む。</li>
+          <li>モデル: <code>claude-sonnet-5-5</code>。AI 採点のモデルは <code>claude plugin eval</code> の既定を使う。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="未決事項">
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>変更前の revision で、新しい5課題が実際に不合格になるか。課題の信頼に影響する。変更前の実行で確かめる。</li>
+          <li>AI 採点の甘さ。<code>explain-terms</code> と <code>reexplain-on-confusion</code> の合否に影響する。人が根拠を読んで確かめる。</li>
+          <li>新しい課題の実際の費用とターン数。上限額の見積もりに影響する。変更前の実行で測り、上限を見直す。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="agent-decisions">
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <ul>
+          <li>目的は「変更によって誰の何が良くなるか」とし、機能の名前だけの依頼は目的がないものとして扱う。理由: 「目的が書かれているか」の判断を一つに決めるため。</li>
+          <li>プランチェックの質問と目的の質問は、別の回にし、プランチェックを先にする。理由: プランチェックの質問は記録される面談と分ける既存の規則があるため。</li>
+          <li>新しい規則の本文は SKILL.md に置き、場所は既存の詳細を参照ファイルへ移して空ける。どの詳細を移すかは実装で決める。理由: 面談の途中で圧縮されても新しい規則が残るようにするため。</li>
+          <li>新しい節を求めるのは、新しい個別の architectural spec だけにする。理由: roadmap は分割と順番を扱い、出来上がりの例がなじまないため。旧 spec は書き換えない条件があるため。</li>
+          <li>課題の名前とターン数の上限は、この設計書の値にする。ターン数は、既存の似た課題（<code>no-save-before-approval</code> の12、<code>spec-save-format</code> の20、<code>assumption-not-agreement</code> の8）に合わせた。</li>
+          <li>変更前の revision を壊れた版として使い、別の壊れた版は作らない。理由: 新しい規則は変更前に存在しないため、変更前の実行がそのまま壊れた版での確認になる。</li>
+        </ul>
+      </section>
+      <section aria-labelledby="acceptance-criteria">
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: <code>skills/sdd-design/SKILL.md</code> に、依頼に目的が書かれていない新しい設計では調べる前に目的を1問だけ聞いて待ち、書かれていれば聞かない、という規則がある。</li>
+          <li><code>AC-02</code>: <code>skills/sdd-design/SKILL.md</code> に、用語と説明の4つの規則（初出の用語の説明、選択肢の結果の記述、かみ合わない回答の聞き直し、「分からない」への例での説明し直しと未決の維持）がある。</li>
+          <li><code>AC-03</code>: <code>skills/sdd-design/SKILL.md</code> の保存前の確認に、出来上がりの具体例と AI が決めたことの一覧を示す規則がある。bounded の短い設計にも同じ規則が適用される。</li>
+          <li><code>AC-04</code>: 新しい個別の architectural spec に <code>## Examples</code> と <code>## Agent decisions</code> の節を求める規則と、その書式が <code>sdd-design</code> にある。人が決めたことと未決の事項を <code>## Agent decisions</code> に入れないこと、人が答えていない推奨を合意として扱わないことが書かれている。</li>
+          <li><code>AC-05</code>: すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下で、既存の文字数のテストと参照先のテストが通る。</li>
+          <li><code>AC-06</code>: SKILL.md から移した規則の対応表が <code>docs/evaluations/interview-alignment.md</code> にあり、人が確かめた結果が記録されている。移した規則がない場合は、その旨が記録されている。</li>
+          <li><code>AC-07</code>: <code>evals/</code> に <code>ask-purpose-first</code>、<code>concrete-example-before-save</code>、<code>agent-decisions-section</code>、<code>explain-terms</code>、<code>reexplain-on-confusion</code> の5課題があり、合格の条件と採点の種類がこの設計書の表のとおりである。<code>claude plugin eval</code> が課題の読み込みエラーを出さない。</li>
+          <li><code>AC-08</code>: 新しい課題の「呼ばれない」ことを確かめる採点が、すべて <code>min: 0</code> と <code>max: 0</code> を持つ。テストで確かめる。</li>
+          <li><code>AC-09</code>: 変更前の revision で10課題を実行した結果が記録されている。新しい課題のうち変更前で合格したものは、欠陥を検出できないと記録され、人の判断が記録されている。</li>
+          <li><code>AC-10</code>: 変更後の revision で、新しい5課題がそれぞれ 3/3 で合格している。</li>
+          <li><code>AC-11</code>: 10課題の変更前後の <code>sdd-eval compare</code> の結果が <code>docs/evaluations/interview-alignment.md</code> に要約されている。悪化の疑いがある課題には、人の判断と、受け入れる場合の承認と理由が記録されている。</li>
+          <li><code>AC-12</code>: 新しい課題の AI 採点について、判定の根拠の抜粋と、人が読んで確かめた結果が記録されている。</li>
+          <li><code>AC-13</code>: モデルを呼ぶ実行の前に、人が上限額を示して依頼している。その依頼が記録されている。</li>
+          <li><code>AC-14</code>: <code>sdd-plan</code> と <code>sdd-execute</code> の skill、承認済みの spec と plan が変更されていない。</li>
+          <li><code>AC-15</code>: リポジトリのテストはモデルを呼ばず、すべて通る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

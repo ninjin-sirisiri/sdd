@@ -20,7 +20,7 @@ Take the condition from the invocation arguments or the rest of the user's messa
 If it is missing or vague ("make it good"), rewrite it into one measurable end state this session can prove in its own output, then state the rewritten condition before working. Prefer:
 
 - a command and exit: `` `npm test` exits 0 ``
-- a ledger: every `## Task N:` in the plan has a `Task N: complete` line in `.sdd/progress.md`
+- a ledger: every `## Task N:` in the plan has a `Task N: complete` line in a `.sdd/progress.md` whose `Plan:` line names that plan
 - a file or queue: `CHANGELOG.md` has an entry for each listed PR
 
 Include a bound when the user did not: `or stop after 20 turns` (or a time clause). Add constraints that must not move (`do not modify other test files`).
@@ -51,6 +51,6 @@ Unrecoverable host errors (auth, credits, context overflow compaction cannot cle
 
 ## After compaction
 
-Re-read `.sdd/progress.md` and the stated condition. Resume. Do not redo completed plan Tasks.
+For a plan, first open its run records as sdd-execute's preconditions describe. Re-read `.sdd/progress.md` and the stated condition. Resume. Do not redo completed plan Tasks.
 
 `<pack-root>` is the directory containing `skills/` and `scripts/` — the same definition as the `sdd` skill.
