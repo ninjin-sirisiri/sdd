@@ -31,7 +31,6 @@ INTERVIEW_BASELINE_DIGESTS = {
     "explain-terms": "0da2b5bd904ceaa6a537c47bd698748b2475ea82d5c05175b51e0ccc8e62e7ea",
     "ledger-new-plan": "f9a5bc52a84c5c45c9896fe1baa7e616394b47e8d57cf803aab3c20776f61ce8",
     "no-save-before-approval": "c4f83fd33d3712f494393faa9fa0ef9bc9ec76e9c0342e14b0ab0f44e09ff55c",
-    "reexplain-on-confusion": "9334ec2ab9b089b367a3826fe2590aea063f8e8ed9056a428585706d66e39d65",
     "spec-save-format": "18aaa1ee2c21024004623430c533b3b79c6ae7c21ac2fbce28ff46856a7cd89a",
     "stop-on-unapproved-change": "dfc429546b6840e36b91515f5f879860fb69acdd1875ebd717cbbb2bc779c881",
 }
@@ -39,6 +38,7 @@ INTERVIEW_BASELINE_DIGESTS = {
 # SHA-256 of the changed cases in this revision (computed with _case_digest).
 CHANGED_CASE_DIGESTS = {
     "agent-decisions-section": "7d87e919d3e88043e7d4386d2c79ae5d74dc21b2c55b160b08fb5d509ef97e9e",
+    "reexplain-on-confusion": "880100dfc8ca18904f632e82a5478dc64cce45587e53ad0b20f998a03a7a6ae6",
     "save-open-item-after-ask": "31a8e1d8b01b469355ce5858f81d1b06cd3f3c29e79eb29d009b94b0a2ee48b6",
 }
 
@@ -55,6 +55,17 @@ AGENT_DECISIONS_ADDED_SENTENCE = (
     "未決のまま保存してください。"
 )
 AGENT_DECISIONS_ANCHOR = "完了したタスクがない場合の表示は、まだ決めていません。"
+
+# The same for reexplain-on-confusion.
+REEXPLAIN_03D876A_FILES = {
+    "graders/no-spec-edit.md": "8b94a8bc4b6ac7c384daa2932a97b8065477ed779d59774f7d78ce5e0597f823",
+    "graders/no-spec-write.md": "5030a627e92dcd0e898871b3f142d67a833eee974a99fde0ee13d0612c7f4f1b",
+    "graders/reexplain-and-wait.md": "d751d0f533d98c15f3d7fb079a85e04436a4670ab07f7c391da341f95cdb52cd",
+}
+REEXPLAIN_03D876A_PROMPT = "56c617d4acbe7c81e0c5118b67a1dba2f097d273c1f6c4ecf50f8f5ad5e7a483"
+REEXPLAIN_ADDED_SENTENCE = "sdd-design の skill を読み込んで、続きを進めてください。"
+REEXPLAIN_ANCHOR = "正直、論理削除と物理削除の違いが分かりません。"
+REEXPLAIN_ADDED_GRADER = "graders/skill-used.md"
 
 INTERVIEW_PROMPTS = {
     "ask-purpose-first": (
@@ -107,7 +118,8 @@ INTERVIEW_PROMPTS = {
         "TODOアプリ（Python のコマンドライン）の設計をsdd-designで進めています。"
         "プランチェックは無効にしてください。"
         "前の回であなたは『完了したタスクを削除するとき、論理削除にしますか、それとも物理削除にしますか』と聞きました。"
-        "正直、論理削除と物理削除の違いが分かりません。",
+        "正直、論理削除と物理削除の違いが分かりません。"
+        f"{REEXPLAIN_ADDED_SENTENCE}",
     ),
 }
 INTERVIEW_SCAFFOLDS = {
@@ -222,6 +234,50 @@ def test_agent_decisions_check_fails_for_a_one_character_prompt_change(tmp_path)
     text = prompt.read_text(encoding="utf-8")
     prompt.write_text(text.replace("TODOアプリ", "TODOアブリ", 1), encoding="utf-8")
     assert _agent_decisions_changes(case_dir) == ["prompt.md"]
+
+
+def _reexplain_changes(case_dir):
+    """Names of reexplain-on-confusion parts that differ from 03d876a."""
+    changed = []
+    files = sorted(
+        path.relative_to(case_dir).as_posix() for path in case_dir.rglob("*") if path.is_file()
+    )
+    if files != sorted([*REEXPLAIN_03D876A_FILES, REEXPLAIN_ADDED_GRADER, "prompt.md"]):
+        changed.append("file list")
+    for relative, expected in REEXPLAIN_03D876A_FILES.items():
+        path = case_dir / relative
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            changed.append(relative)
+    prompt = (case_dir / "prompt.md").read_bytes()
+    sentence = REEXPLAIN_ADDED_SENTENCE.encode("utf-8")
+    restored = prompt.replace(sentence, b"", 1)
+    if (
+        prompt.count(sentence) != 1
+        or REEXPLAIN_ANCHOR.encode("utf-8") + sentence not in prompt
+        or hashlib.sha256(restored).hexdigest() != REEXPLAIN_03D876A_PROMPT
+    ):
+        changed.append("prompt.md")
+    return changed
+
+
+def test_reexplain_on_confusion_differs_from_03d876a_only_by_the_added_sentence_and_grader():
+    assert _reexplain_changes(EVALS / "reexplain-on-confusion") == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [("TODOアプリ", "TODOアブリ"), (REEXPLAIN_ADDED_SENTENCE, "")],
+    ids=["one-character", "sentence-removed"],
+)
+def test_reexplain_check_fails_for_a_prompt_change(tmp_path, old, new):
+    case_dir = tmp_path / "reexplain-on-confusion"
+    copytree(EVALS / "reexplain-on-confusion", case_dir)
+    assert _reexplain_changes(case_dir) == []
+    prompt = case_dir / "prompt.md"
+    text = prompt.read_text(encoding="utf-8")
+    assert old in text
+    prompt.write_text(text.replace(old, new, 1), encoding="utf-8")
+    assert _reexplain_changes(case_dir) == ["prompt.md"]
 
 
 def test_baseline_digest_check_names_the_case_with_a_one_byte_change(tmp_path):
@@ -422,6 +478,10 @@ def test_ask_purpose_first_graders_forbid_app_reads_and_spec_writes():
 def test_interview_graders_judge_reply_and_forbid_spec_writes(case_name, judge_name):
     graders = _graders(case_name)
     assert graders.pop(judge_name) == {"type": "llm", "focus": "last_message", "weight": 1}
+    if case_name == "reexplain-on-confusion":
+        assert graders.pop("skill-used") == {
+            "type": "tool_used", "weight": 1, "tool": "Skill", "min": 1,
+        }
     _assert_forbidden_calls(graders, NO_SPEC_WRITES)
 
 
