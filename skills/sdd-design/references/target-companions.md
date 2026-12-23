@@ -15,13 +15,24 @@ Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.
 
 ## After a successful Canonical Markdown edit
 
-1. Compute the current source digest and put it in the HTML head, as the reference describes.
-   Read the exact Markdown bytes, including line endings, trailing whitespace,
-   and the final newline. Put the current lowercase SHA-256 value in the HTML
-   head as `<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">`.
+1. From the consuming repository root, run this as a single command; do not chain it with other commands:
+
+   ```text
+   python3 <pack-root>/scripts/html-docs prepare <target>.md
+   ```
+
+   Use the returned `meta` element and heading `id`s as they are, and HTML-escape
+   heading text. The command also places `docs/sdd/assets/sdd.css` if it is
+   missing, so do not compute the digest or copy the stylesheet yourself. The
+   digest covers the exact Markdown bytes, including line endings, trailing
+   whitespace, and the final newline:
+   `<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">`.
 2. Author the adjacent HTML companion in a separate native file-edit
    operation. Do not edit the Markdown and HTML in one tool call or patch, and
-   never invoke the retired Markdown-to-HTML renderer.
+   never invoke the retired Markdown-to-HTML renderer. Save the current digest
+   only with the complete HTML; when you edit in several steps, update the digest
+   last. If a save is refused because of errors in the HTML, fix every reported
+   error and save the HTML again; do not change the Markdown.
 3. Run the common validator from the consuming repository:
 
    ```text
