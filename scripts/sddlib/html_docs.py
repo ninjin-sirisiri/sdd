@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -10,8 +11,11 @@ from typing import NoReturn
 from sddlib.claude_registration import claude_registration
 from sddlib.html_policy import (
     RECEIPT_DIRECTORY,
+    SHARED_CSS,
     GitChange,
     PolicyInputError,
+    _slugify,
+    _source_headings,
     bootstrap_documents,
     check_edit,
     check_freshness,
@@ -19,6 +23,7 @@ from sddlib.html_policy import (
     resolve_target,
     validate_html,
 )
+from sddlib.pack import pack_root
 
 
 class CLIInputError(ValueError):
@@ -417,6 +422,69 @@ def _bootstrap(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     return policy_result, 0 if policy_result["decision"] == "allow" else 1
 
 
+def expected_headings(markdown: str) -> list[dict[str, object]]:
+    """List the headings a companion must carry, in document order.
+
+    The parsing and id numbering are the ones ``validate_html`` uses.
+    """
+
+    used: dict[str, int] = {}
+    return [
+        {"level": level, "text": text, "id": _slugify(text, used)}
+        for level, text in _source_headings(markdown)
+    ]
+
+
+def _place_stylesheet(root: Path) -> bool:
+    """Copy the pack stylesheet if the repository has none; never overwrite."""
+
+    stylesheet = root / SHARED_CSS
+    if not stylesheet.resolve(strict=False).is_relative_to(root):
+        raise CLIInputError(f"{SHARED_CSS} resolves outside the repository")
+    content = (pack_root() / "assets" / "sdd.css").read_bytes()
+    stylesheet.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with stylesheet.open("xb") as handle:
+            handle.write(content)
+    except FileExistsError:
+        if not stylesheet.is_file():
+            raise CLIInputError(f"{SHARED_CSS} exists and is not a file") from None
+        return False
+    return True
+
+
+def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    if len(args) != 1:
+        raise CLIInputError("prepare requires exactly one Target Markdown path")
+    target = resolve_target(root, args[0])
+    if target is None or Path(args[0]).suffix != ".md":
+        raise CLIInputError(f"not a Target Markdown document: {args[0]}")
+    if not target.source_path.is_file():
+        raise CLIInputError(f"Markdown source {target.source_relative} is unavailable")
+    source = target.source_path.read_bytes()
+    try:
+        markdown = source.decode("utf-8")
+    except UnicodeDecodeError:
+        raise CLIInputError(
+            f"Markdown source {target.source_relative} is not UTF-8"
+        ) from None
+
+    digest = f"sha256:{hashlib.sha256(source).hexdigest()}"
+    headings = expected_headings(markdown)
+    placed = _place_stylesheet(target.repository_root)
+    companion = target.companion_relative
+    return {
+        "decision": "allow",
+        "message": f"Author {companion} with the returned meta element and heading ids.",
+        "paths": [target.source_relative, companion],
+        "expected_digests": {companion: digest},
+        "companion": companion,
+        "meta": f'<meta name="sdd-source-digest" content="{digest}">',
+        "headings": headings,
+        "stylesheet": {"path": SHARED_CSS, "placed": placed},
+    }, 0
+
+
 def _doctor(root: Path) -> dict[str, object]:
     result = check_registrations(root)
     claude = claude_registration(root)
@@ -447,12 +515,13 @@ def main(argv: list[str] | None = None) -> int:
         "check",
         "validate",
         "bootstrap",
+        "prepare",
         "doctor",
         "host-api",
     }:
         return _write_result(
             _result_error(
-                "usage: html-docs {edit-check|check|validate|bootstrap|doctor|host-api}"
+                "usage: html-docs {edit-check|check|validate|bootstrap|prepare|doctor|host-api}"
             ),
             2,
         )
@@ -475,6 +544,8 @@ def main(argv: list[str] | None = None) -> int:
             policy_result, code = _validate(root, command_args)
         elif command == "bootstrap":
             policy_result, code = _bootstrap(root, command_args)
+        elif command == "prepare":
+            policy_result, code = _prepare(root, command_args)
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")
