@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import shlex
 import sys
 from typing import Any
 
@@ -11,8 +13,10 @@ from pathlib import Path
 ADAPTERS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ADAPTERS))
 sys.path.insert(0, str(ADAPTERS.parent / "scripts"))
+from _claude_edits import Undetermined, _candidate
 from _claude_paths import absolute_path, checkout_of, relative_inside, session_directory
 from _policy import (
+    PACK_ROOT,
     AdapterInputError,
     PolicyExecutionError,
     invoke_bootstrap,
@@ -20,11 +24,20 @@ from _policy import (
     invoke_validation,
     target_source_paths,
 )
-from sddlib.html_policy import PolicyInputError, resolve_target
+from sddlib.html_policy import (
+    PolicyInputError,
+    Target,
+    parse_digest_metadata,
+    resolve_target,
+    validate_html,
+)
 
 
 EVENTS = {"PreToolUse", "PostToolUse"}
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+# The tools whose saved HTML can be established before they run.
+SAVE_TOOLS = {"Write", "Edit", "MultiEdit"}
+HEADING_CODES = {"heading-id", "heading-structure"}
 PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "notebookPath")
 LIST_KEYS = ("edits", "files", "changes")
 
@@ -179,6 +192,96 @@ def _check(
     return invoke_policy(request, cwd=root)
 
 
+def _html_docs(*arguments: str) -> str:
+    return shlex.join(["python3", str(PACK_ROOT / "scripts" / "html-docs"), *arguments])
+
+
+def _how_to_fix(target: Target, digest: str) -> str:
+    return (
+        f"Current source digest: {digest}\n"
+        "Fix the HTML and save it again without changing the Markdown. For the digest "
+        f"meta element and heading ids, run this from {target.repository_root} "
+        f"as a single command: {_html_docs('prepare', target.source_relative)}"
+    )
+
+
+def _content_denial(target: Target, content: bytes) -> str | None:
+    """Why the saved companion may not have these bytes, or ``None``."""
+
+    source = target.source_path.read_bytes()
+    digest = f"sha256:{hashlib.sha256(source).hexdigest()}"
+    metadata = parse_digest_metadata(content)
+    refused = f"HTML was not saved: {target.companion_relative}"
+    if not metadata.is_valid:
+        return (
+            f"{refused} would have {metadata.status.value} source digest metadata. "
+            "Its head needs exactly one "
+            f'<meta name="sdd-source-digest" content="{digest}">.\n'
+            + _how_to_fix(target, digest)
+        )
+    # An outdated digest marks an unfinished update; the last save is checked.
+    if metadata.digest != digest:
+        return None
+    result = validate_html(
+        target.repository_root,
+        target.source_relative,
+        target.companion_relative,
+        file_contents={target.companion_relative: content},
+    )
+    violations: list[dict[str, str]] = result["violations"]  # type: ignore[assignment]
+    if not violations:
+        return None
+    lines = [f"{refused} would fail validation."]
+    lines.extend(f"- {message}" for message in dict.fromkeys(item["message"] for item in violations))
+    if HEADING_CODES & {item["code"] for item in violations}:
+        # Imported late so that a broken module blocks only this HTML save.
+        from sddlib.html_docs import expected_headings
+
+        lines.append("Required heading ids, in document order:")
+        lines.extend(
+            f'- h{item["level"]} id="{item["id"]}": {item["text"]}'
+            for item in expected_headings(source.decode("utf-8"))
+        )
+    lines.append(_how_to_fix(target, digest))
+    return "\n".join(lines)
+
+
+def _save_denial(
+    tool: str,
+    tool_input: dict[str, Any],
+    paths: list[str],
+    root: Path,
+    relative: str,
+) -> str | None:
+    """Check the companion a tool is about to save; fail closed."""
+
+    try:
+        target = resolve_target(root, relative)
+        if target is None:
+            return None
+        try:
+            # The content fields describe only the file named by ``file_path``.
+            if paths != [tool_input.get("file_path")]:
+                raise Undetermined("the call does not name exactly one file_path")
+            try:
+                before = target.companion_path.read_bytes()
+            except FileNotFoundError:
+                before = None
+            content = _candidate(tool, tool_input, before)
+        except (Undetermined, UnicodeError) as exc:
+            return (
+                f"HTML was not saved: cannot determine the {tool} result for "
+                f"{target.companion_relative}: {exc}. Save the complete HTML with the Write tool."
+            )
+        return _content_denial(target, content)
+    except Exception as exc:  # noqa: BLE001 - an unchecked companion must not be saved
+        return (
+            f"HTML was not saved: the check before saving {relative} could not run: "
+            f"{type(exc).__name__}: {exc}. Run html-docs doctor ({_html_docs('doctor')}). "
+            "Markdown editing remains available."
+        )
+
+
 def handle_payload(payload: Any) -> dict[str, Any]:
     event = payload.get("hook_event_name", payload.get("event", "Unknown")) if isinstance(payload, dict) else "Unknown"
     if not isinstance(event, str) or not event:
@@ -201,6 +304,17 @@ def handle_payload(payload: Any) -> dict[str, Any]:
             for root, paths in groups.items()
         ]
         decision = "deny" if any(result["decision"] == "deny" for result in results) else "allow"
+        tool = payload["tool_name"]
+        if decision == "allow" and event == "PreToolUse" and tool in SAVE_TOOLS:
+            denials = [
+                denial
+                for root, paths in groups.items()
+                for path in paths
+                if path.endswith(".html")
+                and (denial := _save_denial(tool, payload["tool_input"], request["paths"], root, path))
+            ]
+            if denials:
+                return _response(event, "deny", "\n".join(denials))
         reason = " ".join(
             result["message"]
             for result in results

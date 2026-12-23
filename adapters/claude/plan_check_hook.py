@@ -23,6 +23,7 @@ ADAPTERS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ADAPTERS))
 sys.path.insert(0, str(ADAPTERS.parent / "scripts"))
 
+from _claude_edits import Undetermined, _candidate
 from _claude_paths import absolute_path, checkout_of, on_disk_case, session_directory
 from sddlib.plan_check import Status, health_check, is_plan_path, validate_plan
 from sddlib.plan_check_files import read_regular
@@ -34,10 +35,6 @@ RECOVERY = (
     f"Resolve the reported cause, then run {CONFIRM} in this {CLAUDE_CODE} session "
     "and checkout to confirm the plan check."
 )
-
-
-class Undetermined(ValueError):
-    """The bytes a tool would save cannot be established."""
 
 
 def _context(event: str, message: str) -> dict[str, Any]:
@@ -64,44 +61,6 @@ def _plan_target(base: Path, raw: str) -> tuple[Path, str, bool] | None:
         if found is not None and is_plan_path(found[1].as_posix()):
             return found[0], found[1].as_posix(), physical != lexical
     return None
-
-
-def _apply_edit(text: str, edit: Any) -> str:
-    if not isinstance(edit, dict):
-        raise Undetermined("edit entry is not an object")
-    old, new = edit.get("old_string"), edit.get("new_string")
-    if not isinstance(old, str) or not isinstance(new, str):
-        raise Undetermined("edit has no old_string and new_string")
-    old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")
-    every = edit.get("replace_all") is True
-    if not old:
-        if text:
-            raise Undetermined("empty old_string on a non-empty file")
-        return new
-    count = text.count(old)
-    if count == 0:
-        raise Undetermined("old_string does not match the file exactly")
-    if count > 1 and not every:
-        raise Undetermined("old_string matches more than once")
-    # The host also removes the line break when it deletes a whole line.
-    if not new and not old.endswith("\n") and old + "\n" in text:
-        old += "\n"
-    return text.replace(old, new) if every else text.replace(old, new, 1)
-
-
-def _candidate(tool: str, tool_input: dict[str, Any], before: bytes | None) -> bytes:
-    if tool == "Write":
-        content = tool_input.get("content")
-        if not isinstance(content, str):
-            raise Undetermined("Write has no text content")
-        return content.encode("utf-8")
-    edits = [tool_input] if tool == "Edit" else tool_input.get("edits")
-    if not isinstance(edits, list) or not edits:
-        raise Undetermined(f"{tool} has no edits")
-    text = (before or b"").decode("utf-8").replace("\r\n", "\n")
-    for edit in edits:
-        text = _apply_edit(text, edit)
-    return text.encode("utf-8")
 
 
 def _validate(root: Path, path: str, content: bytes, legacy_specs: dict[str, str]):

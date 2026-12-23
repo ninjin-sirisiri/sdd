@@ -5,12 +5,15 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
 from typing import Any
 
 import pytest
+
+from sddlib.html_policy import validate_html
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_HOOK = ROOT / "adapters/claude/html_docs_hook.py"
@@ -134,7 +137,7 @@ def test_html_guard_tolerates_new_payload_fields(repo: Path) -> None:
 
 
 def test_html_guard_allows_first_companion_write_without_approving_it(repo: Path) -> None:
-    result = html(repo, "PreToolUse", "Write", repo / SPEC.replace(".md", ".html"))
+    result = save(repo, "Write", {"content": spec_html(repo)})
 
     assert "Bootstrap authoring allowed" in context(result)
 
@@ -169,6 +172,256 @@ def test_html_guard_checks_a_document_reached_through_an_alias(repo: Path, tmp_p
     path = write(repo, SPEC.replace(".md", ".html"), "<html></html>")
 
     assert denial(html(repo, "PreToolUse", "Edit", alias / path.relative_to(repo)))
+
+
+# HTML check before saving
+
+COMPANION = SPEC.replace(".md", ".html")
+STALE = "0" * 64
+THIRD = "- `AC-03`: Third.\n"
+VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+
+
+def source_digest(repo: Path) -> str:
+    return sha256((repo / SPEC).read_bytes()).hexdigest()
+
+
+def spec_html(repo: Path, digest: str | None = None, extra: str = "") -> str:
+    """A companion of ``SPEC_TEXT`` that passes validation."""
+
+    csp = (
+        "default-src 'none'; img-src 'self' data:; style-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        + VIEWPORT
+        + f'<meta http-equiv="Content-Security-Policy" content="{csp}">\n'
+        f'<meta name="sdd-source-digest" content="sha256:{digest or source_digest(repo)}">\n'
+        '<title>Trial</title>\n<link rel="stylesheet" href="../assets/sdd.css">\n</head>\n<body>\n'
+        '<a class="skip-link" href="#content">Skip</a>\n'
+        '<header><p>Spec</p></header>\n<main id="content" tabindex="-1">\n'
+        '<aside aria-label="Outline"><details><summary>Contents</summary>'
+        '<nav><a href="#acceptance-criteria">Acceptance Criteria</a></nav></details></aside>\n'
+        '<h1 id="trial">Trial</h1>\n'
+        '<p><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>\n'
+        '<section>\n<h2 id="acceptance-criteria">Acceptance Criteria</h2>\n<ul>\n'
+        '<li><code>AC-01</code>: First.</li>\n<li><code>AC-02</code>: Second.</li>\n'
+        f'{extra}</ul>\n</section>\n</main>\n</body>\n</html>\n'
+    )
+
+
+def wrong_id(content: str) -> str:
+    return content.replace('id="acceptance-criteria"', 'id="criteria"').replace(
+        'href="#acceptance-criteria"', 'href="#criteria"'
+    )
+
+
+def save(repo: Path, tool: str, tool_input: dict, cwd: Path | None = None, path: Path | None = None) -> dict:
+    body = {"file_path": str(path or repo / COMPANION), **tool_input}
+    return hook(HTML_HOOK, cwd or repo, payload(cwd or repo, "PreToolUse", tool, body))
+
+
+def violations(repo: Path, content: str) -> list[dict[str, str]]:
+    result = validate_html(repo, SPEC, COMPANION, {COMPANION: content.encode()})
+    return result["violations"]  # type: ignore[return-value]
+
+
+def prepare_command(pack: Path = ROOT) -> str:
+    return shlex.join(["python3", str(pack / "scripts/html-docs"), "prepare", SPEC])
+
+
+def test_the_test_companion_is_valid(repo: Path) -> None:
+    assert violations(repo, spec_html(repo)) == []
+    assert {item["code"] for item in violations(repo, wrong_id(spec_html(repo)))} == {"heading-id"}
+
+
+@pytest.mark.parametrize(
+    ("tool", "exists"),
+    (("Write", False), ("Write", True), ("Edit", True), ("MultiEdit", True)),
+)
+def test_html_save_with_a_wrong_heading_id_is_denied_then_fixable(repo: Path, tool: str, exists: bool) -> None:
+    path = repo / COMPANION
+    old_meta, new_meta = f"sha256:{STALE}", f"sha256:{source_digest(repo)}"
+    correct = spec_html(repo, STALE)
+    before = correct if tool == "MultiEdit" else wrong_id(correct)
+    if exists:
+        path.write_bytes(before.encode())
+    tool_input = {
+        "Write": {"content": wrong_id(spec_html(repo))},
+        "Edit": {"old_string": old_meta, "new_string": new_meta},
+        # The third edit only matches after the second one ran.
+        "MultiEdit": {"edits": [
+            {"old_string": old_meta, "new_string": new_meta},
+            {"old_string": 'id="acceptance-criteria"', "new_string": 'id="draft"'},
+            {"old_string": 'id="draft"', "new_string": 'id="criteria"'},
+            {"old_string": 'href="#acceptance-criteria"', "new_string": 'href="#criteria"'},
+        ]},
+    }[tool]
+    source = (repo / SPEC).read_bytes()
+
+    reason = denial(save(repo, tool, tool_input))
+
+    assert "Heading 2 must use stable id 'acceptance-criteria'." in reason
+    assert '- h2 id="acceptance-criteria": Acceptance Criteria' in reason
+    assert (path.read_bytes() == before.encode()) if exists else not path.exists()
+
+    fixed = spec_html(repo)
+    assert context(save(repo, "Write", {"content": fixed}))
+    path.write_bytes(fixed.encode())
+    checked = call(repo, sys.executable, DOCS, "check", "--paths", SPEC, COMPANION)
+    assert (checked.returncode, json.loads(checked.stdout)["decision"]) == (0, "allow"), checked.stdout
+    assert (repo / SPEC).read_bytes() == source
+
+
+def test_html_save_denial_reports_every_violation_and_how_to_fix(repo: Path) -> None:
+    content = wrong_id(spec_html(repo)).replace(VIEWPORT, "")
+    found = violations(repo, content)
+    assert {item["code"] for item in found} == {"viewport", "heading-id"}
+
+    reason = denial(save(repo, "Write", {"content": content}))
+
+    for item in found:
+        assert item["message"] in reason
+    assert f"sha256:{source_digest(repo)}" in reason
+    assert '- h1 id="trial": Trial\n- h2 id="acceptance-criteria": Acceptance Criteria' in reason
+    assert prepare_command() in reason
+    assert "without changing the Markdown" in reason
+    assert call(repo, *shlex.split(prepare_command())).returncode == 0
+
+
+def test_html_save_denial_lists_heading_ids_only_for_heading_violations(repo: Path) -> None:
+    reason = denial(save(repo, "Write", {"content": spec_html(repo).replace(VIEWPORT, "")}))
+
+    assert "viewport" in reason
+    assert "heading ids, in document order" not in reason
+
+
+def test_valid_saved_companion_still_refuses_html_only_edits(repo: Path) -> None:
+    saved = spec_html(repo)
+    write(repo, COMPANION, saved)
+    other = saved.replace("<title>Trial</title>", "<title>Trial spec</title>")
+    assert violations(repo, saved) == violations(repo, other) == []
+
+    for tool, tool_input in (
+        ("Write", {"content": other}),
+        ("Edit", {"old_string": "<title>Trial</title>", "new_string": "<title>Trial spec</title>"}),
+    ):
+        assert "HTML-only edit denied" in denial(save(repo, tool, tool_input))
+
+
+def test_stale_digest_edits_pass_and_the_final_digest_save_is_checked(repo: Path) -> None:
+    path = repo / COMPANION
+    old_digest = source_digest(repo)
+    write(repo, COMPANION, spec_html(repo))
+    write(repo, SPEC, SPEC_TEXT + THIRD)
+    refresh = {"old_string": old_digest, "new_string": source_digest(repo)}
+
+    def edit(old: str, new: str) -> None:
+        assert context(save(repo, "Edit", {"old_string": old, "new_string": new}))
+        path.write_text(path.read_text().replace(old, new, 1))
+
+    edit("Second.</li>\n", "Second.</li>\n<li></li>\n")
+    edit("<li></li>", "<li><code>AC-03</code>:</li>")
+    assert violations(repo, path.read_text())
+    assert "source-text mismatch" in denial(save(repo, "Edit", refresh))
+
+    edit("</code>:</li>", "</code>: Third.</li>")
+    assert context(save(repo, "Edit", refresh))
+
+
+@pytest.mark.parametrize(
+    ("meta", "status"),
+    (
+        ("", "missing"),
+        ('<meta name="sdd-source-digest" content="sha256:123">', "malformed"),
+        ('<meta name="sdd-source-digest" content="sha256:{upper}">', "uppercase"),
+        ('<meta name="sdd-source-digest" content="sha256:{digest}">\n' * 2, "duplicate"),
+    ),
+)
+def test_html_save_without_one_well_formed_digest_is_denied(repo: Path, meta: str, status: str) -> None:
+    digest = source_digest(repo)
+    current = f'<meta name="sdd-source-digest" content="sha256:{digest}">'
+    content = spec_html(repo).replace(current, meta.format(digest=digest, upper=digest.upper()))
+
+    reason = denial(save(repo, "Write", {"content": content}))
+
+    assert f"{status} source digest metadata" in reason
+    assert f"sha256:{digest}" in reason
+    assert prepare_command() in reason
+    assert not (repo / COMPANION).exists()
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input", "cause"),
+    (
+        ("Edit", {"old_string": "not present", "new_string": "x"}, "does not match"),
+        ("Edit", {"old_string": "<li>", "new_string": "<li >"}, "more than once"),
+        ("MultiEdit", {"edits": []}, "has no edits"),
+        ("Write", {}, "no text content"),
+    ),
+)
+def test_html_save_with_an_unknown_result_asks_for_write(
+    repo: Path, tool: str, tool_input: dict, cause: str
+) -> None:
+    path = write(repo, COMPANION, spec_html(repo, STALE))
+    before = path.read_bytes()
+
+    reason = denial(save(repo, tool, tool_input))
+
+    assert cause in reason and "with the Write tool" in reason
+    assert path.read_bytes() == before
+
+
+def test_html_save_check_uses_the_checkout_that_owns_the_document(repo: Path, tmp_path: Path) -> None:
+    linked = repo / ".worktrees/linked"
+    git(repo, "worktree", "add", "-q", "--detach", str(linked))
+    write(linked, SPEC, SPEC_TEXT + THIRD)
+    third = "<li><code>AC-03</code>: Third.</li>\n"
+    (repo / "nested").mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(linked, target_is_directory=True)
+
+    for cwd in (repo, repo / "nested"):
+        for path in (linked / COMPANION, alias / COMPANION):
+            valid = spec_html(linked, extra=third)
+            assert context(save(repo, "Write", {"content": valid}, cwd=cwd, path=path))
+            reason = denial(save(repo, "Write", {"content": wrong_id(valid)}, cwd=cwd, path=path))
+            assert f"from {linked} " in reason
+            assert f"sha256:{source_digest(linked)}" in reason
+
+
+def test_semantic_companion_is_checked_without_a_receipt(repo: Path) -> None:
+    fixtures = ROOT / "tests/fixtures/adr"
+    write(repo, "docs/adr/0001-queue-choice.md", (fixtures / "0001-queue-choice.md").read_bytes())
+    content = (fixtures / "0001-queue-choice.html").read_text(encoding="utf-8")
+    path = repo / "docs/adr/0001-queue-choice.html"
+    assert 'name="viewport"' in content
+
+    assert context(save(repo, "Write", {"content": content}, path=path))
+    broken = content.replace('name="viewport"', 'name="other"')
+    assert "viewport" in denial(save(repo, "Write", {"content": broken}, path=path))
+
+
+def test_a_failing_save_check_blocks_html_but_not_markdown(repo: Path, tmp_path: Path) -> None:
+    pack = tmp_path / "pack"
+    for name in ("adapters", "scripts"):
+        shutil.copytree(ROOT / name, pack / name, ignore=shutil.ignore_patterns("__pycache__"))
+    with (pack / "scripts/sddlib/html_policy.py").open("a", encoding="utf-8") as module:
+        module.write("\n\ndef validate_html(*args, **kwargs):\n    raise RuntimeError('validator is broken')\n")
+    broken_hook = pack / "adapters/claude/html_docs_hook.py"
+
+    def attempt(path: str, tool: str, tool_input: dict) -> dict:
+        body = {"file_path": str(repo / path), **tool_input}
+        return hook(broken_hook, repo, payload(repo, "PreToolUse", tool, body))
+
+    reason = denial(attempt(COMPANION, "Write", {"content": spec_html(repo)}))
+
+    assert "RuntimeError: validator is broken" in reason
+    assert "html-docs doctor" in reason
+    assert not (repo / COMPANION).exists()
+    assert context(attempt(SPEC, "Write", {"content": SPEC_TEXT + THIRD}))
+    assert context(attempt(SPEC, "Edit", {"old_string": "First.", "new_string": "One."}))
 
 
 # Plan check
