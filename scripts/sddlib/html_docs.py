@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -226,6 +227,9 @@ def _git_show(root: Path, spec: str) -> bytes | None:
     completed = subprocess.run(
         ["git", "show", spec],
         cwd=root,
+        # The markers below are English, so keep git from translating its messages.
+        # LC_ALL=C also makes gettext ignore LANGUAGE; paths stay raw bytes.
+        env={**os.environ, "LC_ALL": "C"},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
