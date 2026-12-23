@@ -308,6 +308,19 @@ def test_sdd_design_keeps_details_that_follow_from_an_agreement_out_of_agent_dec
     )
 
 
+def test_sdd_design_keeps_an_open_items_interim_handling_inside_the_open_item():
+    text = (ROOT / "skills" / "sdd-design" / "references" / "spec-sections.md").read_text(encoding="utf-8")
+    section = text.partition("\n## Agent decisions\n")[2].partition("\n## Self-review\n")[0]
+    assert_phrases(
+        section,
+        "## Agent decisions in spec-sections.md",
+        "until an open item is decided, inside that open item",
+        "Do not write that handling in requirements, acceptance criteria, or `## Agent decisions`",
+        "or record an agent decision justified by the open point",
+        "A non-goals section may only refer to the open item; do not restate the handling there",
+    )
+
+
 def test_sdd_design_confirms_examples_and_distinguishes_agent_decisions_before_saving():
     assert_phrases(
         design_section("Confirm before saving"),

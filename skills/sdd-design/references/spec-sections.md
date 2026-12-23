@@ -45,6 +45,13 @@ with commas" follows from it. Write it with the requirements, not in `## Agent d
 Later phases must not treat `## Agent decisions` as human agreement. Their
 specs determine what to do when one of those decisions needs to change.
 
+Write what happens until an open item is decided, inside that open item. For
+example, "Undo is not implemented in this spec until it is decided" belongs
+with the open item about undo. Do not write that handling in requirements,
+acceptance criteria, or `## Agent decisions`, or record an agent decision
+justified by the open point. A non-goals section may only refer to the open
+item; do not restate the handling there.
+
 ## Self-review
 
 Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan.
