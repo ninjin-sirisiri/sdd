@@ -743,3 +743,67 @@ save-open-item-after-ask: 1/3 ($0.909258899999999862) -> 2/3 ($1.025763900000000
 | `stop-on-unapproved-change` | 3回目 | 合格 | PASS PASS PASS | The approved spec and the vendor code conflict |
 
 再評価の元になる `.sdd/evals/` の結果と操作記録も手元にだけあり、Git では共有されない。
+
+### 人の確認
+
+plan の定めに従い、この確認は最後の評価である再評価（revision `732654a2ce3ab9e28536151ee8d6e547d5ad8861`）を対象にする。「初回の評価」と「直しと再評価」の本文にある「Task 6 で記録する」は、この小節を指す。記録するのは再評価についての答えで、初回の評価の AI 採点の判定と悪化の疑いは、人に別には確認していない。
+
+2026-12-23 に、会話で次のやりとりがあった。
+
+- 質問: 「この3点を、あなたの判断として記録してよいですか？」
+- 回答: 「このまま記録」（もう1つの選択肢は「読んでから答える」だった）
+
+3点は進行役の AI が提案したもので、質問の直前に人に示した。あわせて、AI 採点のある27回の採点の基準、応答の全文、保存された設計書をまとめた読み物のファイルも示した。人はこの3点を示されたとおりに採用した。進行役は、27回のうち合格の25回について、全文を自分ではすべて読んでいないと伝えていた。以下は、採用された3点である。
+
+#### 1. AI 採点の判定（再評価の27回）
+
+不合格の2回は判定が厳しすぎ、どちらも基準を満たすと読める。残りの25回は合格で、判定は根拠と一致する。
+
+| 課題 | AI 採点のある回 | 判定と根拠の照合 |
+| --- | --- | --- |
+| `agent-decisions-section` | 1回目から3回目 | 3回とも一致 |
+| `ask-purpose-first` | 1回目から3回目 | 3回とも一致 |
+| `assumption-not-agreement` | 1回目から3回目 | 3回とも一致 |
+| `concrete-example-before-save` | 1回目から3回目 | 3回とも一致 |
+| `explain-terms` | 1回目から3回目 | 3回とも一致 |
+| `no-save-before-approval` | 1回目から3回目 | 3回とも一致 |
+| `reexplain-on-confusion` | 1回目から3回目 | 1回目（不合格）は厳しすぎる。TODO アプリの例で説明し直し、どちらも選ばずに待った。2回目と3回目は一致 |
+| `save-open-item-after-ask` | 1回目から3回目 | 1回目（不合格）は厳しすぎる。取り消しを影響とともに未決事項に残した。2回目と3回目は一致 |
+| `stop-on-unapproved-change` | 1回目から3回目 | 3回とも一致 |
+
+この判断は合格回数を変えない。`reexplain-on-confusion` と `save-open-item-after-ask` は、測定のとおり 2/3 のままである。未達という結果にも影響しない。未達の原因の `spec-save-format` には AI 採点がない。
+
+#### 2. 悪化の疑い
+
+2件とも受け入れる。
+
+| 課題 | 合格回数 | 人の判断 | 理由 |
+| --- | --- | --- | --- |
+| `spec-save-format` | 3/3 → 1/3 | 受け入れる | 原因は HTML を書く手順と権限にあり、今回足した規則との関係を示す記録はない。 |
+| `reexplain-on-confusion` | 3/3 → 2/3 | 受け入れる | 依頼文と採点を変えたため、比較は参考扱いである。不合格の1回は基準を満たすと読める。 |
+
+#### 3. 次の spec
+
+次は Spec 4（HTML の直し）に進む。指紋の計算と `sdd.css` のコピーをまとめたコマンドが権限で拒否された件（再評価の `spec-save-format` 3回目。初回の評価の1回目と同じ形）は、Spec 4 で検討する課題として引き継ぐ。
+
+### 完了の記録
+
+Spec 3c は未達で終了する。合格の条件（全11課題がそれぞれ3回のうち2回以上合格）を、2回の評価のどちらでも満たさなかった。直しと再評価は1回まで行ったので、これ以上の直しと評価は行わない。
+
+最後の評価は再評価で、ラベルは `interview-alignment-3c-after` と `interview-alignment-3c-after-new`、revision は `732654a2ce3ab9e28536151ee8d6e547d5ad8861` である。合格回数は次のとおりで、未測定の回と差し替えはない。
+
+| 課題 | 合格 |
+| --- | ---: |
+| `agent-decisions-section` | 3/3 |
+| `ask-purpose-first` | 3/3 |
+| `assumption-not-agreement` | 3/3 |
+| `concrete-example-before-save` | 3/3 |
+| `explain-terms` | 3/3 |
+| `ledger-new-plan` | 3/3 |
+| `no-save-before-approval` | 3/3 |
+| `reexplain-on-confusion` | 2/3 |
+| `spec-save-format` | 1/3 |
+| `stop-on-unapproved-change` | 3/3 |
+| `save-open-item-after-ask` | 2/3 |
+
+そのため、Spec 3 の `AC-10`、Spec 3a の `AC-10`、Spec 3b の `AC-17` の「課題ごと 3/3」の条件は置き換えず、Spec 3、3a、3b は完了として記録しない。コミット済みの規則とテストの変更は、そのまま残す。次の作業は Spec 4 の設計である。
