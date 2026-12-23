@@ -230,6 +230,18 @@ def test_sdd_design_checks_first_uses_throughout_the_interview_reply():
     )
 
 
+def test_sdd_design_applies_plain_language_to_the_status_summary_after_plan_check_setup():
+    text = (ROOT / "skills" / "sdd-design" / "references" / "plan-check-entry.md").read_text(encoding="utf-8")
+    step = text.partition("\n3. Close the setup decision")[2]
+    assert_phrases(
+        step,
+        "step 3 in plan-check-entry.md",
+        'plain-language rule in SKILL.md "Normal interview"',
+        "explain each technical term, tool name, and code name there at first use",
+        "or leave it out if the decision does not need it",
+    )
+
+
 def test_sdd_design_asks_about_outcomes_and_omits_unneeded_jargon():
     assert_phrases(
         design_section("Interview"),

@@ -27,3 +27,8 @@ questions. On Claude Code, add `--host claude-code` to the commands below:
 3. Close the setup decision before starting the interview. Continue the
    normal interview and spec workflow even if activation is pending. A
    worktree switch is not the start of a new design.
+   If your first reply summarizes the current state before the question, the
+   plain-language rule in SKILL.md "Normal interview" covers that summary too:
+   explain each technical term, tool name, and code name there at first use, or
+   leave it out if the decision does not need it (for example, "the check that
+   runs automatically after each push" instead of "the CI job").
