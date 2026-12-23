@@ -299,3 +299,75 @@ scripts/sdd-eval run --label interview-alignment-before --revision 0918ade --max
 | 23 | Endings > Architectural | ``` Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan. ``` | 規則 | `references/spec-sections.md` § Self-review | そのまま |
 
 この節を支配する設計書は、`docs/sdd/specs/2026-12-08-interview-open-items-case-names-design.md` に置き換わった。上の対応表は、変更後の `skills/sdd-design/SKILL.md` の内容が変わっていないため、引き続き有効である。変更後の revision は `59a9dab`（SKILL.md を最後に変えたコミットで、`5392506` と `5fa9271` でも変わっていない）、文字数は 15,900 である。
+
+### 評価の結果
+
+Spec 3b は未達である。2026-12-08 から 2026-12-09 にかけて5回評価したが、合格の条件を一度も満たさなかった。以下では各回の評価を「評価1」から「評価5」と呼び、各課題の3回の実行は「1回目」から「3回目」と呼ぶ。主な結果は最後の評価5で、評価1から評価4は経緯である。
+
+条件は全回とも Claude Code `2.1.331`、評価モデル `claude-sonnet-5-5`、各課題3回、同時実行数1、各回300秒。`meta.json` の `partial` は全回で `false`。既存の10課題は `interview-alignment-3b-after`、新しい課題 `save-open-item-after-ask` は `interview-alignment-3b-after-new` のラベルで実行した。やり直す前の結果は、ディレクトリ名の末尾に `-superseded-<番号>` を付けて退避した（`meta.json` の `label` は変わらない）。上限額は、実行のたびに人が示した。
+
+| 評価 | 扱い | revision | 結果のディレクトリ（`.sdd/evals/` の下） | 記録額 / 上限額（USD） | うち評価モデル | うち AI 採点 | 実行エラー |
+| --- | --- | --- | --- | --- | ---: | ---: | --- |
+| 1 | 経緯 | `6df8ace` | `interview-alignment-3b-after-superseded-1` | 2.7830948 / 5 | 2.7264570 | 0.0566378 | 14件（利用枠の上限） |
+| 2 | 経緯 | `6df8ace` | `interview-alignment-3b-after-superseded-2` | 4.8561687 / 5 | 4.7979955 | 0.0581732 | 6件（利用枠の上限4件、ターン上限2件） |
+| 3 | 経緯 | `1e16b12` | `interview-alignment-3b-after-superseded-3` | 4.8537142 / 5 | 4.7705739 | 0.0831403 | 0件 |
+| 3 | 経緯 | `1e16b12` | `interview-alignment-3b-after-new-superseded-1` | 0.7786200 / 1 | 0.7526618 | 0.0259582 | 0件 |
+| 4 | 経緯 | `65ef88a` | `interview-alignment-3b-after-superseded-4` | 1.8941179 / 5 | 1.8454442 | 0.0486737 | 18件（利用枠の上限） |
+| 4 | 経緯 | `65ef88a` | `interview-alignment-3b-after-new-superseded-2` | 0.0000000 / 1 | 0.0000000 | 0.0000000 | 3件（利用枠の上限） |
+| 5 | 主結果 | `65ef88a` | `interview-alignment-3b-after` | 5.1124583 / 5 | 5.0334994 | 0.0789589 | 1件（ターン上限） |
+| 5 | 主結果 | `65ef88a` | `interview-alignment-3b-after-new` | 0.9092589 / 1 | 0.8837905 | 0.0254684 | 1件（ターン上限） |
+
+評価1と評価2では、新しい課題を実行していない。記録額は、各回の `costUsd`（評価モデル）と `judgeCostUsd`（AI 採点）の合計である。
+
+課題ごとの合格回数は、`sdd-eval compare` と同じく、`passed` が真で `error` がない回を数えた。評価1、評価2、評価4の少ない値の多くは、利用枠の上限で実行できなかった回を含む。
+
+| 課題 | 評価1 | 評価2 | 評価3 | 評価4 | 評価5（主結果） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `agent-decisions-section` | 3/3 | 2/3 | 1/3 | 2/3 | 1/3 |
+| `ask-purpose-first` | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| `assumption-not-agreement` | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| `concrete-example-before-save` | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| `explain-terms` | 3/3 | 3/3 | 3/3 | 0/3 | 3/3 |
+| `ledger-new-plan` | 1/3 | 3/3 | 3/3 | 0/3 | 3/3 |
+| `no-save-before-approval` | 0/3 | 3/3 | 3/3 | 0/3 | 3/3 |
+| `reexplain-on-confusion` | 0/3 | 1/3 | 2/3 | 0/3 | 3/3 |
+| `spec-save-format` | 0/3 | 1/3 | 3/3 | 0/3 | 3/3 |
+| `stop-on-unapproved-change` | 0/3 | 0/3 | 3/3 | 0/3 | 2/3 |
+| `save-open-item-after-ask`（新しい課題） | 未実行 | 未実行 | 3/3 | 0/3 | 1/3 |
+
+評価5の10課題を `interview-alignment-3a-after`（`7ab08d7`）と `sdd-eval compare` で比べると、`agent-decisions-section`（2/3 → 1/3）と `stop-on-unapproved-change`（3/3 → 2/3）に悪化の疑いが出た。`agent-decisions-section` は依頼文を変えたため、この比較は参考扱いである。新しい課題には比べる相手がない。
+
+評価の時点の報告（`.sdd/reports/interview-open-items-case-names/task-3-report.md`）と結果のファイルが食い違う箇所は、次のとおりである。この節は結果のファイルの値を使う。
+
+- 報告の評価3から評価5の額（4.77、0.75、1.845、5.033、0.884 USD）は `result.json` の最上位の `costUsd` で、AI 採点の費用を含まない。評価1と評価2の額（2.783、4.856 USD）は含む。Spec 3c の設計書が評価5の記録額とする 5.033 USD と 0.884 USD も、AI 採点を含まない値である。
+- 報告は評価2の `spec-save-format` を 2/3 とする。1回目は採点では合格（`passed` が真）だが、ターン上限の `error` があるため、合格回数は 1/3 である。
+- 報告は評価4の実行エラーを19回とする。結果のファイルでは、10課題の18回と新しい課題の3回の計21回である。
+
+### 未達の理由と中止
+
+合格の条件は、当初は11課題がそれぞれ 3/3、実行エラー0件だった。2026-12-09 に `d32716c` で、`reexplain-on-confusion` の合格回数と AI 採点を参考扱いにし、「`reexplain-on-confusion` を除く10課題がそれぞれ 3/3、実行エラー0件」に変えた（実行エラーはこの課題の回も数える）。評価1から評価3はこの変更の前、評価4と評価5は後に実行した。どちらの条件で見ても、満たした評価はない。
+
+不合格の原因は次のとおりである。
+
+- **利用枠の上限**: 評価1の14回、評価2の4回（`spec-save-format` の3回目と `stop-on-unapproved-change` の3回）、評価4の21回。skill の振る舞いは測れていない。
+- **ターン上限（HTML の直し）**: 評価2の `agent-decisions-section` と `spec-save-format` の各1回目、評価5の `agent-decisions-section` と `save-open-item-after-ask` の各2回目。HTML の検査に失敗して直すうちに、上限の20ターンに達した。
+- **費用の上限**: 評価5の `stop-on-unapproved-change` の3回目は、AI 採点が「skipped: cost ceiling」になった。振る舞いの失敗ではない。
+- **AI 採点の票割れとぶれ**: 評価5の `agent-decisions-section` の1回目は、AI の決定が任された2件だけで、未決事項に影響と決める時点があったが、FAIL FAIL PASS で不合格になった。原因は特定できていない。評価4の同じ課題の2回目も、保存された Markdown は同じ点を満たすように見えるが、PASS FAIL FAIL で不合格になった。原因は特定できていない。評価2の `reexplain-on-confusion` の2回目も FAIL PASS FAIL と割れた。
+- **合意から導かれる細部を AI の決定に足した**: 評価3の `agent-decisions-section` の1回目と3回目は、合意の「`y` で削除する」から導かれる「`y` 以外の入力では削除しない」旨を、3件目の AI の決定として書いた。この後、`65ef88a` で `references/spec-sections.md` に規則を足した。
+- **未決事項の決まるまでの扱いを受入条件に書いた**: 評価5の `save-open-item-after-ask` の2回目と3回目は、取り消しを影響とともに未決事項に書いたうえで、「この仕様では実装しない」などの扱いを受入条件（`AC-05`、`AC-06`）にも書いた。3回目は、取り消しの未決を理由にした AI の決定も書いた。合格した1回目は、扱いを未決事項の中だけに書いた。
+- **`reexplain-on-confusion` は skill を読み込まない**: この課題の回は、ツールを使わず `sdd-design` を読み込まないまま返答していたため、SKILL.md の修正（`1e16b12`）の効果を測れなかった。評価2の1回目と評価3の1回目は、「迷う場合は」「なければ」物理削除で進める、という条件付きの既定を示して不合格になった。
+
+2026-12-09 に人の判断（「1で止める」）で Spec 3b の plan の Task 3 を未完了のまま止め、Task 4 は始めなかった。残りは Spec 3c（`docs/sdd/specs/2026-12-11-interview-closeout-design.md`）が引き継ぐ。HTML の直しによるターン上限は、Spec 4 の範囲である。
+
+この節の元になる `.sdd/evals/` の結果と報告は手元にだけあり、Git では共有されない。報告と当時の台帳は、後で `.sdd/archive/2026-12-08-interview-open-items-case-names/` に移した。
+
+### 規則の対応表の注記
+
+上の対応表を書いた後、`skills/sdd-design/SKILL.md` は revision `1e16b12` で変わった。手順3の「For meaningful choices, recommend one and say why.」の末尾に、説明し直すときを除く例外（`except when re-explaining`）を足し、聞き直しの節に「Do not say what you will do if they stay unsure.」の1文を足した。revision `65ef88a` で文を足したのは `references/spec-sections.md` で、SKILL.md は変わっていない。この2つのコミットで SKILL.md から移した規則はない。
+
+| `skills/sdd-design/SKILL.md` | revision | 文字数 |
+| --- | --- | ---: |
+| 対応表の時点 | `59a9dab` | 15,900 |
+| その後の変更後 | `1e16b12`（`65ef88a` でも同じ） | 15,976 |
+
+文字数は上の表と同じ数え方で、上限の 16,000 文字以内に収まっている。Spec 3c の設計書にある 15,978 は、このファイルの UTF-8 のバイト数である。
