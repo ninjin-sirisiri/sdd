@@ -146,6 +146,13 @@ def open_run(cwd: Path, plan: str, legacy: str | None) -> list[str]:
         if stored is not None
         else []
     )
+    held = [source for source, _ in returning if source in tracked]
+    if held:
+        listed = ", ".join(str(path.relative_to(cwd)) for path in held)
+        raise _Refused(
+            f"cannot restore {stored}: tracked by Git: {listed}. "
+            "Ask the human how to handle it."
+        )
     vacated = {source for source, _ in leaving}
     blocked = [
         destination

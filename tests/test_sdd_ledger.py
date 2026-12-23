@@ -2,6 +2,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 from gitutil import git, init_repo
 from sddlib.ledger import parse_ledger
 
@@ -208,6 +210,23 @@ def test_restore_conflict_changes_nothing(tmp_path: Path) -> None:
     result = _run(repo, PLAN_A)
     assert result.returncode == 1
     assert _records(repo) == before
+
+
+@pytest.mark.parametrize("name", ["progress.md", "reports/task-1-report.md"])
+def test_restoring_tracked_archive_is_refused(tmp_path: Path, name: str) -> None:
+    repo = _repo(tmp_path)
+    _previous_run(repo)
+    assert _run(repo, PLAN_B).returncode == 0
+    archived = f".sdd/archive/2026-01-01-alpha/{name}"
+    git(repo, "add", "-f", archived)
+    git(repo, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-m", "archive")
+    before = _records(repo)
+    result = _run(repo, PLAN_A)
+    assert result.returncode == 1
+    assert archived in result.stderr
+    assert "tracked by Git" in result.stderr
+    assert _records(repo) == before
+    assert git(repo, "status", "--porcelain", "--", ".sdd") == ""
 
 
 def test_missing_plan_changes_nothing(tmp_path: Path) -> None:
