@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:e0aa333e9d71be73f8f8fe9eb9be1d0597f248af468d98c78cad8e62d43da225">
+  <meta name="sdd-source-digest" content="sha256:63269cc6419b6c08be39ffa50637cfb21f80a31e5f22d8d8611f747e7847de4a">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -97,7 +97,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は実装と評価を行ったが、評価の合格の条件に届かず終了した。Spec 3d は設計書と plan を作成した。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -128,7 +128,7 @@
           <ul>
             <li>目的と範囲: 「合意と出来上がりが違う」「AI の仮定が混ざる」「用語や説明が分からない」の3種類のずれを減らす。目的を先に聞き、不要な質問を減らす。</li>
             <li>完了の目安: 3種類のずれを扱う課題に合格する。</li>
-            <li>状態: <a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-03-interview-alignment.md">Spec 3 の plan</a>を作成済み。基準の評価は25/30回合格で、新規5課題のうち <code>explain-terms</code> が 0/3。Spec 3a の再評価でも新規5課題がすべて3/3にはならず、完了条件には未達。</li>
+            <li>状態: <a href="2026-12-03-interview-alignment-design.md">Spec 3 の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-03-interview-alignment.md">Spec 3 の plan</a>を作成済み。基準の評価は25/30回合格で、新規5課題のうち <code>explain-terms</code> が 0/3。Spec 3a の再評価でも新規5課題がすべて3/3にはならなかった。<a href="../../evaluations/interview-alignment.md#spec-3d-の評価">Spec 3d の評価</a>で全11課題がそれぞれ 2/3 以上だったことで、合格の条件を満たしたとみなし、完了。</li>
           </ul>
         </section>
         <section>
@@ -136,7 +136,7 @@
           <ul>
             <li>目的と範囲: Spec 3 の評価で残った問題を扱う。最初の質問までの調査を絞り、判断に必要な用語だけを平易に説明する方法と、明示済みの保存承認を引き継ぐ方法を検討する。保存の承認がない場合の保護は維持する。</li>
             <li>完了の目安: 目的が示された依頼に対し、調査だけで止まらず、判断に必要な質問を平易に出せる。明示済みの保存承認がある場合は指定先へ進み、承認がない場合は保存しない。この違いを応答と操作記録で確認できる。</li>
-            <li>状態: <a href="2026-12-04-interview-followup-design.md">Spec 3a の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-04-interview-followup.md">Spec 3a の plan</a>に従って実装し、再評価は25/30回合格。明示済みの保存承認を引き継ぐ課題は3/3だったが、新規5課題の合格回数と実行エラー0件の条件は未達。<a href="../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ">Spec 3b への引き継ぎ</a>に残った問題を記録した。</li>
+            <li>状態: <a href="2026-12-04-interview-followup-design.md">Spec 3a の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-04-interview-followup.md">Spec 3a の plan</a>に従って実装し、再評価は25/30回合格。明示済みの保存承認を引き継ぐ課題は3/3だったが、新規5課題の合格回数と実行エラー0件の条件は未達だった。<a href="../../evaluations/interview-alignment.md#spec-3b-への引き継ぎ">Spec 3b への引き継ぎ</a>に残った問題を記録した。Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで、合格の条件を満たしたとみなし、完了。</li>
           </ul>
         </section>
         <section>
@@ -144,7 +144,7 @@
           <ul>
             <li>目的と範囲: Spec 3a の再評価で残った、質問の分かりやすさ、合意・AI の決定・未決事項の区別、保存時の調査とターン上限の問題を扱う。明示済みの保存承認を引き継ぐ動作は維持する。HTML の作成規則と自動化は Spec 4 が扱う。</li>
             <li>完了の目安: 判断に必要な質問を平易に出し、合意・AI の決定・未決事項を区別できることを操作記録と保存された設計書で確かめる。比較で実行エラーがなく、Spec 3 と Spec 3a の未達条件を満たしたかを記録する。</li>
-            <li>状態: <a href="2026-12-08-interview-open-items-case-names-design.md">Spec 3b の設計書</a>を作成し、承認済み。この設計書は、<a href="2026-12-07-interview-open-items-split-run-design.md">評価の実行を分ける版</a>と<a href="2026-12-07-interview-open-items-design.md">最初の設計書</a>を置き換えたものである。<a href="../plans/2026-12-08-interview-open-items-case-names.md">Spec 3b の plan</a>に従って実装し、評価を5回実行したが、評価の合格の条件に届かず、2026-12-09 に人の判断で止めた。残りは Spec 3c が引き継ぐ。</li>
+            <li>状態: <a href="2026-12-08-interview-open-items-case-names-design.md">Spec 3b の設計書</a>を作成し、承認済み。この設計書は、<a href="2026-12-07-interview-open-items-split-run-design.md">評価の実行を分ける版</a>と<a href="2026-12-07-interview-open-items-design.md">最初の設計書</a>を置き換えたものである。<a href="../plans/2026-12-08-interview-open-items-case-names.md">Spec 3b の plan</a>に従って実装し、評価を5回実行したが、評価の合格の条件に届かず、2026-12-09 に人の判断で止め、残りは Spec 3c が引き継いだ。Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで、合格の条件を満たしたとみなし、完了。</li>
           </ul>
         </section>
         <section>
@@ -152,7 +152,7 @@
           <ul>
             <li>目的と範囲: Spec 3b の評価で残った問題を締めくくる。未決事項が決まるまでの扱いを未決事項の中だけに書く規則を足し、<code>reexplain-on-confusion</code> で <code>sdd-design</code> を読み込ませ、合格の条件を各課題 2/3 以上に変えて全11課題を評価する。Spec 3b の結果を未達として記録する。</li>
             <li>完了の目安: 全11課題がそれぞれ 2/3 以上合格する。直しと再評価は1回まで。合格したら Spec 3、3a、3b、3c をまとめて完了として記録する。</li>
-            <li>状態: 評価未達で終了。<a href="2026-12-11-interview-closeout-design.md">Spec 3c の設計書</a>を作成し、承認済み。結果は <a href="../../evaluations/interview-alignment.md#spec-3c-の評価">Spec 3c の評価</a>に記録した。</li>
+            <li>状態: 完了。<a href="2026-12-11-interview-closeout-design.md">Spec 3c の設計書</a>を作成し、承認済み。Spec 3c の時点の評価は未達だった（<a href="../../evaluations/interview-alignment.md#spec-3c-の評価">Spec 3c の評価</a>）。Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで、合格の条件を満たしたとみなす。</li>
           </ul>
         </section>
         <section>
@@ -160,7 +160,7 @@
           <ul>
             <li>目的と範囲: Spec 3c の評価で失敗した HTML の保存手順を直す。Claude Code で、検査に落ちる HTML の保存を保存前に止め、指紋と見出しの <code>id</code> を出す共通コマンドを足す。HTML の自動作成は Spec 4 が扱う。</li>
             <li>完了の目安: 設計書を保存する3課題がそれぞれ 2/3 以上合格し、HTML の保存手順による失敗がない。全11課題が 2/3 以上なら、Spec 3、3a、3b、3c も完了として記録する。</li>
-            <li>状態: <a href="2026-12-23-html-save-check-design.md">Spec 3d の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-23-html-save-check.md">Spec 3d の plan</a>を作成済み。</li>
+            <li>状態: <a href="2026-12-23-html-save-check-design.md">Spec 3d の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-23-html-save-check.md">Spec 3d の plan</a>に従って実装し、評価の合格の条件を満たして完了。結果は <a href="../../evaluations/interview-alignment.md#spec-3d-の評価">Spec 3d の評価</a>に記録した。</li>
           </ul>
         </section>
         <section>
@@ -204,7 +204,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は Spec 3d の実装。Spec 3c の評価で起きた権限拒否は、Spec 3d で扱う。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は Spec 4 の設計。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
