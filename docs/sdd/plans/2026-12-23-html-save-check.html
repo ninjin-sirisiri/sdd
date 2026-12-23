@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:14afadd5c9d0e42fc8cd87584b9740897108ba7986b79efc6c395e57283e4f2a">
+  <title>HTML Save Check (Spec 3d) Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints" lang="en">Global Constraints</a></li>
+            <li><a href="#file-structure" lang="en">File Structure</a></li>
+            <li>
+              <a href="#task-1-add-html-docs-prepare" lang="en">Task 1: Add html-docs prepare</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-check-html-before-claude-code-saves-it" lang="en">Task 2: Check HTML before Claude Code saves it</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-teach-the-skills-to-use-prepare" lang="en">Task 3: Teach the skills to use prepare</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-run-the-first-evaluation" lang="en">Task 4: Run the first evaluation</a>
+              <ol><li><a href="#verification-3">Task 4 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-5-fix-once-and-re-evaluate-only-if-spec-3d-did-not-pass" lang="en">Task 5: Fix once and re-evaluate, only if Spec 3d did not pass</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-6-record-the-human-checks-completion-and-roadmap" lang="en">Task 6: Record the human checks, completion, and roadmap</a>
+              <ol><li><a href="#verification-5">Task 6 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="html-save-check-spec-3d-implementation-plan" lang="en">HTML Save Check (Spec 3d) Implementation Plan</h1>
+      <p class="metadata"><strong lang="en">Goal:</strong> Claude Code で、検査に落ちる HTML の保存を保存前に止め、指紋と見出しの <code>id</code> を <code>html-docs prepare</code> で渡せるようにし、全11課題の評価で効果を確かめる。</p>
+      <p class="metadata"><strong lang="en">Architecture:</strong> <code>scripts/sddlib/html_docs.py</code> に <code>prepare</code> を足し、見出しの <code>id</code> は <code>html_policy.py</code> の既存の関数で求める。<code>adapters/claude/html_docs_hook.py</code> の <code>PreToolUse</code> は、今の編集順の判断が通った後に、保存後の内容を組み立てて <code>validate_html</code> で検査する。内容の組み立ては <code>plan_check_hook.py</code> の既存の処理を共通のモジュールへ移して使う。</p>
+      <p class="metadata"><strong lang="en">Tech Stack:</strong> Python 3.11+、pytest（<code>uv run --with pytest pytest</code>）、Bun（<code>bun test adapters/opencode</code>）、Markdown、Claude Code <code>2.1.331</code> の <code>claude plugin eval</code> と <code>scripts/sdd-eval</code>（<code>SDD_EVAL_CLAUDE_BIN</code>）。</p>
+      <p class="metadata"><strong lang="en">Spec:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code></p>
+
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>検査に通った HTML だけの編集を拒否する今のガードは緩めない。</li>
+          <li>編集の順序は <code>docs/adr/0003-html-edit-order-and-freshness-gate.md</code> に従い、変えない。</li>
+          <li>対象外: HTML の自動作成と、読みやすさの規則（Spec 4）。</li>
+          <li>対象外: OpenCode と Cursor の hook の変更。</li>
+          <li>対象外: シェルのコマンドによる HTML の書き換えを実行時に止めること。</li>
+          <li>対象外: 検査の規則、コミット前の検査、評価課題の依頼文、採点、ターン上限の変更。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+          <li>指紋を最新にする保存だけを検査する。指紋が今の Markdown と一致しない保存は、検査せずに今と同じく通す。</li>
+          <li>hook は通す場合に「許可」とは答えない。人への通常の権限の確認は今のまま残る。</li>
+          <li>保存後の検査（<code>PostToolUse</code>）は今のまま残す。</li>
+          <li>見出しの <code>id</code> は、検査と同じ関数で求める。別の実装を持たない。</li>
+          <li><code>docs/sdd/assets/sdd.css</code> がすでにあれば、内容が違っても変えない。</li>
+          <li>保存前の検査そのものが失敗した場合は、HTML の保存を拒否し、原因と <code>html-docs doctor</code> を案内する。Markdown の編集は止めない。</li>
+          <li><code>skills/*/SKILL.md</code> は 16,000 文字以下。</li>
+          <li>モデルを呼ぶ評価は、人が上限額を示して頼んだときだけ行う。設計書の承認も plan の承認も、その依頼にならない。依頼がない場合や評価の環境がない場合は未完了として止め、自動テストで代えない。</li>
+          <li>採点を緩める、ターン上限を上げる、課題を外す、のいずれかで合格させない。</li>
+          <li>各課題3回、同時実行数1、評価モデル <code>claude-sonnet-5-5</code>、Claude Code <code>2.1.331</code>、AI 採点は CLI の既定、1回あたり300秒。全回で <code>--keep-temp</code> を使う。</li>
+          <li>利用枠の上限で止まった回と、費用の上限で AI 採点が飛んだ回は未測定とし、その課題だけを別のラベルで1回ずつ実行し直して差し替える。ターン上限とその他の実行エラーは、不合格の1回に数える。</li>
+          <li>Spec 3d の合格: <code>spec-save-format</code>、<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code> がそれぞれ3回のうち2回以上合格し、この9回に、HTML だけの直しの拒否による行き詰まり、見出しの <code>id</code> の不一致の直し、指紋の計算か <code>sdd.css</code> のコピーの権限での拒否、のどれかを原因とする不合格がない。</li>
+          <li>全11課題がそれぞれ 2/3 以上なら、Spec 3、3a、3b、3c も完了として記録する。届かなければ未達のまま残す。</li>
+          <li>Spec 3d の合格の条件に届かない場合は、原因が設計書の範囲にあれば1回だけ直し、全11課題をもう1回評価する。2回目も届かなければ、未達として記録して終える。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>scripts/sddlib/html_docs.py</code>: <code>prepare</code> と、見出しの一覧を返す関数を足す（Task 1）。<code>main</code> のコマンドの一覧と usage も直す。</li>
+          <li><code>scripts/sddlib/html_policy.py</code>: 変えない。<code>_source_headings</code>、<code>_slugify</code>、<code>parse_digest_metadata</code>、<code>validate_html</code>、<code>SHARED_CSS</code> を使う。このファイルは検査規則の版の識別に使われるため、公開用の関数は <code>html_docs.py</code> 側に置く。</li>
+          <li><code>scripts/sddlib/pack.py</code>: <code>pack_root()</code> で pack の <code>assets/sdd.css</code> を探す。変えない。</li>
+          <li><code>adapters/_claude_edits.py</code>（新規）: <code>plan_check_hook.py</code> の <code>Undetermined</code>、<code>_apply_edit</code>、<code>_candidate</code> を移す（Task 2）。</li>
+          <li><code>adapters/claude/plan_check_hook.py</code>: 移した処理を読み込む。動作は変えない（Task 2）。</li>
+          <li><code>adapters/claude/html_docs_hook.py</code>: 保存前の検査を足す（Task 2）。</li>
+          <li><code>tests/test_html_docs.py</code>: <code>prepare</code> のテスト（Task 1）。</li>
+          <li><code>tests/test_claude_adapters.py</code>、<code>tests/test_host_adapters.py</code>: 保存前の検査のテスト（Task 2）。<code>test_html_guard_allows_first_companion_write_without_approving_it</code> は内容なしの <code>Write</code> を通す前提なので、検査に通る内容を渡す形に直す。</li>
+          <li><code>skills/sdd-design/references/target-companions.md</code>、<code>skills/sdd-plan/SKILL.md</code>、<code>README.md</code>、<code>tests/test_skill_structure.py</code>: 手順と説明（Task 3）。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code>: 「Spec 3d の評価」の節（Task 4、5、6）。</li>
+          <li><code>docs/sdd/specs/2026-12-01-sdd-research-improvements-roadmap.md</code> と HTML: 結果の状態（Task 6）。</li>
+          <li><code>.sdd/evals/interview-alignment-3d-after/</code>、<code>.sdd/evals/interview-alignment-3d-after-new/</code>、<code>.sdd/evals/interview-alignment-3d-after-rerun-&lt;番号&gt;/</code>、<code>.sdd/evals/case-names-check-3d.txt</code>: 評価の結果と記録。コミットしない。</li>
+          <li>比べる相手: <code>.sdd/evals/interview-alignment-3c-after/</code>（10課題）と <code>.sdd/evals/interview-alignment-3c-after-new/</code>（1課題）。revision <code>732654a2ce3ab9e28536151ee8d6e547d5ad8861</code>、Claude Code <code>2.1.331</code>。人の PC だけにある。</li>
+        </ul>
+      </section>
+
+      <article data-task-number="1" aria-labelledby="task-1-add-html-docs-prepare">
+        <h2 id="task-1-add-html-docs-prepare" lang="en">Task 1: Add html-docs prepare</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code> の「指紋と id を出すコマンド」。前提なし。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>python3 &lt;pack-root&gt;/scripts/html-docs prepare &lt;target&gt;.md</code> を、利用側のリポジトリのルートで実行できる。引数は対象文書の Markdown のパス1つだけとする。</p>
+        <ul>
+          <li>標準出力は、ほかのコマンドと同じ1つの JSON にする。<code>decision</code>、<code>message</code>、<code>paths</code>、<code>expected_digests</code> に加え、次を含める。
+            <ul>
+              <li><code>companion</code>: 対になる HTML の相対パス。</li>
+              <li><code>meta</code>: <code>&lt;meta name="sdd-source-digest" content="sha256:..."&gt;</code> の完全な文字列。</li>
+              <li><code>headings</code>: <code>level</code>、<code>text</code>、<code>id</code> を持つ、文書順の一覧。1つの <code>used</code> の辞書で <code>_slugify</code> を順に呼び、<code>validate_html</code> と同じ番号付けにする。</li>
+              <li><code>stylesheet</code>: パスと、今回置いたかどうか。</li>
+            </ul>
+          </li>
+          <li>見出しの一覧は、hook からも呼べる関数（例: <code>expected_headings(markdown: str)</code>）として <code>html_docs.py</code> に置く。<code>html_policy.py</code> は変えない。</li>
+          <li><code>docs/sdd/assets/sdd.css</code> がなければ、親ディレクトリを作り、pack の <code>assets/sdd.css</code> をバイト単位で写す。既存のファイルを上書きしない作成方法（排他的な作成）を使う。リポジトリの外を指す symlink など、安全に置けない場合は、書かずに終了コード2で終わる。</li>
+          <li>対象の確認を、<code>sdd.css</code> を置く前に終える。対象文書でない、HTML のパスを渡した、Markdown がない、UTF-8 でない、引数が0個か2個以上の場合は、何も置かずに理由を返し、終了コード2で終わる。</li>
+          <li>HTML と Markdown は作らず、変えない。</li>
+        </ul>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-08</code>: <code>tests/test_html_docs.py</code> で、日本語、記号、インラインコードを含む見出し、同じ見出しの繰り返し、コードブロックの中の <code>#</code> を持つ Markdown に <code>prepare</code> を実行する。<code>companion</code>、<code>meta</code>、すべての見出しのレベル、文字、<code>id</code> を期待値と比べる。さらに、返った <code>meta</code> と <code>id</code> で書いた HTML が <code>validate</code> で <code>allow</code> になり、<code>id</code> を1つ変えると <code>heading-id</code> で落ちることを確かめる。<code>id</code> が検査の求める値と1つでも違えば不合格とする。テスト名と出力を残す。</li>
+          <li><code>AC-09</code>: 同じファイルで次を確かめる。<code>sdd.css</code> がなければ pack のものとバイト単位で一致するファイルが置かれる。内容を変えた <code>sdd.css</code> は、実行の前後でバイトが変わらない。HTML は作られず、既存の HTML と Markdown のバイトも変わらない。対象外の Markdown、HTML のパス、ない Markdown、引数の過不足は終了コード2で、<code>docs/sdd/assets/</code> が作られない。どれか1つでも違えば不合格とする。出力を残す。</li>
+          <li><code>AC-11</code>: <code>uv run --with pytest pytest</code> がすべて通ることを確かめ、件数を残す。</li>
+          <li><code>AC-12</code>: <code>git diff --name-only BASE..HEAD</code> が <code>scripts/sddlib/html_docs.py</code> と <code>tests/</code> だけであることを確かめる（<code>BASE</code> は Task の開始時の <code>HEAD</code>）。<code>html_policy.py</code> があれば不合格とする。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="2" aria-labelledby="task-2-check-html-before-claude-code-saves-it">
+        <h2 id="task-2-check-html-before-claude-code-saves-it" lang="en">Task 2: Check HTML before Claude Code saves it</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code> の「保存前の検査」「構成とデータの流れ」「エラーと拒否」「後の作業と共有する契約」。Task 1 の見出しの一覧を返す関数を使う。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>adapters/claude/html_docs_hook.py</code> の <code>PreToolUse</code> が、<code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> による対象文書の HTML の保存を、次の順で判断する。</p>
+        <ol>
+          <li>今の <code>check_edit</code> の判断（初回作成の扱いを含む）。拒否なら、今と同じ理由で終わる。</li>
+          <li>保存後の内容の組み立て。確定できなければ拒否し、<code>Write</code> で全体を書くよう案内する。</li>
+          <li>指紋がない、重複している、または形式が正しくない場合は拒否する。</li>
+          <li>指紋が今の Markdown と一致しない場合は、検査せずに今と同じ応答を返す。</li>
+          <li>一致する場合は、<code>validate_html</code> の <code>file_contents</code> に保存後の HTML を渡して検査する。落ちたら拒否する。</li>
+        </ol>
+        <ul>
+          <li>5 の拒否の文には、<code>violations</code> のすべてのメッセージ、正しい指紋、<code>python3 &lt;pack-root&gt;/scripts/html-docs prepare &lt;対象&gt;.md</code> の実際のコマンドを含める。<code>&lt;pack-root&gt;</code> は実際のパスにする。見出しの違反（<code>heading-id</code>、<code>heading-structure</code>）がある場合は、求められる見出しの <code>id</code> の一覧も含める。Markdown を変えずに HTML を直して保存し直すことも書く。</li>
+          <li>3 の拒否の文にも、正しい指紋と <code>prepare</code> のコマンドを含める。</li>
+          <li>内容の組み立ては、<code>plan_check_hook.py</code> の <code>Undetermined</code>、<code>_apply_edit</code>、<code>_candidate</code> を <code>adapters/_claude_edits.py</code> に移して共有する。<code>plan_check_hook.py</code> の応答の文は変えない。</li>
+          <li>通す場合は、<code>permissionDecision</code> を返さない。</li>
+          <li>保存前の検査で例外が起きた場合は、HTML の保存を拒否し、原因と <code>html-docs doctor</code> を案内する。対象が Markdown だけの編集では、この検査を呼ばない。</li>
+          <li>対象文書でないファイル、<code>NotebookEdit</code>、<code>PostToolUse</code> の動作は変えない。</li>
+          <li>hook はファイルを書かない。</li>
+        </ul>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: <code>tests/test_claude_adapters.py</code> で、<code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> のそれぞれについて、保存後の指紋が今の Markdown と一致し、見出しの <code>id</code> を1つ間違えた HTML を hook に渡す。3つとも <code>permissionDecision</code> が <code>deny</code> になり、既存の HTML のバイトが変わらない（新規なら作られない）ことを確かめる。通る、または <code>PostToolUse</code> でだけ指摘する実装は不合格とする。出力を残す。</li>
+          <li><code>AC-02</code>: 見出しの <code>id</code> と viewport の2種類を同時に間違えた HTML の拒否の文に、<code>validate_html</code> の全メッセージ、正しい <code>sha256:</code> の値、求められる <code>id</code>、<code>html-docs prepare</code> のコマンドがあることを確かめる。最初の違反だけを返す実装は不合格とする。文を残す。</li>
+          <li><code>AC-03</code>: <code>AC-01</code> の拒否の後、Markdown のバイトを変えずに <code>id</code> を直した内容を渡すと拒否されないことを確かめる。その内容をファイルに書いて <code>html-docs check --paths</code> が <code>allow</code> になることも確かめる。出力を残す。</li>
+          <li><code>AC-04</code>: 検査に通る HTML を保存した状態で、別の検査に通る内容への <code>Write</code> と <code>Edit</code> が「HTML-only edit denied」で拒否されることを確かめる。通れば不合格とする。</li>
+          <li><code>AC-05</code>: Markdown を変えた後、指紋が古いままで検査に落ちる途中の <code>Edit</code> を2回通す。続けて指紋だけを最新にする <code>Edit</code> を、本文が未完成なら拒否し、完成していれば通すことを確かめる。途中の編集を拒否する実装と、最後の保存を検査しない実装は、どちらも不合格とする。出力を残す。</li>
+          <li><code>AC-06</code>: 指紋がない HTML、形式が正しくない指紋、重複した指紋、一致しない <code>old_string</code>、複数に一致する <code>old_string</code>、<code>content</code> のない <code>Write</code> が、すべて拒否されることを確かめる。最後の3つは <code>Write</code> で全体を書く案内があることも確かめる。出力を残す。</li>
+          <li><code>AC-07</code>: 検査の関数が例外を起こす状態で、HTML の保存が拒否され、文に原因と <code>html-docs doctor</code> があることを確かめる。同じ状態で Markdown の <code>Write</code> と <code>Edit</code> が拒否されないことも確かめる。出力を残す。</li>
+          <li><code>AC-11</code>: <code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通り、通した応答に <code>permissionDecision</code> がないことを確かめる。件数を残す。</li>
+          <li><code>AC-12</code>: <code>git diff --name-only BASE..HEAD</code> が <code>adapters/_claude_edits.py</code>、<code>adapters/claude/html_docs_hook.py</code>、<code>adapters/claude/plan_check_hook.py</code>、<code>tests/</code> だけであることを確かめる。plan check の既存のテストの期待値を変えていないことを <code>git diff BASE..HEAD -- tests</code> で確かめる。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="3" aria-labelledby="task-3-teach-the-skills-to-use-prepare">
+        <h2 id="task-3-teach-the-skills-to-use-prepare" lang="en">Task 3: Teach the skills to use prepare</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code> の「skill の指示」。Task 1 と Task 2 の動作に合わせる。</p>
+        <p><strong lang="en">Deliverable:</strong> skill の文は英語で書く。</p>
+        <ul>
+          <li><code>skills/sdd-design/references/target-companions.md</code> の「After a successful Canonical Markdown edit」の手順1を、<code>python3 &lt;pack-root&gt;/scripts/html-docs prepare &lt;target&gt;.md</code> を単独のコマンドとして実行し、出力の <code>meta</code> 要素と見出しの <code>id</code> をそのまま使う手順に変える。ほかのコマンドとつなげないこと、<code>sdd.css</code> がなければこのコマンドが置くことも書く。指紋の <code>meta</code> 要素の書式の説明は残す。</li>
+          <li>同じファイルに、次の2点を足す。
+            <ul>
+              <li>保存が拒否されたら、返された間違いをすべて直して HTML を保存し直し、Markdown は変えない。</li>
+              <li>指紋を最新にする保存は、HTML 全体が完成した状態で行う。何回かに分けて直す場合は、指紋の更新を最後にする。</li>
+            </ul>
+          </li>
+          <li><code>skills/sdd-plan/SKILL.md</code> の「Agent-authored HTML and commit」も、<code>prepare</code> を単独で実行し、その <code>meta</code> 要素と <code>id</code> を使う手順にそろえる。</li>
+          <li><code>README.md</code> に、<code>prepare</code> の使い方と出力、Claude Code の保存前の検査を足す。OpenCode と Cursor には保存前の検査がないことも書く。「Artifact Contract」の <code>sdd.css</code> を写す説明は、<code>prepare</code> でも置けることに合わせる。</li>
+          <li><code>skills/sdd-design/SKILL.md</code> は変えない（15,978 文字で、上限まで22文字しかない）。</li>
+          <li><code>tests/test_skill_structure.py</code> に、上の規則の語句を確かめるテストを足す。</li>
+        </ul>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-10</code>: 新しいテストが、<code>target-companions.md</code> の <code>prepare</code> のコマンド、単独で実行する指示、Markdown を変えずに HTML を直す指示、指紋の更新を最後にする指示と、<code>skills/sdd-plan/SKILL.md</code> の <code>prepare</code> を単独で使う指示を確かめる。どれか1つの文を一時的に消すと失敗し、戻すと通ることを確かめる。出力を残す。</li>
+          <li><code>AC-11</code>: <code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通り、<code>wc -m skills/*/SKILL.md</code> のすべてが 16,000 以下であることを確かめる。件数と文字数を残す。</li>
+          <li><code>AC-12</code>: この plan の基点（Task 1 の開始時の <code>HEAD</code>）から <code>HEAD</code> までで、<code>git diff --name-only &lt;基点&gt;..HEAD -- adapters/opencode adapters/cursor adapters/herness scripts/sddlib/html_policy.py scripts/sdd-html-pre-commit evals docs/sdd</code> が空であることを確かめる。1つでも出れば不合格とする。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="4" aria-labelledby="task-4-run-the-first-evaluation">
+        <h2 id="task-4-run-the-first-evaluation" lang="en">Task 4: Run the first evaluation</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code> の「モデルを呼ぶ評価」「合格の条件」「エラーと拒否」。比較の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code> の「共通の契約」。Task 1 から Task 3 が完了し、コミット済みであることが前提。評価する revision は Task 3 完了時の <code>HEAD</code>。</p>
+        <p>この Task は、比べる相手の結果が残る人の PC で行う。比べる相手の2つのディレクトリか <code>2.1.331</code> の実行ファイルがない環境では、何も実行せず <code>NEEDS_CONTEXT</code> を返す。前回の結果を実行し直したり、別の版で代えたりしない。</p>
+        <p><strong lang="en">Deliverable:</strong> 人が上限額を示した依頼の文面が <code>[CONTEXT]</code> にあるときだけ、モデルを呼ぶ。依頼は、この plan の実行として出されたものに限る。10課題の実行と <code>save-open-item-after-ask</code> の実行のそれぞれに額が必要で、1つの文面で両方を示してもよい。自動で再実行しない。</p>
+        <ol>
+          <li>作業ツリーがクリーンで、<code>interview-alignment-3d-after</code> と <code>interview-alignment-3d-after-new</code> がまだないことを確かめる。<code>2.1.331</code> の実行ファイルを、既定の <code>claude</code> を入れ替えずに <code>SDD_EVAL_CLAUDE_BIN</code> で指定する。</li>
+          <li>次の2つのコマンドを、先に <code>--dry-run</code> を付けて実行する。課題の組が、比べる相手の <code>result.json</code> の課題の組と一致することを使い捨てのスクリプトで確かめる。コマンド、出力、判定を <code>.sdd/evals/case-names-check-3d.txt</code> に残す。一致しなければ <code>NEEDS_CONTEXT</code> を返す。</li>
+          <li>1つめが終わってから2つめを実行する。終了コードと出力を各結果のディレクトリの <code>eval-run.log</code> と <code>eval-run.exit</code> に残す。<code>partial</code> が真なら止めて相談する。
+<pre><code class="language-text">scripts/sdd-eval run --label interview-alignment-3d-after --revision &lt;revision&gt; --case-name agent-decisions-section --case-name ask-purpose-first --case-name assumption-not-agreement --case-name concrete-example-before-save --case-name explain-terms --case-name ledger-new-plan --case-name no-save-before-approval --case-name reexplain-on-confusion --case-name spec-save-format --case-name stop-on-unapproved-change --max-cost-usd &lt;依頼された額&gt; --keep-temp
+scripts/sdd-eval run --label interview-alignment-3d-after-new --revision &lt;revision&gt; --case-name save-open-item-after-ask --max-cost-usd &lt;依頼された額&gt; --keep-temp
+</code></pre>
+          </li>
+          <li>全回を合格、不合格、未測定に分ける。未測定は、利用枠の上限で止まった回と、AI 採点が「skipped: cost ceiling」の回に限る。</li>
+          <li>未測定の回は、額を示した人の依頼を受けてから、同じ revision で <code>--label interview-alignment-3d-after-rerun-&lt;番号&gt; --case-name &lt;課題&gt; --runs 1</code> を付けて1回ずつ実行し直す。依頼がなければ <code>NEEDS_CONTEXT</code> を返す。差し替えの対応を記録する。</li>
+          <li>全回の <code>tracePath</code> の操作記録を <code>&lt;結果のディレクトリ&gt;/evidence/&lt;課題&gt;/run-&lt;n&gt;/trace.jsonl</code> にコピーし、元とバイト単位で一致することを確かめる。設計書を保存する3課題は、保存された Markdown と HTML もコピーする。保持された作業場所の中では何も実行しない。</li>
+          <li><code>scripts/sdd-eval compare interview-alignment-3c-after interview-alignment-3d-after</code> と <code>scripts/sdd-eval compare interview-alignment-3c-after-new interview-alignment-3d-after-new</code> を実行し、出力と終了コードを残す。「比較できない」なら <code>NEEDS_CONTEXT</code> を返し、<code>scripts/</code> は変えない。</li>
+          <li>不合格と未測定の回ごとに、操作記録から原因を特定する。設計書を保存する3課題の全回について、次も数える。<code>prepare</code> を単独で実行したか、保存前の検査で拒否された回数、拒否の後に Markdown を変えずに直せたか、「合格の条件」の3つの原因の有無。</li>
+          <li><code>docs/evaluations/interview-alignment.md</code> に「Spec 3d の評価」の節と「初回の評価」の小節を足し、次を書いてこの1ファイルだけをコミットする。依頼の文面、revision、条件、コマンド、記録額、課題ごとの合格・不合格・未測定と差し替え、2組の <code>compare</code> の出力、手順8の記録、AI 採点の判定と根拠の抜粋、Spec 3d の合格と全11課題の条件の判定。</li>
+          <li>Spec 3d の合格の条件に届かない場合は、原因の要約を報告し、<code>NEEDS_CONTEXT</code> を返して Task 5 の判断を人に求める。</li>
+        </ol>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-13</code>: 実行ごとに、額を示した人の依頼の文面を報告に引用し、<code>--max-cost-usd</code> がその額以下であることを確かめる。依頼のない実行があれば不合格とする。<code>case-names-check-3d.txt</code> の時刻が <code>meta.json</code> の <code>startedAt</code> より前で、2つの判定が一致であることも確かめる。</li>
+          <li><code>AC-14</code>: 使い捨てのスクリプトで、2つの <code>meta.json</code> の <code>partial</code> が偽、<code>model</code>、<code>claudeVersion</code>、<code>runs</code>、revision が指定どおりであることと、操作記録が30件と3件あり元と一致することを確かめる。2組の <code>compare</code> に「比較できない」がなく、評価文書の要約が出力と一致することも確かめる。出力を残す。</li>
+          <li><code>AC-15</code>: 使い捨てのスクリプトで、差し替え後の合格回数を <code>result.json</code> から計算し、3課題がそれぞれ2回以上かを判定する。9回の不合格の原因を操作記録と照らし、3つの原因が0件かを確かめる。ターン上限の回を合格や未測定に数えた場合や、3つの原因の不合格があるのに合格とした場合は不合格とする。届かなかった場合は、届かなかったと正しく記録されていることを確かめ、Task 5 に進む。</li>
+          <li><code>AC-16</code>: 不合格と未測定の回のすべてに原因の記録があり、差し替えの対応が <code>interview-alignment-3d-after-rerun-&lt;番号&gt;</code> の <code>meta.json</code> と一致することを、手順4の一覧と照らして確かめる。悪化の疑いに対する人の判断は Task 6 で確かめる。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="5" aria-labelledby="task-5-fix-once-and-re-evaluate-only-if-spec-3d-did-not-pass">
+        <h2 id="task-5-fix-once-and-re-evaluate-only-if-spec-3d-did-not-pass" lang="en">Task 5: Fix once and re-evaluate, only if Spec 3d did not pass</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code> の「合格の条件」の3つめと「エラーと拒否」。Task 4 が完了し、その記録がコミット済みであることが前提。Task 4 と同じ環境で行う。</p>
+        <p><strong lang="en">Deliverable:</strong> Task 4 で Spec 3d の合格の条件を満たした場合は、全11課題に届かなくても何も変えず、そのことを報告して完了とする。</p>
+        <p>満たさなかった場合は、実行する側が原因の要約を人に見せ、次の答えを <code>[CONTEXT]</code> で渡す。答えがなければ何もせず <code>NEEDS_CONTEXT</code> を返す。</p>
+        <ul>
+          <li>原因が設計書の範囲にあるか、あるならどう直すか。</li>
+          <li>再評価の実行ごとの上限額。</li>
+        </ul>
+        <p>原因が範囲にないと人が答えた場合は、直さず、再評価もせずに報告して完了とする（Task 6 で未達として記録する）。範囲にある場合は、次を行う。</p>
+        <ol>
+          <li>設計書の「影響を受けるファイル」のうち、<code>docs/</code> を除く範囲だけを直し、失敗を再現するテストを足してコミットする。検査の規則、採点、ターン上限、課題は変えない。</li>
+          <li>Task 4 の結果のディレクトリに <code>-superseded-1</code> を付けて名前を変える。削除しない。</li>
+          <li>手順1のコミットを revision として、Task 4 の手順1から手順8を行う。課題の確かめ方の記録は <code>case-names-check-3d-2.txt</code> に残す。</li>
+          <li>評価文書に「直しと再評価」の小節を足し、直した原因、変えた内容、Task 4 の手順9と同じ項目を書いて、このファイルだけをコミットする。</li>
+          <li>再評価でも届かなければ、それ以上直さずに報告して完了とする。この Task を2回以上行わない。</li>
+        </ol>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-11</code>: 直した場合は、<code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通り、すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下であることを確かめる。件数を残す。</li>
+          <li><code>AC-13</code>: 再評価をした場合は、Task 4 の <code>AC-13</code> と同じ確かめ方を再評価の依頼に対して行う。</li>
+          <li><code>AC-14</code>: 再評価をした場合は、Task 4 の <code>AC-14</code> と同じ確かめ方を新しい2つの結果に対して行う。</li>
+          <li><code>AC-15</code>: 再評価をした場合は、Task 4 の <code>AC-15</code> と同じ確かめ方を新しい結果に対して行う。</li>
+          <li><code>AC-16</code>: <code>.sdd/evals/</code> に <code>interview-alignment-3d-after-superseded-2</code> がなく、直しのコミットが1回以内であることを確かめる。直した場合は、評価文書の原因と変更が <code>git diff</code> と一致し、不合格と未測定の全回に原因があることを確かめる。直さなかった場合は、<code>git diff --name-only BASE..HEAD</code> が空であることを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="6" aria-labelledby="task-6-record-the-human-checks-completion-and-roadmap">
+        <h2 id="task-6-record-the-human-checks-completion-and-roadmap" lang="en">Task 6: Record the human checks, completion, and roadmap</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> <code>docs/sdd/specs/2026-12-23-html-save-check-design.md</code> の「合格の条件」「ロードマップの更新」。Task 5 の完了が前提。Spec 3 の <code>AC-10</code> は <code>docs/sdd/specs/2026-12-03-interview-alignment-design.md</code>、Spec 3a の <code>AC-10</code> は <code>docs/sdd/specs/2026-12-04-interview-followup-design.md</code>、Spec 3b の <code>AC-17</code> は <code>docs/sdd/specs/2026-12-08-interview-open-items-case-names-design.md</code>、Spec 3c の <code>AC-11</code> は <code>docs/sdd/specs/2026-12-11-interview-closeout-design.md</code> にある。</p>
+        <p><strong lang="en">Deliverable:</strong> 実行する側が最後の評価の記録を人に見せ、悪化の疑いがある課題ごとに、受け入れるかと、受け入れる場合の理由を <code>[CONTEXT]</code> で渡す。疑いがなければ、その確認を渡す。答えがなければ何も書かず <code>NEEDS_CONTEXT</code> を返す。人の答えを推測して書かない。</p>
+        <p>評価文書の「Spec 3d の評価」に「人の判断」と「完了の記録」の小節を足す。</p>
+        <ul>
+          <li>3課題の条件を満たした場合: Spec 3d を完了として記録する。満たさなかった場合: 未達として記録する。どちらも最後の評価のラベル、revision、合格回数を書く。</li>
+          <li>全11課題が 2/3 以上の場合: Spec 3、3a、3b、3c も完了として記録する。各設計書の合格の条件を、Spec 3d の「全11課題がそれぞれ 2/3 以上」で満たしたとみなすことを書く。届かない場合: この4つは未達のままと書く。</li>
+          <li>人が悪化を受け入れない課題がある場合は、完了と書かず、<code>NEEDS_CONTEXT</code> を返す。</li>
+        </ul>
+        <p>ロードマップの Markdown は、Spec 3d の状態、条件を満たした場合の Spec 3、3a、3b、3c の状態、「先行修正と Spec の分割」の冒頭の文、次の作業（Spec 4 の設計）だけを変える。HTML は本文を先に直し、指紋の更新を最後にする。評価文書とロードマップの Markdown と HTML だけをコミットする。</p>
+        <h3 id="verification-5" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-12</code>: この plan の基点から <code>HEAD</code> までで、<code>git diff --name-only &lt;基点&gt;..HEAD -- adapters/opencode adapters/cursor adapters/herness scripts/sddlib/html_policy.py scripts/sdd-html-pre-commit evals docs/sdd/plans</code> が空で、<code>docs/sdd/specs</code> の差分がロードマップの Markdown と HTML だけであることを確かめる。出力を残す。</li>
+          <li><code>AC-16</code>: 評価文書に、悪化の疑いがある課題ごとの人の判断と、受け入れる場合の承認と理由（または疑いがないことの確認）があり、<code>[CONTEXT]</code> の答えと一致することを確かめる。人の答えにない判断があれば不合格とする。</li>
+          <li><code>AC-17</code>: 使い捨てのスクリプトで、最後の評価の <code>result.json</code>（差し替えを含む）から課題ごとの合格回数を計算し、評価文書とロードマップの Spec 3、3a、3b、3c、3d の状態が条件どおりであることを確かめる。11課題に届かないのに Spec 3 から 3c を完了とした場合は不合格とする。次の作業が Spec 4 の設計で、<code>html-docs check --paths</code> が <code>allow</code> を返すことも確かめる。出力を残す。</li>
+          <li><code>AC-11</code>: <code>uv run --with pytest pytest</code> と <code>bun test adapters/opencode</code> がすべて通ることを確かめ、件数を残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

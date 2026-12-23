@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:34207c8a84e6b92c87ffdfd2c8099967d8a22ab6d76fff9615325916f6416eea">
+  <meta name="sdd-source-digest" content="sha256:e0aa333e9d71be73f8f8fe9eb9be1d0597f248af468d98c78cad8e62d43da225">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -97,7 +97,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は実装と評価を行ったが、評価の合格の条件に届かず終了した。Spec 3d は設計書を作成した。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3 と Spec 3a は実装と評価を行ったが、完了条件には未達。Spec 3b は実装と評価を行ったが、評価の合格の条件に届かず止めた。Spec 3c は実装と評価を行ったが、評価の合格の条件に届かず終了した。Spec 3d は設計書と plan を作成した。Spec 4 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -160,7 +160,7 @@
           <ul>
             <li>目的と範囲: Spec 3c の評価で失敗した HTML の保存手順を直す。Claude Code で、検査に落ちる HTML の保存を保存前に止め、指紋と見出しの <code>id</code> を出す共通コマンドを足す。HTML の自動作成は Spec 4 が扱う。</li>
             <li>完了の目安: 設計書を保存する3課題がそれぞれ 2/3 以上合格し、HTML の保存手順による失敗がない。全11課題が 2/3 以上なら、Spec 3、3a、3b、3c も完了として記録する。</li>
-            <li>状態: <a href="2026-12-23-html-save-check-design.md">Spec 3d の設計書</a>を作成した。承認待ち。</li>
+            <li>状態: <a href="2026-12-23-html-save-check-design.md">Spec 3d の設計書</a>を作成し、承認済み。<a href="../plans/2026-12-23-html-save-check.md">Spec 3d の plan</a>を作成済み。</li>
           </ul>
         </section>
         <section>
@@ -204,7 +204,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は Spec 3d の設計書の確認。Spec 3c の評価で起きた権限拒否は、Spec 3d で扱う。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は Spec 3d の実装。Spec 3c の評価で起きた権限拒否は、Spec 3d で扱う。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
