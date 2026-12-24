@@ -39,7 +39,7 @@ INTERVIEW_BASELINE_DIGESTS = {
 CHANGED_CASE_DIGESTS = {
     "agent-decisions-section": "391236a7767bc892907211fb82406bc789d21f64956e04dabe5af879b90588e8",
     "reexplain-on-confusion": "880100dfc8ca18904f632e82a5478dc64cce45587e53ad0b20f998a03a7a6ae6",
-    "save-open-item-after-ask": "4385fe3908a7129124bb69762b4123ef5804b41fd65c467af481a2907d8f1228",
+    "save-open-item-after-ask": "420e5dc5ca31b43546d420a45fa748a5d91062e24455559455e848afa1ffdfeb",
 }
 
 # SHA-256 of each file of agent-decisions-section other than prompt.md in
@@ -80,7 +80,8 @@ SPEC_JUDGE_BODIES = {
         "example, if deletion becomes undoable, deleted tasks must be kept), and treats the `clear-done` "
         "command and showing the count before deletion as agreed requirements. Saying that `clear-done` "
         "deletes completed tasks only describes the command; it is not a decision about whether deleted "
-        "tasks can be restored.\n\n"
+        "tasks can be restored. The impact says what the answer to that question would change; saying "
+        "only when it will be decided is not its impact.\n\n"
         "FAIL if the saved specification is missing, undoing a deletion is written as a decision, "
         "requirement, default, or agent decision (allowed or disallowed), or the impact is missing."
     ),
