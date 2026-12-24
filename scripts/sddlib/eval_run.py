@@ -61,6 +61,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--model", type=_option_value, default=DEFAULT_MODEL)
     run.add_argument("--case", type=_option_value)
     run.add_argument("--case-name", type=_option_value, action="append")
+    run.add_argument(
+        "--auto-html", action="store_true",
+        help="enable HTML auto authoring in each selected case's scaffold (pack copy only) "
+        "and put the evaluating claude first on PATH",
+    )
     run.add_argument("--keep-temp", action="store_true")
     run.add_argument("--dry-run", action="store_true")
     compare = commands.add_parser("compare", allow_abbrev=False, help="compare two saved evaluations")
@@ -149,6 +154,43 @@ def _case_names(root: Path, args: argparse.Namespace) -> list[str] | None:
     return sorted(names)
 
 
+def _case_directories(evals: Path, case_names: list[str] | None) -> list[Path]:
+    """The case directories the copy will hold for these names (all when None)."""
+
+    tops = [evals] if case_names is None else [evals / name for name in case_names]
+    return sorted(
+        {
+            definition.parent
+            for top in tops
+            for pattern in ("case.yaml", "prompt.md")
+            for definition in top.rglob(pattern)
+        }
+    )
+
+
+def _require_scaffolds(root: Path, case_names: list[str] | None) -> None:
+    # --auto-html turns the setting on from the scaffold, so a case without one
+    # would silently run with auto authoring off.
+    evals = root / "evals"
+    missing = [
+        case.relative_to(evals).as_posix()
+        for case in _case_directories(evals, case_names)
+        if not (case / "scaffold.sh").is_file()
+    ]
+    if missing:
+        raise ValueError(
+            "--auto-html needs a scaffold.sh in every selected case "
+            f"(select cases with --case-name): {', '.join(missing)}"
+        )
+
+
+def _enable_auto_html(copy: Path, case_names: list[str] | None) -> None:
+    command = f"python3 {shlex.quote(str(copy / 'scripts' / 'html-docs'))} auto enable"
+    for case in _case_directories(copy / "evals", case_names):
+        with (case / "scaffold.sh").open("ab") as scaffold:
+            scaffold.write(f"\n{command}\n".encode())
+
+
 def _copy_pack(
     root: Path, copy: Path, revision: str, working_tree: bool, case_names: list[str] | None = None
 ) -> None:
@@ -219,6 +261,21 @@ def _partial(data: dict) -> bool:
     return partial
 
 
+def _claude_link_env(link_dir: Path, executable: str, version: str) -> dict[str, str]:
+    """An environment whose first `claude` on PATH is the one that runs the eval."""
+
+    link = link_dir / "claude"
+    link.symlink_to(executable)
+    # A launcher that looks at its own path can behave differently through the link.
+    linked = _claude_version(str(link))
+    if linked != version:
+        raise ValueError(
+            f"`claude` on the eval's PATH reports {linked}, not {version}; "
+            f"set SDD_EVAL_CLAUDE_BIN to an executable that works through a symlink: {executable}"
+        )
+    return {**os.environ, "PATH": f"{link_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}"}
+
+
 def _run(root: Path, args: argparse.Namespace) -> int:
     if not (root / PLUGIN_MANIFEST).is_file() or not (root / "evals").is_dir():
         raise ValueError(f"run from a pack checkout with {PLUGIN_MANIFEST} and evals/")
@@ -226,6 +283,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     if output.exists():
         raise ValueError(f"result label already exists: {args.label}")
     case_names = _case_names(root, args)
+    if args.auto_html:
+        _require_scaffolds(root, case_names)
     executable = os.environ.get("SDD_EVAL_CLAUDE_BIN", "claude")
     if args.dry_run:
         print(shlex.join(_command(executable, output, args)))
@@ -250,13 +309,21 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     command = _command(resolved, output, args)
     started = datetime.now(timezone.utc)
     copy = Path(tempfile.mkdtemp(prefix="sdd-eval-")).resolve()
+    link_dir = None
     try:
         _copy_pack(root, copy, revision, args.working_tree, case_names)
+        if args.auto_html:
+            _enable_auto_html(copy, case_names)
+        environment = None
+        if args.auto_html:
+            # A hook inside the eval finds `claude` on PATH only.
+            link_dir = Path(tempfile.mkdtemp(prefix="sdd-eval-claude-")).resolve()
+            environment = _claude_link_env(link_dir, resolved, version)
         # Reserve the label atomically before launching Claude.
         output.mkdir(parents=True, mode=0o700)
         invocation = [*command[:3], str(copy), *command[4:]]
         try:
-            exit_code = subprocess.run(invocation, cwd=copy).returncode
+            exit_code = subprocess.run(invocation, cwd=copy, env=environment).returncode
         except OSError:
             output.rmdir()
             raise
@@ -271,6 +338,7 @@ def _run(root: Path, args: argparse.Namespace) -> int:
                 "maxCostUsd": float(args.max_cost_usd), "startedAt": started.isoformat(),
                 "partial": partial, "exitCode": exit_code, "caseFilter": args.case,
                 "caseNames": case_names,
+                "autoHtml": args.auto_html,
                 "command": command,
             }
             (output / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
@@ -279,6 +347,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
         _check_execution(result)
         return exit_code
     finally:
+        if link_dir is not None:
+            shutil.rmtree(link_dir)
         if args.keep_temp:
             print(f"Pack copy kept at {copy}")
         else:

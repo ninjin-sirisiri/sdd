@@ -487,3 +487,115 @@ def test_sdd_plan_authors_html_from_prepare():
         "Use the returned `meta` element and heading `id`s as they are",
         path=path,
     )
+
+
+TARGET_COMPANIONS = "skills/sdd-design/references/target-companions.md"
+# The pointer every other skill file uses instead of repeating the steps.
+BRANCH_REFERENCE = "<pack-root>/skills/sdd-design/references/target-companions.md"
+
+
+def pack_section(path, heading):
+    text = (ROOT / path).read_text(encoding="utf-8")
+    body = text.partition(f"\n## {heading}\n")[2].partition("\n## ")[0]
+    assert body, f"{path} lacks ## {heading}"
+    return body
+
+
+def test_target_companions_branches_on_the_auto_setting_before_any_html():
+    assert_phrases(
+        pack_section(TARGET_COMPANIONS, "Choose the route first"),
+        "## Choose the route first",
+        "html-docs auto status",
+        "`enabled`: follow \"With auto authoring enabled\"",
+        "`disabled`: skip that section and follow the others",
+        "`unreadable`: tell the human the cause in `message` and stop. Do not write HTML",
+        "On any other host, do not run it",
+        path=TARGET_COMPANIONS,
+    )
+    text = (ROOT / TARGET_COMPANIONS).read_text(encoding="utf-8")
+    assert text.index("## Choose the route first") < text.index("## Default architectural spec path")
+    assert text.index("## Choose the route first") < text.index("html-docs prepare")
+
+
+def test_target_companions_enabled_route_checks_and_never_writes_html_instead():
+    assert_phrases(
+        pack_section(TARGET_COMPANIONS, "With auto authoring enabled"),
+        "## With auto authoring enabled",
+        "html-docs check --paths <target>.md <target>.html",
+        "as a single command, with both paths and the Bash `timeout` set to `600000`",
+        "html-docs author <target>.md`, then stop",
+        "Do not write the HTML yourself or have another AI write it",
+        "Run `author` only when the human asks",
+        "then `git commit` as a separate command",
+        path=TARGET_COMPANIONS,
+    )
+
+
+def test_skills_change_the_auto_setting_only_when_the_human_asks():
+    assert_phrases(
+        pack_section(TARGET_COMPANIONS, "Choose the route first"),
+        "## Choose the route first",
+        "Run `html-docs auto enable` or `html-docs auto disable` only when the human asks you to",
+        path=TARGET_COMPANIONS,
+    )
+    assert_phrases(
+        pack_section("skills/sdd/SKILL.md", "HTML synchronization"),
+        "## HTML synchronization",
+        "Run `html-docs auto enable` or `auto disable` only when the human asks",
+        path="skills/sdd/SKILL.md",
+    )
+
+
+def test_skill_files_that_author_html_point_at_the_auto_branch():
+    assert_phrases(
+        design_section("Target companions"),
+        "## Target companions",
+        "take its `auto status` branch",
+        "`enabled` means write no HTML anywhere, only check",
+        "`unreadable` means stop",
+        "Otherwise, after a successful Markdown edit",
+    )
+    for path, heading in (
+        ("skills/sdd-plan/SKILL.md", "Agent-authored HTML and commit"),
+        ("skills/sdd/SKILL.md", "HTML synchronization"),
+    ):
+        assert_phrases(
+            pack_section(path, heading),
+            f"## {heading}",
+            "html-docs auto status",
+            BRANCH_REFERENCE,
+            "write no",
+            path=path,
+        )
+    for name in ("context-and-adr.md", "roadmap.md"):
+        path = f"skills/sdd-design/references/{name}"
+        assert_phrases(
+            (ROOT / path).read_text(encoding="utf-8"),
+            "auto authoring branch",
+            "`auto status`",
+            BRANCH_REFERENCE,
+            "do not author",
+            path=path,
+        )
+
+
+def test_readme_states_the_cost_of_auto_authoring_and_the_limits_of_its_check():
+    assert_phrases(
+        pack_section("README.md", "HTML Auto Authoring"),
+        "## HTML Auto Authoring",
+        "auto enable",
+        "auto disable",
+        "The text of each Target document is sent",
+        "part of your usage allowance",
+        "about 0.16 USD and 56 s",
+        "hard limit of 2 USD",
+        "html-docs\" author",
+        "not retried automatically",
+        "The Haiku check reduces mistakes but can miss them",
+        "cannot show that a page passed the Haiku check",
+        "changes only a companion is rejected",
+        "is never overwritten",
+        path="README.md",
+    )
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "There is no automatic HTML generation" not in readme

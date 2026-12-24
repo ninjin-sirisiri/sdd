@@ -25,6 +25,7 @@ import re
 
 SEMANTIC_CONTRACT = "semantic-v1"
 STRICT_CONTRACT = "strict"
+AUTHORED_CONTRACT = "authored-v1"
 SCHEMA_VERSION = 1
 SOURCE_INDEX_SCHEMA = "sdd-source-index"
 PROVENANCE_SCHEMA = "sdd-provenance"

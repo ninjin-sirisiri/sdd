@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,3 +74,30 @@ def test_css_covers_theme_focus_and_motion_preferences_without_forbidden_visuals
     assert "gradient" not in CSS
     assert "@import" not in CSS
     assert "url(" not in CSS
+
+
+def test_authored_rules_match_only_authored_pages() -> None:
+    start = CSS.index("/* authored-v1 companions only")
+    block = CSS[start : CSS.index("@media (max-width: 59.999rem)", start)]
+    selectors = [
+        selector.strip()
+        for head in re.findall(r"([^{}]+)\{", re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL))
+        for selector in re.split(r",(?![^()]*\))", head)
+    ]
+
+    assert selectors
+    assert all(selector.startswith("body.sdd-authored") for selector in selectors)
+    # Nothing outside that block names the classes only authored pages use.
+    rest = CSS[:start] + CSS[CSS.index("@media (max-width: 59.999rem)", start) :]
+    for line in rest.splitlines():
+        if re.search(r"\.sdd-(summary|open|note|edge-label)\b", line):
+            assert line.strip().startswith("body.sdd-authored"), line
+
+
+def test_authored_outline_stays_short_on_narrow_screens_and_numbers_stay_inside() -> None:
+    narrow = CSS[CSS.index("@media (max-width: 59.999rem)", CSS.index("/* authored-v1 companions only")) :]
+
+    assert "body.sdd-authored .document-outline nav {" in narrow
+    assert "max-height: 8.25rem;" in narrow and "overflow: auto;" in narrow
+    assert "body.sdd-authored .document-outline a { display: inline; }" in CSS
+    assert "body.sdd-authored .document-outline ol { padding-inline-start: 2.2em; }" in CSS

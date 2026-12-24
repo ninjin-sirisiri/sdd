@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; img-src &#x27;self&#x27; data:; style-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;; frame-ancestors &#x27;none&#x27;; script-src &#x27;none&#x27;; connect-src &#x27;none&#x27;">
-<meta name="sdd-source-digest" content="sha256:1395c34a17da3b04c3158b4ac0beb7c315b55c36081d3c67fc6d6df05cb0bc97">
+<meta name="sdd-source-digest" content="sha256:4282919705d3629969112f74d584114f0570404ec23dc594c97fdb5310d67214">
 <title>SDD</title>
 <link rel="stylesheet" href="docs/sdd/assets/sdd.css">
 </head>
@@ -119,6 +119,13 @@
 <dd>
 <p>A Target document must be successfully edited before its Agent-authored HTML may be edited, and one operation may not edit both artifacts.</p>
 <p class="avoid-terms"><strong>Avoid</strong>: atomic Markdown/HTML edit, HTML-first edit</p>
+</dd>
+</div>
+<div class="term-entry">
+<dt>HTML worker:</dt>
+<dd>
+<p>A process started by a Target document edit that authors, checks, and saves its Agent-authored HTML in place of the main agent, in checkouts where a person has enabled it.</p>
+<p class="avoid-terms"><strong>Avoid</strong>: renderer, main agent, HTML subagent</p>
 </dd>
 </div>
 <div class="term-entry">

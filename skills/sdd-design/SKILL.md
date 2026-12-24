@@ -276,10 +276,10 @@ approval of the spec or design scope. Only then follow Endings.
 
 ## Target companions
 
-Before authoring an HTML companion for a Target document, or editing a document without changing its meaning, read `<pack-root>/skills/sdd-design/references/target-companions.md`.
-Read it before using the default spec path, too.
+Before saving or editing a Target document, read `<pack-root>/skills/sdd-design/references/target-companions.md`.
+On Claude Code, take its `auto status` branch: `enabled` means write no HTML anywhere, only check; `unreadable` means stop.
 
-After a successful Canonical Markdown edit:
+Otherwise, after a successful Markdown edit:
 
 1. Author the adjacent HTML companion in a separate native file-edit
    operation. Do not edit the Markdown and HTML in one tool call or patch, and

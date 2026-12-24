@@ -13,6 +13,7 @@ from typing import TypeAlias
 from urllib.parse import unquote, urlsplit
 
 from sddlib.html_units import (
+    AUTHORED_CONTRACT,
     SEMANTIC_CONTRACT,
     STRICT_CONTRACT,
     UnitSchemaError,
@@ -1258,18 +1259,21 @@ def validate_html(
     for error in document.errors:
         violations.append(_issue("malformed-html", error, source_relative))
 
-    from sddlib.html_svg import inspect_svg
-
-    for issue in inspect_svg(document):
-        violations.append(_issue(issue.code, issue.message, source_relative))
-
+    from sddlib.html_authored import SVG_GROUP_ATTRIBUTES, validate_authored
     from sddlib.html_semantic import (
         detect_contract,
         validate_semantic_companion,
     )
+    from sddlib.html_svg import inspect_svg
 
     detection = detect_contract(document)
     contract = detection.contract
+    authored = contract == AUTHORED_CONTRACT
+    for issue in inspect_svg(
+        document,
+        group_attributes=SVG_GROUP_ATTRIBUTES if authored else frozenset(),
+    ):
+        violations.append(_issue(issue.code, issue.message, source_relative))
     for issue in detection.issues:
         violations.append(_issue(issue.code, issue.message, source_relative))
     semantic_evidence: dict[str, object] | None = None
@@ -1467,6 +1471,7 @@ def validate_html(
                 violations.append(_issue("heading-id", "Heading ids must be unique.", source_relative))
             if sum(1 for node in html_headings if node.tag == "h1") > 1:
                 warnings.append(_issue("multiple-h1", "Multiple h1 headings are preserved from Markdown.", source_relative))
+        if contract in {STRICT_CONTRACT, AUTHORED_CONTRACT}:
             previous_level = 0
             for node in html_headings:
                 level = int(node.tag[1])
@@ -1518,7 +1523,7 @@ def validate_html(
             if not headers_in_table or any((_attr(node, "scope") or "").casefold() not in _SCOPE_VALUES for node in headers_in_table):
                 violations.append(_issue("table-header-scope", "Every table header cell needs a valid scope.", source_relative))
 
-        if target.kind == "context":
+        if target.kind == "context" and not authored:
             dls = [node for node in _descendants(main) if node.tag == "dl"]
             terms = [node for node in _descendants(main) if node.tag == "dt"]
             definitions = [node for node in _descendants(main) if node.tag == "dd"]
@@ -1535,7 +1540,7 @@ def validate_html(
             for heading in html_headings:
                 if heading.tag == "h2" and _ancestor(heading, {"section"}) is None:
                     violations.append(_issue("spec-section", "Spec h2 headings must be contained in semantic section blocks.", source_relative))
-        elif target.kind == "plan":
+        elif target.kind == "plan" and not authored:
             task_headings = _source_task_headings(source_text)
             task_articles = [
                 node for node in document.nodes
@@ -1594,6 +1599,9 @@ def validate_html(
                         source_relative,
                     )
                 )
+        elif authored and source_available:
+            for issue in validate_authored(document, html_bytes, source_bytes):
+                violations.append(_issue(issue.code, issue.message, source_relative))
         elif contract == SEMANTIC_CONTRACT and source_available:
             semantic = validate_semantic_companion(
                 document,

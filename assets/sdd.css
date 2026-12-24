@@ -430,6 +430,81 @@ img { max-width: 100%; height: auto; }
   outline-offset: 3px;
 }
 
+/* authored-v1 companions only: the assembler puts sdd-authored on body. */
+body.sdd-authored > main { margin-inline: auto; }
+
+/* An outline entry's number sits on its first line, inside the box. */
+body.sdd-authored .document-outline ol { padding-inline-start: 2.2em; }
+body.sdd-authored .document-outline ol ol { padding-inline-start: 1.8em; }
+body.sdd-authored .document-outline a { display: inline; }
+
+body.sdd-authored .sdd-summary,
+body.sdd-authored .sdd-open,
+body.sdd-authored .sdd-note {
+  margin-block: 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-inline-start-width: 4px;
+}
+
+body.sdd-authored .sdd-summary {
+  background: var(--surface);
+  border-inline-start-color: var(--accent);
+}
+
+body.sdd-authored .sdd-open {
+  border-style: dashed dashed dashed solid;
+  border-inline-start-color: var(--text);
+}
+
+body.sdd-authored .sdd-note { color: var(--muted); border-width: 0 0 0 4px; }
+
+body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) > :first-child { margin-block-start: 0; }
+body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) > :last-child { margin-block-end: 0; }
+
+body.sdd-authored :is(.sdd-summary, .sdd-open) code { background: var(--bg); }
+
+body.sdd-authored :is(span, strong, em, a, code, kbd, mark):is(.sdd-summary, .sdd-open, .sdd-note) {
+  padding: 0 0.2em;
+  border-width: 0 0 2px;
+}
+
+body.sdd-authored tr:is(.sdd-summary, .sdd-open, .sdd-note) { background: var(--surface); }
+
+/* A marked list item is a bar beside its text, not a block of its own. */
+body.sdd-authored li:is(.sdd-summary, .sdd-open, .sdd-note) {
+  margin-block: var(--space-1) 0;
+  padding: 0 var(--space-2);
+  border-width: 0 0 0 4px;
+}
+
+body.sdd-authored mark {
+  background: color-mix(in srgb, Highlight 28%, transparent);
+  color: inherit;
+}
+
+body.sdd-authored dt { font-weight: 700; }
+body.sdd-authored dd { margin: 0 0 var(--space-2) var(--space-3); }
+body.sdd-authored .term-entry dd { margin: 0; }
+
+/* Narrow columns scroll with their table instead of breaking every letter. */
+body.sdd-authored :is(th, td) { min-width: 7em; }
+
+/* Flow figures keep their natural size and shrink to fit. */
+body.sdd-authored .sdd-figure .sdd-figure-svg {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+body.sdd-authored .sdd-figure .sdd-edge-label {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
 @media (max-width: 59.999rem) {
   body {
     max-width: 100%;
@@ -457,6 +532,19 @@ img { max-width: 100%; height: auto; }
   .sdd-figure { padding: var(--space-2); }
 
   .sdd-figure figcaption { padding-block-end: var(--space-1); }
+
+  body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) { padding: var(--space-2); }
+
+  /* The open outline scrolls in a short framed window, so the title and the key
+     points are on the first screen.  The height cuts an entry, to show that
+     there is more. */
+  body.sdd-authored .document-outline nav {
+    max-height: 8.25rem;
+    overflow: auto;
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

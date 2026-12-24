@@ -1,0 +1,3 @@
+# 0004. Let an HTML worker author companions
+
+Companions written by the main agent had to repeat the Markdown almost word for word, and saving them kept derailing design sessions. In Claude Code checkouts where a person enables it, an HTML worker started by the Markdown edit now authors the companion with tool-less models, may restructure and paraphrase it, and saves it only after a static check and a separate model review pass. We accept model cost, a commit that waits, and a review that can miss a change of meaning, and we never fall back to the main agent, because readable companions should not depend on its attention.

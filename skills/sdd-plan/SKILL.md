@@ -161,7 +161,8 @@ on OpenCode V2 (use `write`, not `edit`, when offered that choice), or `Write` o
 Claude Code. If a tool refuses, correct the candidate
 and repeat the review and status check, or report the blocker. Do not bypass a
 refusal by switching to `edit`, shell, an external editor, or another path.
-Write the HTML only after the Markdown save succeeds.
+Write the HTML only after the Markdown save succeeds; with HTML auto authoring
+enabled, do not write it at all (next section).
 
 If **disabled**, use the usual authoring workflow. An exact registered legacy
 spec is outside the condition-ID check even when activation is pending: say
@@ -170,6 +171,13 @@ Use the native guarded Markdown tool if already enabled, and report its
 legacy skip rather than interpreting it as validation.
 
 ## Agent-authored HTML and commit
+
+On Claude Code, first run `python3 <pack-root>/scripts/html-docs auto status`
+and take its branch in
+`<pack-root>/skills/sdd-design/references/target-companions.md`. `enabled`:
+write no HTML; follow that file's check and commit steps for the plan pair, and
+tell the human to run sdd-execute only after the check allows. `unreadable`:
+report the cause and stop. Everything below is for `disabled` and other hosts.
 
 After writing the plan Markdown, run this from the consuming repository root as
 a single command, not chained with other commands:
