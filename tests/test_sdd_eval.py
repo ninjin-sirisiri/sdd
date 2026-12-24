@@ -1,5 +1,6 @@
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -98,6 +99,8 @@ def fake_claude(tmp_path, monkeypatch):
         """import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 
 args = sys.argv[1:]
@@ -105,6 +108,16 @@ record = {"args": args}
 if args[:2] == ["plugin", "eval"]:
     copy = Path(args[2])
     record["cwd"] = str(Path.cwd())
+    record["path"] = os.environ["PATH"]
+    found = shutil.which("claude")
+    record["claude"] = found and {
+        "which": found,
+        "realpath": os.path.realpath(found),
+        "version": subprocess.run(
+            [found, "--version"], capture_output=True, text=True,
+            env={**os.environ, "FAKE_CLAUDE_LOG": os.devnull},
+        ).stdout.strip(),
+    }
     record["evals"] = sorted(path.name for path in (copy / "evals").iterdir())
     record["files"] = {
         str(file.relative_to(copy)): file.read_text()
@@ -750,3 +763,117 @@ def test_auto_html_dry_run_prints_the_same_command(auto_pack, fake_claude):
     assert plain.returncode == auto.returncode == 0
     assert auto.stdout == plain.stdout
     assert _calls(fake_claude[0]) == []
+
+
+# --auto-html: the eval finds the evaluating `claude` on PATH (AC-15).
+
+
+def _other_claude(tmp_path, monkeypatch):
+    """A default `claude` of another version, first on the caller's PATH."""
+
+    directory = tmp_path / "default-bin"
+    directory.mkdir()
+    other = directory / "claude"
+    other.write_text(f"#!{sys.executable}\nprint('2.1.999 (Claude Code)')\n")
+    other.chmod(0o755)
+    path = f"{directory}{os.pathsep}{os.environ['PATH']}"
+    monkeypatch.setenv("PATH", path)
+    return other, path
+
+
+def _eval_calls(log):
+    return [call for call in _calls(log) if "cases" in call]
+
+
+@pytest.mark.parametrize("install", ["binary", "npm-symlink"])
+def test_auto_html_puts_the_evaluating_claude_first_on_path(
+    auto_pack, fake_claude, private_tmp, tmp_path, monkeypatch, install
+):
+    other, path = _other_claude(tmp_path, monkeypatch)
+    fake = Path(os.environ["SDD_EVAL_CLAUDE_BIN"])
+    if install == "npm-symlink":
+        launcher = tmp_path / "node_modules" / ".bin" / "claude"
+        launcher.parent.mkdir(parents=True)
+        launcher.symlink_to(os.path.relpath(fake, launcher.parent))
+        monkeypatch.setenv("SDD_EVAL_CLAUDE_BIN", str(launcher))
+    command = ("run", "--max-cost-usd", "1", "--case-name", "a-one", "--label")
+
+    for outcome in (_run(auto_pack, *command, "plain"), _run(auto_pack, *command, "auto", "--auto-html")):
+        _show(outcome)
+        assert outcome.returncode == 0, outcome.stderr
+    plain, auto = _eval_calls(fake_claude[0])
+
+    assert plain["path"] == path
+    assert plain["claude"]["which"] == str(other)
+    link_dir, rest = auto["path"].split(os.pathsep, 1)
+    print(f"claude found inside the --auto-html eval: {auto['claude']}")
+    assert rest == path
+    assert auto["claude"] == {
+        "which": str(Path(link_dir) / "claude"),
+        "realpath": str(fake.resolve()),
+        "version": "2.1.330 (Claude Code)",
+    }
+    meta = json.loads((auto_pack / ".sdd" / "evals" / "auto" / "meta.json").read_text())
+    assert meta["claudeVersion"] == "2.1.330"
+    # Neither the link nor the caller's default `claude` is left changed.
+    assert not Path(link_dir).exists()
+    assert list(private_tmp.iterdir()) == []
+    assert "2.1.999" in other.read_text()
+
+
+def test_auto_html_stops_when_the_link_reports_another_version(
+    auto_pack, fake_claude, private_tmp, tmp_path, monkeypatch
+):
+    # A launcher that answers by the name it was called with.
+    fake = Path(os.environ["SDD_EVAL_CLAUDE_BIN"])
+    fake.write_text(fake.read_text().replace(
+        "args = sys.argv[1:]\n",
+        "args = sys.argv[1:]\n"
+        "if Path(sys.argv[0]).name == 'claude':\n"
+        "    print('2.1.999 (Claude Code)')\n"
+        "    sys.exit(0)\n",
+    ))
+    outcome = _run(
+        auto_pack, "run", "--label", "auto", "--max-cost-usd", "1", "--case-name", "a-one", "--auto-html"
+    )
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "2.1.999" in outcome.stderr and "2.1.330" in outcome.stderr
+    assert _calls(fake_claude[0]) == [{"args": ["--version"]}]
+    assert not (auto_pack / ".sdd").exists()
+    assert list(private_tmp.iterdir()) == []
+
+
+@pytest.mark.parametrize("failure", ["exit", "unreadable-result", "launch"])
+def test_auto_html_removes_the_link_when_the_eval_fails(
+    auto_pack, fake_claude, private_tmp, monkeypatch, failure
+):
+    if failure == "exit":
+        monkeypatch.setenv("FAKE_CLAUDE_EXIT", "99")
+    elif failure == "unreadable-result":
+        fake_claude[1].write_text("{")
+    else:
+        # The version checks pass, then the executable disappears before the eval starts.
+        fake = Path(os.environ["SDD_EVAL_CLAUDE_BIN"])
+        fake.write_text(fake.read_text().replace(
+            "if args == [\"--version\"]:\n",
+            "if args == [\"--version\"]:\n"
+            "    if Path(sys.argv[0]).name == 'claude':\n"
+            f"        Path({str(fake)!r}).unlink()\n",
+        ))
+    outcome = _run(
+        auto_pack, "run", "--label", "auto", "--max-cost-usd", "1", "--case-name", "a-one", "--auto-html"
+    )
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert list(private_tmp.iterdir()) == []
+
+
+def test_auto_html_dry_run_creates_nothing(auto_pack, fake_claude, private_tmp):
+    outcome = _run(
+        auto_pack, "run", "--label", "auto", "--max-cost-usd", "1", "--dry-run", "--auto-html",
+        "--case-name", "a-one",
+    )
+    assert outcome.returncode == 0, outcome.stderr
+    assert list(private_tmp.iterdir()) == []
+    assert not (auto_pack / ".sdd").exists()

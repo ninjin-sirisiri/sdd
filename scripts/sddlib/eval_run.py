@@ -63,7 +63,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--case-name", type=_option_value, action="append")
     run.add_argument(
         "--auto-html", action="store_true",
-        help="enable HTML auto authoring in each selected case's scaffold (pack copy only)",
+        help="enable HTML auto authoring in each selected case's scaffold (pack copy only) "
+        "and put the evaluating claude first on PATH",
     )
     run.add_argument("--keep-temp", action="store_true")
     run.add_argument("--dry-run", action="store_true")
@@ -260,6 +261,21 @@ def _partial(data: dict) -> bool:
     return partial
 
 
+def _claude_link_env(link_dir: Path, executable: str, version: str) -> dict[str, str]:
+    """An environment whose first `claude` on PATH is the one that runs the eval."""
+
+    link = link_dir / "claude"
+    link.symlink_to(executable)
+    # A launcher that looks at its own path can behave differently through the link.
+    linked = _claude_version(str(link))
+    if linked != version:
+        raise ValueError(
+            f"`claude` on the eval's PATH reports {linked}, not {version}; "
+            f"set SDD_EVAL_CLAUDE_BIN to an executable that works through a symlink: {executable}"
+        )
+    return {**os.environ, "PATH": f"{link_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}"}
+
+
 def _run(root: Path, args: argparse.Namespace) -> int:
     if not (root / PLUGIN_MANIFEST).is_file() or not (root / "evals").is_dir():
         raise ValueError(f"run from a pack checkout with {PLUGIN_MANIFEST} and evals/")
@@ -293,15 +309,21 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     command = _command(resolved, output, args)
     started = datetime.now(timezone.utc)
     copy = Path(tempfile.mkdtemp(prefix="sdd-eval-")).resolve()
+    link_dir = None
     try:
         _copy_pack(root, copy, revision, args.working_tree, case_names)
         if args.auto_html:
             _enable_auto_html(copy, case_names)
+        environment = None
+        if args.auto_html:
+            # A hook inside the eval finds `claude` on PATH only.
+            link_dir = Path(tempfile.mkdtemp(prefix="sdd-eval-claude-")).resolve()
+            environment = _claude_link_env(link_dir, resolved, version)
         # Reserve the label atomically before launching Claude.
         output.mkdir(parents=True, mode=0o700)
         invocation = [*command[:3], str(copy), *command[4:]]
         try:
-            exit_code = subprocess.run(invocation, cwd=copy).returncode
+            exit_code = subprocess.run(invocation, cwd=copy, env=environment).returncode
         except OSError:
             output.rmdir()
             raise
@@ -325,6 +347,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
         _check_execution(result)
         return exit_code
     finally:
+        if link_dir is not None:
+            shutil.rmtree(link_dir)
         if args.keep_temp:
             print(f"Pack copy kept at {copy}")
         else:
