@@ -433,6 +433,11 @@ img { max-width: 100%; height: auto; }
 /* authored-v1 companions only: the assembler puts sdd-authored on body. */
 body.sdd-authored > main { margin-inline: auto; }
 
+/* An outline entry's number sits on its first line, inside the box. */
+body.sdd-authored .document-outline ol { padding-inline-start: 2.2em; }
+body.sdd-authored .document-outline ol ol { padding-inline-start: 1.8em; }
+body.sdd-authored .document-outline a { display: inline; }
+
 body.sdd-authored .sdd-summary,
 body.sdd-authored .sdd-open,
 body.sdd-authored .sdd-note {
@@ -465,6 +470,13 @@ body.sdd-authored :is(span, strong, em, a, code, kbd, mark):is(.sdd-summary, .sd
 }
 
 body.sdd-authored tr:is(.sdd-summary, .sdd-open, .sdd-note) { background: var(--surface); }
+
+/* A marked list item is a bar beside its text, not a block of its own. */
+body.sdd-authored li:is(.sdd-summary, .sdd-open, .sdd-note) {
+  margin-block: var(--space-1) 0;
+  padding: 0 var(--space-2);
+  border-width: 0 0 0 4px;
+}
 
 body.sdd-authored mark {
   background: color-mix(in srgb, Highlight 28%, transparent);
@@ -522,6 +534,17 @@ body.sdd-authored .sdd-figure .sdd-edge-label {
   .sdd-figure figcaption { padding-block-end: var(--space-1); }
 
   body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) { padding: var(--space-2); }
+
+  /* The open outline scrolls in a short framed window, so the title and the key
+     points are on the first screen.  The height cuts an entry, to show that
+     there is more. */
+  body.sdd-authored .document-outline nav {
+    max-height: 8.25rem;
+    overflow: auto;
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

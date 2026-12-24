@@ -92,3 +92,12 @@ def test_authored_rules_match_only_authored_pages() -> None:
     for line in rest.splitlines():
         if re.search(r"\.sdd-(summary|open|note|edge-label)\b", line):
             assert line.strip().startswith("body.sdd-authored"), line
+
+
+def test_authored_outline_stays_short_on_narrow_screens_and_numbers_stay_inside() -> None:
+    narrow = CSS[CSS.index("@media (max-width: 59.999rem)", CSS.index("/* authored-v1 companions only")) :]
+
+    assert "body.sdd-authored .document-outline nav {" in narrow
+    assert "max-height: 8.25rem;" in narrow and "overflow: auto;" in narrow
+    assert "body.sdd-authored .document-outline a { display: inline; }" in CSS
+    assert "body.sdd-authored .document-outline ol { padding-inline-start: 2.2em; }" in CSS

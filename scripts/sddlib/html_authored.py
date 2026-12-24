@@ -1274,13 +1274,25 @@ def _wrappers(kind: str, elements: list[_Element], body: str) -> list[tuple[int,
     top = [element for element in elements if element.depth == 0]
     edits: list[tuple[int, int, str]] = []
     if kind == "spec":
-        # Each top-level h2 opens a section that runs to the next one.
+        # Each top-level h2, or block holding an h2 outside any section, opens a
+        # section that runs to the next one or to the model's own section.
+        holding: set[int] = set()  # where such blocks start
+        open_tags: list[str] = []
+        block = 0
+        for element in elements:
+            del open_tags[element.depth :]
+            open_tags.append(element.tag)
+            if element.depth == 0:
+                block = element.start
+            elif element.tag == "h2" and "section" not in open_tags:
+                holding.add(block)
         opened = False
         for element in top:
-            if element.tag not in {"article", "h2", "section"}:
+            opens = element.tag == "h2" or element.start in holding
+            if not opens and element.tag not in {"article", "section"}:
                 continue
             text = "</section>\n" if opened else ""
-            opened = element.tag == "h2"
+            opened = opens
             if opened:
                 text += "<section>\n"
             if text:
@@ -1335,7 +1347,9 @@ def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
 
     The assembler owns ids.  It gives every heading one (a model's own heading
     id is replaced, and links to it follow) and refuses ids elsewhere.  It puts
-    spec ``h2`` blocks in ``section`` and an ADR body in ``article``.
+    spec ``h2`` blocks, also those inside another block, in ``section`` and an
+    ADR body in ``article``, and gives a ``th`` without ``scope`` the one its
+    place says.
     """
 
     from sddlib.html_flow import FlowError, parse_flow, render_flow
@@ -1402,6 +1416,12 @@ def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
             )
         elif node.tag == "a":
             links.append((element, node))
+        elif node.tag == "th" and "scope" not in dict(node.attrs):
+            # Where the cell stands says which header it is.
+            scope = "col" if any(e.tag == "thead" for e in _chain(node)) else "row"
+            edits.append(
+                (element.start, element.tag_end, _start_tag(node, scope=scope))
+            )
     if problems:
         return Assembly(None, tuple(problems[:10]))
     for element, node in links:
@@ -1424,6 +1444,8 @@ def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
     language = _language_from_source(source) or "en"
     skip, outline_name, navigation = _WORDS["ja" if language == "ja" else "en"]
     kind, japanese, english = _KINDS[target.kind]
+    if target.kind == "spec" and target.source_relative.endswith("-roadmap.md"):
+        japanese, english = "設計ロードマップ", "Roadmap"
     title = _source_title(split, PurePosixPath(target.source_relative).stem)
     stylesheet = os.path.relpath(
         SHARED_CSS, PurePosixPath(target.companion_relative).parent

@@ -280,3 +280,75 @@ def test_the_item_count_of_the_source_limits_box_numbers(tmp_path: Path) -> None
     assembly = _assemble(tmp_path, BODY.replace(_flow(), _flow(flow)))
 
     assert "names 'u7'" in assembly.errors[0]
+
+
+def _outer_sections(page: str) -> list[list[str]]:
+    """The ids of the h2 headings inside each section."""
+
+    def headings(node) -> list[str]:
+        found = [_attribute(node, "id")] if node.tag == "h2" else []
+        for child in node.children:
+            found.extend(headings(child))
+        return found
+
+    return [headings(node) for node in _nodes(page, "section")]
+
+
+# The shape a real author wrote: an unnumbered h2 inside a classed div.
+@pytest.mark.parametrize("tag", ["div", "article"])
+def test_a_spec_h2_inside_a_top_level_block_gets_its_section(tmp_path: Path, tag: str) -> None:
+    body = BODY.replace(
+        '<h2 data-src="u5">背景</h2>\n<p data-src="u6">上限は 12 件。</p>',
+        f'<{tag} class="sdd-summary"><h2>要点</h2><p data-src="u2">保存の流れ。</p></{tag}>\n'
+        '<h2 data-src="u5">背景</h2>\n'
+        f'<{tag} class="sdd-open"><h2>未決事項</h2><p data-src="u6">上限は 12 件。</p></{tag}>\n'
+        '<p data-src="u6">上限は 12 件。</p>',
+    )
+
+    page = _page(tmp_path, body)
+
+    assert _outer_sections(page) == [["要点"], ["背景"], ["未決事項"]]
+
+
+def test_a_block_that_already_has_its_section_is_left_alone(tmp_path: Path) -> None:
+    body = BODY.replace(
+        '<h2 data-src="u5">背景</h2>\n<p data-src="u6">上限は 12 件。</p>',
+        '<div class="sdd-note"><section><h2 data-src="u5">背景</h2>'
+        '<p data-src="u6">上限は 12 件。</p></section></div>',
+    )
+
+    assert _page(tmp_path, body).count("<section>") == 1
+
+
+def test_a_header_cell_without_a_scope_gets_the_one_its_place_gives(tmp_path: Path) -> None:
+    body = BODY + (
+        "<table><caption>一覧</caption><thead><tr><th>項目</th></tr></thead>"
+        '<tbody><tr><th data-src="u6">上限は 12 件。</th></tr></tbody></table>'
+    )
+
+    page = _page(tmp_path, body)
+
+    assert [_attribute(node, "scope") for node in _nodes(page, "th")] == ["col", "row"]
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "label"),
+    [
+        ("docs/sdd/specs/2026-12-01-sample-roadmap.md", SOURCE, "設計ロードマップ"),
+        (
+            "docs/sdd/specs/2026-12-01-sample-roadmap.md",
+            "# The queue\n\nThe window is one of the limits.\n",
+            "Roadmap",
+        ),
+        ("docs/sdd/plans/2026-12-01-sample-roadmap.md", SOURCE, "実装計画"),
+        ("docs/sdd/specs/roadmap-design.md", SOURCE, "設計仕様"),
+    ],
+)
+def test_a_roadmap_is_labelled_as_one(tmp_path: Path, path: str, source: str, label: str) -> None:
+    body = BODY
+    if source is not SOURCE:
+        body = '<h1 data-src="u1">The queue</h1><p data-src="u2">The window is one of the limits.</p>'
+
+    page = _page(tmp_path, body, path=path, source=source)
+
+    assert f'<p class="document-kind">{label}</p>' in page

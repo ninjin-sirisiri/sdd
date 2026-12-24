@@ -14,6 +14,10 @@ arrows that go back use a lane on the left.
 
 Sizes are in SVG user units, which are CSS pixels at the natural size.  Text
 width is estimated, on the generous side, for the inherited 16px font.
+
+Latin words and identifiers stay whole: a box widens for its longest word, up
+to the widest box, and a row that would get too wide is split.  Only a longer
+word breaks, at ``_ - / .`` or a camelCase joint where it has one.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import html
 import json
+import math
 import re
 import unicodedata
 
@@ -37,6 +42,8 @@ MAX_ARROWS = 24  # beyond this the lanes are unreadable
 FONT_SIZE = 16
 LINE_HEIGHT = 22
 _BOX_WIDTHS = {1: 240, 2: 160, 3: 112}  # by the number of columns
+_MAX_BOX_WIDTH = 240  # how far a box widens for one word
+_MAX_ROW_WIDTH = 440  # widened boxes beyond this go to the next row
 _BOX_PADDING = 8
 _COLUMN_GAP = 24
 _LABEL_WIDTH = 112
@@ -49,11 +56,14 @@ _GAP_BOTTOM = 14  # room for the arrowhead
 _COMPONENT_GAP = 24  # between flows that are not connected
 
 # Punctuation that must not start a line, and that must not end one.
+_CLOSING = "、。，．・：；？！）」』】］｝〉》”’,.:;?!)]}"
 _NO_LINE_START = frozenset(
-    "、。，．・：；？！ー…）」』】］｝〉》ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ々"
-    ",.:;?!)]}"
+    _CLOSING + "ー…‥〜～％々ゝゞぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ"
 )
-_NO_LINE_END = frozenset("（「『【［｛〈《([{")
+_NO_LINE_END = frozenset("（「『【［｛〈《“‘([{")
+_JOINTS = "_-/."  # where an identifier wider than any box may break
+_PARTICLES = frozenset("のをはがでにともへや")
+_BALANCE = 3.0  # how much uneven lines weigh against a worse break
 _SPACE_RE = re.compile(r"[ \t\r\n\f\v]+")
 
 
@@ -276,8 +286,8 @@ def text_width(text: str) -> float:
     return FONT_SIZE * sum(map(_character_width, text.rstrip(" ")))
 
 
-def _tokens(text: str) -> list[str]:
-    """Split into the pieces a line may break between."""
+def _pieces(text: str) -> list[str]:
+    """Split into words, which stay whole, and single wide characters."""
 
     pieces: list[str] = []
     glue = False
@@ -291,48 +301,125 @@ def _tokens(text: str) -> list[str]:
             or unicodedata.category(character).startswith("M")
             or (
                 not wide
-                and previous not in " /_-."
+                and previous != " "
                 and unicodedata.east_asian_width(previous) not in {"W", "F"}
             )
         ):
             pieces[-1] += character
         else:
             pieces.append(character)
-        glue = character in _NO_LINE_END
+        glue = character in _NO_LINE_END or (glue and character == " ")
     return pieces
+
+
+def _longest_piece(text: str) -> float:
+    return max(map(text_width, _pieces(text)), default=0)
+
+
+def _is_joint(word: str, at: int) -> bool:
+    """Whether a long identifier may break before ``word[at]``."""
+
+    before, after = word[at - 1], word[at]
+    if after in _NO_LINE_START or before in _NO_LINE_END:
+        return False
+    if before in _JOINTS:  # not inside a leading ``--`` or ``./``
+        return after not in _JOINTS and any(map(str.isalnum, word[: at - 1]))
+    return after.isupper() and (
+        before.islower() or (before.isupper() and word[at + 1 : at + 2].islower())
+    )
+
+
+def _cut(part: str, width: float) -> list[str]:
+    """Cut what has no joint, keeping the line rules where any place allows."""
+
+    result = []
+    while text_width(part) > width:
+        fits = 1
+        while fits < len(part) - 1 and text_width(part[: fits + 1]) <= width:
+            fits += 1
+        at = next(
+            (
+                i
+                for i in range(fits, 0, -1)
+                if part[i] not in _NO_LINE_START and part[i - 1] not in _NO_LINE_END
+            ),
+            fits,
+        )
+        result.append(part[:at])
+        part = part[at:]
+    return result + [part]
+
+
+def _units_to_place(text: str, width: float) -> list[str]:
+    """The pieces, a piece wider than a line split at its joints."""
+
+    units: list[str] = []
+    for piece in _pieces(text):
+        if text_width(piece) <= width:
+            units.append(piece)
+            continue
+        joints = [at for at in range(1, len(piece)) if _is_joint(piece, at)]
+        for start, end in zip([0, *joints], [*joints, len(piece)]):
+            units.extend(_cut(piece[start:end], width))
+    return units
+
+
+def _script(character: str) -> str:
+    name = unicodedata.name(character, "")
+    if name.startswith("HIRAGANA"):
+        return "hiragana"
+    if name.startswith("KATAKANA"):
+        return "katakana"
+    if name.startswith("CJK") or character == "々":
+        return "kanji"
+    return "other"
+
+
+def _break_penalty(before: str, after: str) -> float:
+    """How bad it is to end a line between these two characters."""
+
+    if before == " " or before in _CLOSING or after in _NO_LINE_END:
+        return 0
+    first, second = _script(before), _script(after)
+    if first == second:
+        if first == "hiragana":
+            return 1 if before in _PARTICLES else 3
+        return 1 if first == "other" else 4  # inside a compound
+    if second == "hiragana":  # a particle, else the end of an inflected word
+        return 1 if after in _PARTICLES else 3
+    return 0 if first == "hiragana" else 1
 
 
 def wrap_text(text: str, width: float) -> list[str]:
     """Break one line of text to ``width``.
 
-    The lines joined give ``text`` back: a space stays at the end of its line.
+    It uses as few lines as it can, then prefers to end them at marks, particles
+    and word edges, and to keep them even.  The lines joined give ``text``
+    back: a space stays at the end of its line.
     """
 
-    lines = [""]
-    for piece in _tokens(text):
-        if text_width(lines[-1] + piece) <= width:
-            lines[-1] += piece
-            continue
-        if lines[-1]:
-            lines.append("")
-        for character in piece:  # one piece longer than a line is cut
-            if lines[-1] and text_width(lines[-1] + character) > width:
-                lines.append("")
-            lines[-1] += character
-    return lines
-
-
-def _balanced(text: str, width: float) -> list[str]:
-    """Wrap to ``width`` without leaving a very short last line."""
-
-    lines = wrap_text(text, width)
-    while len(lines) > 1:
-        width -= FONT_SIZE / 2
-        narrower = wrap_text(text, width)
-        if len(narrower) != len(lines) or text_width(max(narrower, key=text_width)) > width:
-            break
-        lines = narrower
-    return lines
+    units = _units_to_place(text, width)
+    if not units:
+        return [""]
+    best: list[tuple[int, float, int]] = [(0, 0.0, 0)]  # lines, cost, line start
+    for end in range(1, len(units) + 1):
+        choices = []
+        for start in range(end - 1, -1, -1):
+            size = text_width("".join(units[start:end]))
+            if size > width and start < end - 1:
+                break
+            cost = best[start][1] + _BALANCE * (max(width - size, 0) / width) ** 2
+            if start:
+                cost += _break_penalty(units[start - 1][-1], units[start][0])
+            choices.append((best[start][0] + 1, cost, start))
+        best.append(min(choices))
+    lines: list[str] = []
+    end = len(units)
+    while end:
+        start = best[end][2]
+        lines.append("".join(units[start:end]))
+        end = start
+    return lines[::-1]
 
 
 # ---------------------------------------------------------------------------
@@ -546,24 +633,43 @@ class _Layout:
 
 def _layout(flow: Flow) -> _Layout:
     components = _layers(flow)
+    columns = min(3, max(len(entries) for layers in components for entries in layers))
+    widths = [
+        min(
+            max(_BOX_WIDTHS[columns], math.ceil(_longest_piece(box.text)) + 2 * _BOX_PADDING),
+            _MAX_BOX_WIDTH,
+        )
+        for box in flow.boxes
+    ]
+
+    def row_width(row: list[int]) -> int:
+        return sum(widths[i] for i in row) + (len(row) - 1) * _COLUMN_GAP
+
     rows: list[list[int]] = []
     starts: set[int] = set()  # rows that begin another unconnected flow
     for layers in components:
         starts.add(len(rows))
         for entries in layers:
-            rows.extend(entries[i : i + 3] for i in range(0, len(entries), 3))
+            row: list[int] = []
+            for index in entries:
+                if row and (len(row) == 3 or row_width(row + [index]) > _MAX_ROW_WIDTH):
+                    rows.append(row)
+                    row = []
+                row.append(index)
+            rows.append(row)
 
-    columns = max(len(row) for row in rows)
-    width = _BOX_WIDTHS[columns]
-    grid = columns * width + (columns - 1) * _COLUMN_GAP
-    boxes = [_Box(_balanced(box.text, width - 2 * _BOX_PADDING)) for box in flow.boxes]
+    grid = max(map(row_width, rows))
+    boxes = [
+        _Box(wrap_text(box.text, width - 2 * _BOX_PADDING), width=width)
+        for box, width in zip(flow.boxes, widths)
+    ]
     for number, row in enumerate(rows):
         height = max(len(boxes[i].lines) for i in row) * LINE_HEIGHT + 2 * _BOX_PADDING + 4
-        left = (grid - len(row) * width - (len(row) - 1) * _COLUMN_GAP) / 2
-        for position, index in enumerate(row):
+        x = (grid - row_width(row)) / 2
+        for index in row:
             box = boxes[index]
-            box.row, box.width, box.height = number, width, height
-            box.x = left + position * (width + _COLUMN_GAP)
+            box.row, box.height, box.x = number, height, x
+            x += box.width + _COLUMN_GAP
 
     routes = []
     for arrow in flow.arrows:
@@ -579,7 +685,8 @@ def _layout(flow: Flow) -> _Layout:
     left = _MARGIN + (_LANE_OFFSET + (lanes[-1] - 1) * _LANE_STEP if lanes[-1] else 0)
     extra = _LANE_OFFSET + (lanes[1] - 1) * _LANE_STEP if lanes[1] else 0
     if any(
-        route.kind == "self" and boxes[route.arrow.source].x + width >= grid
+        route.kind == "self"
+        and boxes[route.arrow.source].x + boxes[route.arrow.source].width >= grid
         for route in routes
     ):
         extra = max(extra, _SELF_OFFSET)
@@ -598,7 +705,19 @@ def _layout(flow: Flow) -> _Layout:
             source = boxes[route.arrow.source]
             span = source.x + source.width + _SELF_OFFSET - route.out_x
             limit = max(4 * FONT_SIZE, min(limit, span - 12))
-        route.lines = _balanced(route.arrow.text, limit)
+        word = min(_longest_piece(route.arrow.text), _MAX_BOX_WIDTH - 2 * _BOX_PADDING)
+        route.lines = wrap_text(route.arrow.text, max(limit, word))
+
+    # A label widened for a word may need a wider drawing: keep it centred.
+    needed = max((route.label_width for route in routes), default=0) + 2 * _MARGIN
+    if needed > total:
+        shift, total = (needed - total) / 2, needed
+        for box in boxes:
+            box.x += shift
+        for route in routes:
+            route.out_x += shift
+            route.in_x += shift
+            route.lane_x += shift
 
     # Stack the rows, giving each arrow its own track in a gap.  Gap ``g`` lies
     # under row ``g``; gap -1 is above the first row.

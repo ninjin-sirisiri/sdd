@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import unicodedata
 import xml.etree.ElementTree as ElementTree
 
 import pytest
@@ -64,6 +65,13 @@ CASES = {
         [(0, 1, LONG), (0, 2, "a longer english arrow label"), (1, 3), (2, 3, "短い"), (3, 0, LONG)],
     ),
     "one": (["単独"], []),
+    # The labels of a real page whose words were cut in the middle.
+    "words": (
+        ["check_edit の判断", "指紋と今の Markdown の照合", "validate_html で検査",
+         "検査せず今と同じ応答", "通す（permissionDecision は返さない）", "拒否"],
+        [(0, 1, "通る"), (1, 2, "一致"), (1, 3, "不一致"), (2, 4, "通る"), (2, 5, "落ちる"),
+         (0, 5, "permissionDecision")],
+    ),
 }
 
 Rect = tuple[float, float, float, float]  # left, top, right, bottom
@@ -268,3 +276,75 @@ def test_a_box_or_labelled_arrow_may_not_name_more_than_twelve_items() -> None:
     parse_flow(_figure(boxes=two, arrows=[arrow]), 20)  # no label, so nothing to source
     with pytest.raises(FlowError, match="14 items together"):
         parse_flow(_figure(boxes=two, arrows=[arrow | {"text": "次"}]), 20)
+
+
+def _lines(data: str) -> list[tuple[str, list[str]]]:
+    """``(whole text, drawn lines)`` of every box and label."""
+
+    svg = ElementTree.fromstring(render_flow(parse_flow(data, 24), "f"))
+    return [
+        ("".join(spans), spans)
+        for spans in ([span.text for span in text] for text in svg.iter("text"))
+    ]
+
+
+def _cuts(lines: list[str]) -> list[tuple[str, str]]:
+    """The text before and after every line break."""
+
+    return [("".join(lines[:i]), "".join(lines[i:])) for i in range(1, len(lines))]
+
+
+def _in_word(before: str, after: str) -> bool:
+    def narrow(character: str) -> bool:
+        return character != " " and unicodedata.east_asian_width(character) not in "WF"
+
+    return narrow(before[-1]) and narrow(after[0])
+
+
+@pytest.mark.parametrize("name", ["words", "serial", "branch"])
+def test_latin_words_and_identifiers_stay_whole(name: str) -> None:
+    boxes, arrows = CASES["words"]
+    if name != "words":  # one column, and three side by side
+        arrows = [(0, i) for i in range(1, 4)] if name == "branch" else [(0, 1), (1, 2)]
+        boxes = [boxes[i] for i in (0, 1, 2, 4)][: 4 if name == "branch" else 3]
+    for text, lines in _lines(_data(boxes, arrows)):
+        assert not [cut for cut in _cuts(lines) if _in_word(*cut)], lines
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        "docs/sdd/specs/2026-12-23-html-save-check-design.md",
+        "skills/sdd-design/references/target-companions.md",
+        "thePermissionDecisionReasonOfTheHtmlDocsHook",
+        "save_open_item_after_ask_and_agent_decisions_section",
+    ],
+)
+def test_a_word_wider_than_the_widest_box_breaks_at_its_joints(word: str) -> None:
+    ((_text, lines),) = _lines(_data([f"結果は {word} に残す"], []))
+
+    assert len(lines) > 2
+    for before, after in _cuts(lines):
+        if _in_word(before, after):
+            assert before[-1] in "_-/." or (before[-1].islower() and after[0].isupper()), lines
+    _check_drawing(_data([word, "b"], [(0, 1, word)]))
+
+
+def test_no_line_starts_or_ends_where_japanese_forbids() -> None:
+    rng = random.Random(1)
+    words = ["指紋。", "（確認）", "（ 検査", "「形式」、", "あっ", "キャー", "一ヵ所", "の", "する",
+             "Markdown", "permissionDecision）", "（check_edit", " ", "時々…"]
+    for _ in range(400):
+        text = " ".join("".join(rng.choice(words) for _ in range(rng.randint(2, 14))).split())
+        for width in (96, 112, 144, 224):
+            lines = wrap_text(text, width)
+            assert "".join(lines) == text
+            assert all(text_width(line) <= width for line in lines)
+            for before, after in _cuts(lines):
+                assert after[0] not in "）」。、っャー…ヵ々", (width, lines)
+                assert before.rstrip(" ")[-1] not in "（「", (width, lines)
+
+
+def test_a_compound_is_not_split_when_a_line_can_end_at_a_mark_or_particle() -> None:
+    assert wrap_text("指紋の有無・重複・形式の確認", 144) == ["指紋の有無・", "重複・形式の確認"]
+    assert wrap_text("一致しない（検査しない）", 112) == ["一致しない", "（検査しない）"]

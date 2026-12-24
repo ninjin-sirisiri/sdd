@@ -102,7 +102,7 @@ else:
     data["result"] = step.get("result", "")
     if not step.get("no_output"):
         data["structured_output"] = {
-            "checked": ids[: len(ids) - step.get("drop", 0)],
+            "checked": ids[: len(ids) - step.get("drop", 0)] + step.get("extra", []),
             "problems": step.get("problems", []),
         }
 print(json.dumps(data))
@@ -411,6 +411,95 @@ def test_the_checker_alone_reports_problems_numbers_and_cost(repo, fake):
     assert (repo / PAGE).read_bytes() == page
     prompt = fake.calls("checker")[0]["stdin"]
     assert "### u6\n原文: 上限は 12 件。\nHTML: 上限は 12 件。" in prompt
+
+
+# Entries that recorded real checker replies listed in ``checked`` beside the
+# item numbers: headings, captions, column headers and figure texts.
+RECORDED_EXTRAS = [
+    ["番号のない見出し・表の題・図の題と説明（保存の流れ、各矢印）"],
+    ["番号のない見出し: 要点, 目的, 対象外, 保存前の検査",
+     "図の題と説明: HTML の保存前の判断（u28〜u32 の分岐と、原文の拒否・通す・検査の順序）"],
+    ["番号のない見出し（u49、u58、u63、u64）", "図の矢印（全10本）"],
+    ["表の題: Task 4 の受け入れ条件", "列見出し: ID（Task 4）", "列見出し: 確かめ方（Task 4）"],
+    ["番号なし: 見出し「手順」（HTML 側の本文が資料になく、比べられる文がないため未確認）"],
+    ["見出し: 手順", "列見出し: ID", "列見出し: 確かめ方"],
+]
+
+
+def _checked_page(repo) -> bytes:
+    assert html_worker.author(target(repo)).status == "saved"
+    return (repo / PAGE).read_bytes()
+
+
+@pytest.mark.parametrize("extra", RECORDED_EXTRAS)
+def test_other_entries_in_checked_leave_a_full_reply_complete(repo, fake, extra):
+    page = _checked_page(repo)
+    fake.plan(checker=[{"extra": extra}])
+
+    report = html_worker.check_page(SOURCE.encode(), page)
+
+    assert report.complete and report.passed, report
+
+
+def test_a_page_whose_checker_lists_headings_is_saved_at_the_first_round(repo, fake):
+    fake.plan(checker_default={"extra": RECORDED_EXTRAS[1]})
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    assert len(fake.calls("checker")) == 1
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"drop": 1, "extra": RECORDED_EXTRAS[0]},  # a requested number is missing
+        {"drop": 1, "extra": ["u1-u6"]},  # a range names no number
+        {"extra": ["u7"]},  # a number that was not sent
+        {"extra": ["[u99]"]},
+    ],
+    ids=["missing", "range", "unsent", "unsent-bracketed"],
+)
+def test_a_missing_or_unsent_number_still_leaves_the_check_incomplete(repo, fake, step):
+    page = _checked_page(repo)
+    fake.plan(checker=[step])
+
+    report = html_worker.check_page(SOURCE.encode(), page)
+
+    assert not report.complete and not report.passed
+
+
+@pytest.mark.parametrize("unit", ["見出し: 要点", "u99", ""])
+def test_a_problem_on_no_sent_number_still_counts(repo, fake, unit):
+    page = _checked_page(repo)
+    fake.plan(checker=[{"problems": [{**PROBLEM, "unit": unit}], "extra": RECORDED_EXTRAS[5]}])
+
+    report = html_worker.check_page(SOURCE.encode(), page)
+
+    assert len(report.problems) == 1 and not report.passed
+
+
+def test_the_checker_may_list_the_reference_numbers_it_was_shown(repo, fake):
+    source = "# 多い\n\n" + "".join(f"- 項目{n}。\n" for n in range(1, 41))
+    body = '<h1 data-src="u1">多い</h1><ul>' + "".join(
+        f'<li data-src="u{n + 1}">項目{n}。</li>' for n in range(1, 41)
+    ) + "</ul>" + (
+        '<sdd-flow>{"title": "図", "boxes": [{"id": "a", "text": "甲", "src": ["u2"]},'
+        ' {"id": "b", "text": "乙", "src": ["u40"]}], "arrows": [{"from": "a", "to": "b"}]}'
+        "</sdd-flow>"
+    )
+    (repo / SPEC).write_text(source)
+    fake.plan(author=[{"result": body}], checker_default={"extra": ["u40"]})
+    # Only the first group is shown u40 as a reference; the second one asks for it.
+    assert html_worker.author(target(repo)).status == "saved"
+    first = next(c for c in fake.calls("checker") if "### 参考" in c["stdin"])
+    assert "u40: 項目39。" in first["stdin"].split("### 参考")[1]
+
+
+def test_the_checker_is_told_to_list_only_the_numbers(repo, fake):
+    _checked_page(repo)
+
+    prompt = fake.calls("checker")[0]["stdin"]
+    assert "checked には「確認する番号」の u の番号だけ" in prompt
 
 
 def test_the_checker_runs_35_items_at_a_time_at_once_within_the_budget(repo, fake):
