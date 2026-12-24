@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:624af9ab45f24f15ba23c7863fc2eff089fb9f19cd9124785b27f638b7b04dea">
+  <meta name="sdd-source-digest" content="sha256:d985f8f505549c375fdc79dbb8de0f9e58111eba37eaaeeb4bd437769892a521">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -98,7 +98,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 は、作り直した設計書と新しい実装計画に従って実装したが、評価の合格の条件に届かず、未達として記録した。Spec 4a の設計書を作成し、承認を待っている。Spec 5 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 は、作り直した設計書と新しい実装計画に従って実装したが、評価の合格の条件に届かず、未達として記録した。Spec 4a は、設計書が承認され、実装計画を作成した。Spec 5 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -179,7 +179,7 @@
           <ul>
             <li>目的と範囲: Spec 4 で残った条件を扱う。確認する AI が抜かした項目だけを聞き直し、返答と下書きを記録する。保存の2課題の AI 採点に、保存された設計書を読ませる。評価の道具の費用の計算と、操作記録が断片になる問題も直す。</li>
             <li>完了の目安: 採点者が正しい設計書と誤った設計書を見分けることを確かめたうえで、保存の3課題がそれぞれ 2/3 以上合格する。合格すれば、Spec 4 も完了とする。</li>
-            <li>状態: <a href="2026-12-24-html-check-and-grading-design.md">Spec 4a の設計書</a>を作成し、承認待ち。</li>
+            <li>状態: <a href="2026-12-24-html-check-and-grading-design.md">Spec 4a の設計書</a>は承認済み。<a href="../plans/2026-12-24-html-check-and-grading.md">Spec 4a の plan</a>を作成し、実装前。</li>
           </ul>
         </section>
         <section>
@@ -214,7 +214,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、4a、5、6、7、8 の順。次の作業は Spec 4a の設計書の承認と plan の作成。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、4a、5、6、7、8 の順。次の作業は Spec 4a の実装。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
