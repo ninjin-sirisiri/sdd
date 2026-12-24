@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:62b0666cb5cfcfe3c9694dfae17d0edebd04a39a9f312ab7cee04cc0acf19b3d">
+  <title>HTML の自動作成と読みやすさ（Spec 4）</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#置き換える範囲">置き換える範囲</a></li>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#有効化">有効化</a></li>
+            <li><a href="#作成の流れ">作成の流れ</a></li>
+            <li><a href="#書く-ai-と確認する-ai">書く AI と確認する AI</a></li>
+            <li><a href="#html-の規則">HTML の規則</a>
+              <ol>
+                <li><a href="#図">図</a></li>
+              </ol>
+            </li>
+            <li><a href="#検査と確認">検査と確認</a>
+              <ol>
+                <li><a href="#機械の検査">機械の検査</a></li>
+                <li><a href="#haiku-の確認">Haiku の確認</a></li>
+              </ol>
+            </li>
+            <li><a href="#コミットと完成待ち">コミットと完成待ち</a></li>
+            <li><a href="#エラーと拒否">エラーと拒否</a></li>
+            <li><a href="#skill-の指示">skill の指示</a></li>
+            <li><a href="#構成">構成</a></li>
+            <li><a href="#確かめ方">確かめ方</a>
+              <ol>
+                <li><a href="#自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</a></li>
+                <li><a href="#モデルを呼ぶ評価">モデルを呼ぶ評価</a></li>
+                <li><a href="#人の確認">人の確認</a></li>
+              </ol>
+            </li>
+            <li><a href="#合格の条件">合格の条件</a></li>
+            <li><a href="#後の作業と共有する契約">後の作業と共有する契約</a></li>
+            <li><a href="#数値の既定値">数値の既定値</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="html-の自動作成と読みやすさspec-4">HTML の自動作成と読みやすさ（Spec 4）</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> Claude Code で対象の Markdown が編集されると、hook が HTML worker を裏で起動する。HTML worker は、道具を持たない Sonnet に本文を組み替えさせ、機械の検査と Haiku の確認に通った HTML だけをスクリプトが保存する。メインの AI は HTML を書かない。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 4 を扱う。比較の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に、skill の長さは <a href="2026-12-02-skill-restructure-design.md">skill の再構成の設計</a>の共通の契約に従う。HTML を書く役割を分ける理由は <a href="../../adr/0004-html-worker-authors-companions.md">ADR 0004</a> に残す。</p>
+      <p><a href="2026-12-24-html-auto-authoring-design.md">最初の設計書</a>の全体を、この設計書で置き換える。変えたのは、<code>claude -p</code> で実行したときに、メインの AI が HTML の完成まで待つことを認めた点と、それに合わせた実測の結果、例、評価の条件、受け入れ条件、未決事項だけである。ほかの要件は同じ内容で引き継ぐ。最初の設計書は書き換えない。</p>
+      <p>この設計書で「指紋」は、Markdown の正確な内容から計算した SHA-256 の値（HTML の <code>sdd-source-digest</code>）を指す。「HTML worker」は、Markdown の編集をきっかけに起動し、HTML を作って確認し、保存する処理を指す。</p>
+
+      <section>
+        <h2 id="置き換える範囲">置き換える範囲</h2>
+        <p>自動作成を有効にしたリポジトリの Claude Code に限り、次を置き換える。旧文書は書き換えない。ほかの環境では、旧文書の規則がそのまま続く。</p>
+        <ul>
+          <li><a href="2026-09-01-agent-authored-html-design.md">Agent-authored HTML の設計</a>の、HTML を自動作成しない規則と、本文の要約、省略、並べ替えを禁じる規則。新しい規則でも内容の省略は禁じる。</li>
+          <li><a href="2026-12-23-html-save-check-design.md">HTML の保存前の検査の設計</a>の、メインの AI が <code>html-docs prepare</code> を使って HTML を書く手順。</li>
+        </ul>
+        <p>次は変えない。Markdown を正式版とする扱い、Markdown を先に編集する順序、古い HTML をコミットしない規則（<a href="../../adr/0003-html-edit-order-and-freshness-gate.md">ADR 0003</a>）、静的で外部に依存しない HTML にする安全の規則。</p>
+      </section>
+
+      <section>
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>今の検査は、本文の言葉と順番が Markdown と完全に同じことを求める。冒頭に要点を足すだけでも落ちる。</li>
+          <li><code>semantic-v1</code> は組み替えを許すが、対応表と、検証結果を記録した別ファイルが要る。機械で分かるのは対応の有無までで、意味が同じことは示せない。</li>
+          <li>Claude Code の AI を使う型の hook は判定用で、ファイルを書けるという説明がなく、実験扱いである。command hook の <code>asyncRewake</code> は、終了コード2のときに AI へ理由を伝える。</li>
+          <li>2026-12-24 に Claude Code <code>2.1.357</code> で試作した。費用の見積もりは合計約 0.7 USD だった。結果は次のとおり。
+            <ul>
+              <li>hook から起動した <code>claude -p</code> は、親と同じログインで動いた。</li>
+              <li><code>asyncRewake</code> の hook は最後まで動き、失敗を AI に伝えた。<code>async</code> の hook は途中で止められた。</li>
+              <li>Spec 3d の設計書（18,250 バイト）を Sonnet が作り直すと、約56秒、約 0.16 USD だった。いちばん長い対象文書（39,800 バイト）では、約104秒、約 0.29 USD だった。どちらも原文の全項目が反映され、コードの表記と数値の欠落はなかった。</li>
+              <li>意味を変える誤りを12か所入れた HTML を Haiku に2回確認させると、2回とも12か所すべてを見つけた。元の HTML への誤検出は1か所だった。1回は約15秒、約 0.01 USD だった。</li>
+              <li>図を直接描かせると、線が消えたり、塗りつぶされたりした。class を自由に選ばせると、配置が崩れた。</li>
+            </ul>
+          </li>
+          <li>2026-12-24 に、評価で使う Claude Code <code>2.1.331</code> でも実測した。費用は合計約 0.12 USD だった。結果は次のとおり。
+            <ul>
+              <li>入力を1回だけ渡す <code>claude -p</code>（評価の実行方法）では、<code>asyncRewake</code> の hook が終わるまで、メインの AI は編集の結果を待った。失敗の理由は、待った後に届いた。</li>
+              <li>入力を続けて渡せる <code>claude -p</code>（ストリーミング入力）では、hook は裏で動き、メインの AI はすぐ次の操作に進んだ。応答が終わった後に hook が失敗すると、メインの AI が起きて理由を受け取った。</li>
+              <li>対話の画面でも裏で動くことは、実行ファイルのコードで確かめたが、実測はしていない。</li>
+              <li>評価の環境で、hook から起動した <code>claude</code> はログインできた。依頼文と採点を変えずに、自動作成を有効にできた。</li>
+              <li>評価の hook が使った <code>claude</code> は、<code>PATH</code> にある別の版だった。</li>
+            </ul>
+          </li>
+          <li>確認の試作は1文書で行い、誤りは設計した AI が作った。ほかの文書や自然に起きる誤りでも同じように見つかるとは確かめていない。</li>
+          <li>この checkout では設計履歴の自動記録が有効でない。面談の回答は、会話をもとに照合した。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: メインの AI が、Markdown だけを編集すればよい。</li>
+          <li>目的: 対象文書の HTML が自動で作成、更新され、検査と確認に通る。</li>
+          <li>目的: 人が要点、条件、未決事項を早く見つけられる HTML にする。</li>
+          <li>目的: 内容を省かず、意味を変えない。</li>
+          <li>対象外: OpenCode と Cursor での自動作成。</li>
+          <li>対象外: 既存の HTML の一括の作り直し。次に Markdown を編集した文書から新しい形にする。</li>
+          <li>対象外: 流れ図以外の図。</li>
+          <li>対象外: 意味が同じことの保証。Haiku の確認は誤りを減らす手段で、見逃しは残りうる。</li>
+          <li>対象外: メインの AI に HTML の作成を代わらせること。失敗時も行わない。</li>
+          <li>対象外: 承認済みの spec と plan の書き換え。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="有効化">有効化</h2>
+        <ul>
+          <li>既定は無効。人がリポジトリごとに <code>python3 &lt;pack-root&gt;/scripts/html-docs auto enable</code> で有効にし、<code>auto disable</code> で無効にする。<code>auto status</code> で状態を見る。</li>
+          <li>設定は計画チェックと同じく Git の共通ディレクトリに置き、同じリポジトリの worktree で共有する。コミットしない。</li>
+          <li>有効にすると、対象文書の内容が別の Claude に渡り、利用枠を使うことを、<code>enable</code> の出力と <code>README.md</code> に書く。</li>
+          <li>AI は、人が頼んだときだけ設定を変える。</li>
+          <li>無効なリポジトリでは HTML worker を起動せず、今までどおりメインの AI が HTML を書く。</li>
+          <li>設定を読めない場合は、有効とも無効とも決めつけない。HTML worker を起動せず、HTML の編集と対象文書のコミットを止めて、原因を示す。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="作成の流れ">作成の流れ</h2>
+        <ol>
+          <li>メインの AI が <code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> で対象の Markdown を編集する。</li>
+          <li><code>PostToolUse</code> の <code>asyncRewake</code> の hook が HTML worker を起動する。対話の画面とストリーミング入力では、メインの AI は待たずに作業を続ける。入力を1回だけ渡す <code>claude -p</code> では、メインの AI は、その編集の HTML worker が終わるまで待つ。</li>
+          <li>HTML worker は20秒待つ。その間に同じ文書がまた編集されたら、新しい編集の HTML worker に任せて終わる。</li>
+          <li>HTML worker は原文を項目に分けて番号を付け、書く AI に渡す。書く AI は <code>&lt;main&gt;</code> の中身と、図の箱と矢印の関係だけを返す。</li>
+          <li>スクリプトが、指紋、安全の設定、目次、スタイルシートへのリンク、図を加えて HTML を組み立てる。</li>
+          <li>機械の検査を行い、通ったら Haiku が確認する。どちらかで問題が見つかれば、問題の一覧を渡して4からやり直す。やり直しは2回まで。</li>
+          <li>両方に通り、Markdown が作成の開始時から変わっていなければ、スクリプトが HTML を一度に置き換える。変わっていれば、結果を捨てて新しい内容で作る。</li>
+        </ol>
+        <ul>
+          <li>同じ文書の HTML worker は同時に1つだけ動く。最後の Markdown だけを HTML にする。違う文書は同時に作れる。</li>
+          <li>既存の HTML が新しい形なら、書く AI に渡し、変更のない部分の構成を保たせる。</li>
+          <li>シェルなどで Markdown が変わり、hook が動かなかった場合は、<code>html-docs check</code> かコミットのときに、指紋の不一致から見つけて作る。</li>
+          <li>人は <code>python3 &lt;pack-root&gt;/scripts/html-docs author &lt;target&gt;.md</code> で1件ずつ作り直せる。Markdown が変わっていなくても作り直せる。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="書く-ai-と確認する-ai">書く AI と確認する AI</h2>
+        <ul>
+          <li>どちらも <code>claude -p</code> で起動する。道具、hook、skill、MCP、<code>CLAUDE.md</code> を読み込ませず、ファイルを読み書きさせない。文書の中に指示のような文があっても、実行できる道具がない。</li>
+          <li>書く AI の既定は <code>sonnet</code>、確認する AI の既定は <code>haiku</code>。設定で変えられる。</li>
+          <li>認証は親の Claude Code と同じものを使う。別の API キーを求めない。</li>
+          <li>起動、結果、時間、費用の見積もりを、Git の管理外の <code>.sdd/html-worker/</code> に記録する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="html-の規則">HTML の規則</h2>
+        <p>新しい形の HTML は、head に <code>&lt;meta name="sdd-html-contract" content="authored-v1"&gt;</code> を持つ。今の形と <code>semantic-v1</code> の検査は変えない。</p>
+        <ul>
+          <li>構成、順番、見出し、言い換え、表への組み替えは自由とする。冒頭に要点を置く。</li>
+          <li>原文の全項目を反映する。原文にない事実、判断、理由は足さない。</li>
+          <li>条件、否定、限定、数値、範囲、決定済みか未決かを変えない。</li>
+          <li>コード、パス、識別子、数値、受け入れ条件の ID、リンク先は、原文の表記のまま残す。コードブロックは中身をそのまま残す。</li>
+          <li>各要素の <code>data-src</code> に、もとになった原文の項目の番号を付ける。要点にも付ける。</li>
+          <li>使えるタグと class は、決まった一覧に限る。</li>
+        </ul>
+        <h3 id="図">図</h3>
+        <ul>
+          <li>書く AI は、箱（文字と、もとの項目の番号）と、矢印（始点、終点、文字）だけを書く。配置と線はスクリプトが決め、SVG にする。</li>
+          <li>図にした内容は、本文の文章か表にも必ず残す。</li>
+          <li>箱の数は1つの図で12個までとする。存在しない箱への矢印や、上限を超えた図は、機械の検査で落とす。</li>
+          <li>流れや分岐がない文書には、図を入れなくてよい。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="検査と確認">検査と確認</h2>
+        <h3 id="機械の検査">機械の検査</h3>
+        <p>作成時、<code>html-docs check</code>、コミット前の検査、CI で同じ関数を使う。モデルは呼ばない。</p>
+        <ul>
+          <li>指紋が今の Markdown と一致する。</li>
+          <li>原文のすべての項目の番号が、見える要素に1回以上あり、存在しない番号がない。</li>
+          <li>原文のコード、数値、受け入れ条件の ID、リンク先が、その項目に対応する要素に残っている。</li>
+          <li>番号のない文字が、見出し、表の題、表の列見出しだけである。</li>
+          <li>今の安全、目次、見出し、表、SVG の規則を満たす。</li>
+        </ul>
+        <h3 id="haiku-の確認">Haiku の確認</h3>
+        <ul>
+          <li>原文の項目と、対応する HTML の文を、番号ごとに並べて渡す。表の列見出しと題も渡す。約35項目ずつに分け、同時に実行する。</li>
+          <li>欠落、意味の変化、原文にない追加を報告させる。言い換えや語順の違いは報告させない。番号のない見出しや表の題も、原文にない主張がないかを確かめる。</li>
+          <li>出力が決まった形でない場合や、確認が途中で終わった場合は、合格にしない。</li>
+          <li>確認は作成時に1回だけ行う。コミット前の検査と CI は、確認に通った記録があるとは示せない。この限界を <code>README.md</code> に書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="コミットと完成待ち">コミットと完成待ち</h2>
+        <ul>
+          <li>自動作成が有効なリポジトリで Claude が <code>git commit</code> を実行するとき、hook は、変更された対象文書の HTML が完成するまで待つ。待つ時間は10分まで。</li>
+          <li>完成したら、Markdown と最新の HTML が同じコミットに入る場合だけ通す。HTML が入らない場合は止め、<code>git add</code> するファイルを示す。hook は人のインデックスを変えない。</li>
+          <li><code>git add</code> と <code>git commit</code> を1つにまとめたコマンドなどで、入るファイルを確定できない場合は止め、2つに分けるよう案内する。</li>
+          <li>対象文書の変更を含まないコミットは待たせない。</li>
+          <li><code>html-docs check --paths</code> は、自動作成が有効で HTML が古い場合、作成が終わるまで待ってから検査する。<code>--staged</code> と <code>--base</code> は待たず、モデルも呼ばない。</li>
+          <li>人が端末で行うコミットは待たせない。今ある pre-commit の検査を入れていれば、古い HTML が止まる。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="エラーと拒否">エラーと拒否</h2>
+        <ul>
+          <li>やり直しても通らない場合、利用枠が切れた場合、時間か費用の上限に達した場合は、古い HTML を残す。理由、残った問題、<code>html-docs author</code> のコマンドを、メインの AI を通して人に伝える。</li>
+          <li>失敗した文書のコミットは止める。ほかの作業と、対象文書を含まないコミットは続けられる。</li>
+          <li>同じ指紋で失敗した文書は、自動ではもう一度作らない。人が <code>html-docs author</code> を頼むか、Markdown が変わったときに作る。</li>
+          <li>自動作成が有効なリポジトリでは、メインの AI による対象文書の HTML の編集を、<code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> で拒否する。拒否の文に、自動で作られることと <code>html-docs author</code> を書く。</li>
+          <li>利用者の環境で <code>claude</code> が見つからない場合も、作成の失敗として扱う。</li>
+          <li>モデルを呼ぶ評価は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="skill-の指示">skill の指示</h2>
+        <ul>
+          <li><code>skills/sdd-design/references/target-companions.md</code> に、自動作成が有効な場合の手順を足す。Markdown を保存し、HTML は書かず、<code>html-docs check --paths</code> を実行して完成を確かめる。</li>
+          <li>失敗が返ったら、理由とコマンドを人に伝えて止まり、HTML を自分で書かず、別の AI に書かせないことも書く。</li>
+          <li><code>skills/sdd-plan/SKILL.md</code> と <code>skills/sdd/SKILL.md</code> の HTML の手順を、同じ分岐に合わせる。<code>skills/sdd-design/SKILL.md</code> は、参照ファイルへ送る文だけを合わせる。</li>
+          <li><code>README.md</code> に、有効化、費用、流れ、失敗時の直し方、確認の限界を書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="構成">構成</h2>
+        <ul>
+          <li><code>scripts/sddlib/html_worker.py</code>（新規）: 起動、待ち合わせ、やり直し、保存、記録。</li>
+          <li><code>scripts/sddlib/html_authored.py</code>（新規）: 項目分け、組み立て、<code>authored-v1</code> の検査。項目分けは、使える範囲で <code>html_units.py</code> を使う。</li>
+          <li><code>scripts/sddlib/html_flow.py</code>（新規）: 流れ図の SVG の作成。</li>
+          <li><code>scripts/sddlib/html_policy.py</code>: <code>authored-v1</code> の検査を呼ぶ分岐。</li>
+          <li><code>scripts/sddlib/html_docs.py</code>: <code>auto</code>、<code>author</code>、<code>check</code> の待ち合わせ。</li>
+          <li><code>adapters/claude/html_worker_hook.py</code>（新規）: Markdown の編集後の起動と、コミット前の待ち合わせ。</li>
+          <li><code>adapters/claude/html_docs_hook.py</code>: 有効なリポジトリでの HTML の編集の拒否。</li>
+          <li><code>hooks/hooks.json</code>、<code>adapters/claude/hooks.json.example</code>: hook の登録。</li>
+          <li><code>assets/sdd.css</code>: 新しい形の表示。今の形の HTML の表示を崩さない。</li>
+          <li><code>skills/</code>、<code>README.md</code>、<code>tests/</code>、<code>docs/evaluations/</code>。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="確かめ方">確かめ方</h2>
+        <h3 id="自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</h3>
+        <ul>
+          <li><code>claude</code> の代わりに決まった出力を返す偽のコマンドを使い、成功、やり直し、上限到達、壊れた出力、時間切れを確かめる。</li>
+          <li>続けて編集したとき、作成中に Markdown が変わったとき、2つの worktree で動かしたときを確かめる。</li>
+          <li>コミットの待ち合わせ、HTML を入れ忘れたコミット、<code>git add</code> とまとめたコマンド、対象文書を含まないコミットを確かめる。</li>
+          <li>無効なリポジトリ、OpenCode、Cursor の動作が変わらないことを、既存のテストで確かめる。</li>
+        </ul>
+        <h3 id="モデルを呼ぶ評価">モデルを呼ぶ評価</h3>
+        <ul>
+          <li>設計書を保存する既存の3課題 <code>spec-save-format</code>、<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code> を、自動作成を有効にして各3回実行する。ほかの条件は Spec 3d の評価と同じにする。HTML worker が使う <code>claude</code> も、評価と同じ版にそろえる。</li>
+          <li>評価では、HTML の完成まで待つ時間も1回300秒の制限に含まれる。制限を超えた回は不合格に数え、制限は変えない。</li>
+          <li>前回の結果 <code>interview-alignment-3d-after</code> と <code>interview-alignment-3d-after-new</code> のうち、この3課題の結果と比べる。<code>sdd-eval compare</code> は課題の組が違うと比べられないため、そのままでは使えない場合は、課題ごとの合格回数を表で並べる。</li>
+          <li>依頼文、採点、ターン上限、時間の上限は変えない。HTML worker の費用は課題の記録額に含まれないため、<code>.sdd/html-worker/</code> の記録から別に集計する。</li>
+          <li>利用枠と費用の上限で止まった回の扱いは、Spec 3d の評価と同じにする。</li>
+          <li>結果は <code>docs/evaluations/html-auto-authoring.md</code> に書く。</li>
+        </ul>
+        <h3 id="人の確認">人の確認</h3>
+        <ul>
+          <li>設計書、計画書、ロードマップを1件ずつ、使い捨ての複製の中で新しい形にし、人が今の HTML と見比べる。</li>
+          <li>1件ごとに、次の3点を人が判定する。要点がすぐ分かる。条件と未決事項を探せる。表示の崩れがない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="合格の条件">合格の条件</h2>
+        <ul>
+          <li>3課題がそれぞれ3回のうち2回以上合格する。</li>
+          <li>人の確認で、3件とも3点すべてを満たす。</li>
+          <li>届かない場合は、原因がこの設計書の範囲にあれば1回だけ直し、届かなかった側をもう1回確かめる。2回目も届かなければ、未達として記録して終える。</li>
+          <li>採点を緩める、上限を上げる、課題や文書を替える、のいずれかで合格させない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="後の作業と共有する契約">後の作業と共有する契約</h2>
+        <ul>
+          <li>自動作成が有効なリポジトリの Claude Code では、対象の Markdown を保存する工程は HTML を書かず、<code>html-docs check --paths</code> で完成を確かめる。無効なリポジトリとほかのホストでは、今の手順を使う。</li>
+          <li>新しい形の HTML は <code>authored-v1</code> を名乗り、機械の検査を <code>html-docs check</code> が受け持つ。</li>
+          <li>plan の形式を変える Spec 5 は、<code>authored-v1</code> が原文の見出しの形に依存しないことを前提にしてよい。</li>
+          <li>自動作成が有効なリポジトリでも、HTML だけの編集で内容を変えることはできない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="数値の既定値">数値の既定値</h2>
+        <ul>
+          <li>編集後に待つ時間: 20秒。</li>
+          <li>やり直し: 2回まで（作成は合計3回まで）。</li>
+          <li>1文書の作成の時間の上限: 10分。コミットと <code>html-docs check</code> の待ち時間の上限も10分。</li>
+          <li>1文書の作成の費用の上限: 2 USD（見積もり、やり直しと確認を含む）。</li>
+          <li>確認を分ける単位: 35項目。</li>
+          <li>1つの図の箱: 12個まで。</li>
+          <li><code>skills/*/SKILL.md</code> の長さ: 16,000 文字以下。</li>
+          <li>直しと再確認: 1回まで。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li>対話の画面で、メインの AI が設計書を3回続けて編集する。最後の編集から20秒後に作成が始まり、HTML は1回だけ作られる。</li>
+          <li>評価では、メインの AI が設計書を保存すると、HTML ができるまで約2分待つ。その後の <code>html-docs check</code> は待たずに終わる。</li>
+          <li>背景に長い箇条書きが8個ある設計書では、HTML の冒頭に要点が付き、背景は表にまとまる。8個の内容はどれも残る。</li>
+          <li>原文が「評価の上限額は未決」なのに、HTML が「上限額は 7 USD」と読める。Haiku が見つけ、HTML worker が作り直す。人には何も求めない。</li>
+          <li>2回作り直しても問題が残る。古い HTML はそのまま残り、AI は残った問題と <code>html-docs author</code> のコマンドを人に伝える。その設計書のコミットは止まるが、ほかのファイルのコミットはできる。</li>
+          <li>設計書を保存した直後に Claude がコミットする。コミットは約2分待つ。HTML を入れ忘れていれば、足すファイルが示される。</li>
+          <li>自動作成を有効にしていないリポジトリでは、今までどおりメインの AI が HTML を書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <ul>
+          <li>書く AI と確認する AI に道具を持たせず、スクリプトが保存する。理由: 文書の中の指示でファイルやコマンドが動く危険をなくし、確認に通らない HTML を保存させないため。</li>
+          <li>指紋、目次、安全の設定はスクリプトが組み立てる。理由: Spec 3c と 3d で失敗が続いた部分を、AI に書かせないため。</li>
+          <li><code>semantic-v1</code> を使わず <code>authored-v1</code> を足す。理由: <code>semantic-v1</code> は対応表と検証の記録ファイルを求め、自動作成には重いため。</li>
+          <li>編集後20秒待ち、最後の版だけを作る。理由: 続けて編集したときの費用を抑えるため。</li>
+          <li><code>async</code> ではなく <code>asyncRewake</code> を使う。理由: 試作で、<code>claude -p</code> の終了時に <code>async</code> は途中で止まり、失敗も伝えられなかったため。<code>claude -p</code> で待つことは、人が 2026-12-24 に認めた。</li>
+          <li>hook は HTML を自動で <code>git add</code> しない。理由: 人が選んだコミットの内容を変えないため。</li>
+          <li>メインの AI に <code>html-docs check --paths</code> だけを残す。理由: 人に見せる前に完成を確かめられ、既存の評価課題がこのコマンドの実行を採点しているため。</li>
+          <li>同じ内容で失敗した文書は自動で作り直さない。理由: 利用枠を使い続けることを防ぐため。</li>
+          <li>1文書の費用の上限を 2 USD とする。理由: 最長の文書で3回作っても約 1 USD で、余裕を持って異常な消費を止められるため。</li>
+          <li>有効なリポジトリでは、HTML の直接編集を拒否する。理由: メインの AI が代わりに書くことを防ぎ、書き手を1つにするため。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>評価の上限額。影響: モデルを呼ぶ評価を実行できるかどうか。決める時点: 評価の直前に、人が依頼するとき。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: 自動作成は既定で無効で、人が <code>html-docs auto enable</code> を実行したリポジトリと、その worktree だけで有効になる。</li>
+          <li><code>AC-02</code>: 有効なリポジトリの Claude Code で、対象の Markdown を <code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> で編集すると、メインの AI が HTML を書かずに、最新の指紋を持つ HTML が保存される。</li>
+          <li><code>AC-03</code>: 続けて編集した場合や、作成中に Markdown が変わった場合に、古い内容の HTML が保存されず、最後の Markdown に対応する HTML が残る。</li>
+          <li><code>AC-04</code>: 書く AI と確認する AI は、道具、hook、skill、MCP を使えない状態で起動する。</li>
+          <li><code>AC-05</code>: 機械の検査に落ちた HTML、Haiku の確認で問題が残った HTML、確認が完了しなかった HTML は保存されない。</li>
+          <li><code>AC-06</code>: <code>authored-v1</code> の機械の検査が、項目の番号の欠落、存在しない番号、対応する要素でのコード、数値、受け入れ条件の ID、リンク先の欠落、許可していないタグと class を、それぞれ見つけて落とす。</li>
+          <li><code>AC-07</code>: 意味を変える誤りを入れた HTML を Haiku に確認させた結果が、使った誤りの一覧と見逃しの数とともに記録されている。対象は設計書と計画書を1件ずつ以上とする。</li>
+          <li><code>AC-08</code>: 流れ図は箱と矢印の指定からスクリプトが作り、すべての箱と矢印が見え、箱と文字が重ならず、今の SVG の規則に通る。</li>
+          <li><code>AC-09</code>: 図にした内容が、本文の文章か表にもある。</li>
+          <li><code>AC-10</code>: 作り直しは2回までで、時間か費用の上限、利用枠切れ、<code>claude</code> がない場合を含めて、失敗時に古い HTML が変わらず、理由と <code>html-docs author</code> のコマンドが伝わる。</li>
+          <li><code>AC-11</code>: 失敗時に、メインの AI やほかの方式が代わりに HTML を書かない。有効なリポジトリでの HTML の直接編集は <code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> で拒否される。</li>
+          <li><code>AC-12</code>: 有効なリポジトリで Claude が行うコミットは、対象文書の HTML の完成を10分まで待ち、Markdown と最新の HTML がそろわない場合は止まる。hook はインデックスを変えない。</li>
+          <li><code>AC-13</code>: 対象文書の変更を含まないコミットは、待たされず、止められない。</li>
+          <li><code>AC-14</code>: <code>html-docs author &lt;target&gt;.md</code> で、Markdown を変えずに1件の HTML を作り直せる。</li>
+          <li><code>AC-15</code>: <code>html-docs check --staged</code>、<code>html-docs check --base</code>、リポジトリの自動テストはモデルを呼ばず、自動テストがすべて通る。</li>
+          <li><code>AC-16</code>: 既存の HTML が変更されず、今の形と <code>semantic-v1</code> の検査に引き続き通る。</li>
+          <li><code>AC-17</code>: 無効なリポジトリ、OpenCode、Cursor の動作と、承認済みの spec と plan が変わっていない。</li>
+          <li><code>AC-18</code>: skill の指示と <code>README.md</code> が、有効な場合と無効な場合の手順、費用、失敗時の対応、Haiku の確認の限界を示し、すべての <code>skills/*/SKILL.md</code> が 16,000 文字以下である。</li>
+          <li><code>AC-19</code>: モデルを呼ぶ評価の前に、人が上限額を示して依頼した記録がある。</li>
+          <li><code>AC-20</code>: 3課題の各3回の結果、前回との比較、HTML worker の費用が <code>docs/evaluations/html-auto-authoring.md</code> に記録され、3課題がそれぞれ 2/3 以上合格する。</li>
+          <li><code>AC-21</code>: 設計書、計画書、ロードマップの3件について、人が新旧の HTML を見比べた判定が記録され、3件とも「要点がすぐ分かる」「条件と未決事項を探せる」「表示の崩れがない」を満たす。</li>
+          <li><code>AC-22</code>: 直しと再確認は1回以内で、ロードマップの Spec 4 の状態が結果と一致している。</li>
+          <li><code>AC-23</code>: ストリーミング入力では、編集の直後にメインの AI が次の操作へ進み、応答の後に起きた失敗も伝わる。入力を1回だけ渡す <code>claude -p</code> では、HTML worker の終了まで待ち、途中で止められない。どちらも評価で使う版での実測が記録されている。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

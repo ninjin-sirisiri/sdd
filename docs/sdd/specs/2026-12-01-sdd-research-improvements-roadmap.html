@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:7cf830a02f320a2776cd35339c0ad994b93bbaca6818a76aa724e52bb900f140">
+  <meta name="sdd-source-digest" content="sha256:be05aa2fbba1ee7310da1891f3fff0d7c625d0594ede3414077fe0fb13e40ef3">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -97,7 +97,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 は設計書が承認され、実装計画を作成した。Spec 5 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 は、最初の Task の実測をもとに設計書を作り直し、人の確認を待っている。Spec 5 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -170,7 +170,7 @@
             <li>要件: メインのエージェントは HTML の作成を意識しなくてよい。自動起動できる方式が見つからない場合は人に相談し、メインに起動を指示する方式へ置き換えない。</li>
             <li>完了の目安: メインは Markdown だけを編集し、HTML が自動で作成、更新されて機械チェックを通る。内容の欠落がなく、人が読みやすさを確認する。</li>
             <li>影響: 「HTML は自動作成しない」という現在の扱いが変わる。</li>
-            <li>状態: <a href="2026-12-24-html-auto-authoring-design.md">Spec 4 の設計書</a>は承認済み。<a href="../plans/2026-12-24-html-auto-authoring.md">実装計画</a>を作成し、実装はこれから。</li>
+            <li>状態: <a href="2026-12-24-html-auto-authoring-wait-design.md">Spec 4 の新しい設計書</a>を作成し、人の確認待ち。<a href="2026-12-24-html-auto-authoring-design.md">最初の設計書</a>と<a href="../plans/2026-12-24-html-auto-authoring.md">最初の実装計画</a>は、これで置き換える。</li>
           </ul>
         </section>
         <section>
@@ -205,7 +205,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は Spec 4 の実装。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は、Spec 4 の新しい設計書の確認と plan。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
@@ -259,7 +259,6 @@
             <tr><td>認識のずれの実例</td><td>Spec 3 の課題</td><td>Spec 3 の設計</td></tr>
             <tr><td>最初の質問までに何を確認するか、どの保存承認を引き継ぐか、何を評価の証拠として残すか</td><td>Spec 3a</td><td>Spec 3a の設計</td></tr>
             <tr><td>質問に使う言葉、合意と AI の決定の照合、未決事項がある場合の保存手順をどう見直し、どの条件で比較するか</td><td>Spec 3b</td><td>Spec 3b の設計</td></tr>
-            <tr><td>hook から起動した別の Claude が評価の環境で動くか。動かなければ人に相談する</td><td>Spec 4 のモデルを呼ぶ評価</td><td>Spec 4 の plan の最初の Task</td></tr>
             <tr><td>実行方式と自動レビューを実際に変えるか、<code>/goal</code> をどの場面で使うか</td><td>Spec 6</td><td>Spec 6 の設計</td></tr>
           </tbody>
         </table>
