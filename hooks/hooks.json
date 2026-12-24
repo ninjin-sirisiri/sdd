@@ -41,6 +41,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/adapters/claude/html_worker_hook.py",
+            "timeout": 660
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -61,6 +71,17 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/adapters/claude/plan_check_hook.py",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/adapters/claude/html_worker_hook.py",
+            "asyncRewake": true,
+            "timeout": 900
           }
         ]
       },

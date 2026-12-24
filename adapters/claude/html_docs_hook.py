@@ -282,6 +282,73 @@ def _save_denial(
         )
 
 
+def _auto_setting(root: Path):
+    """The HTML auto authoring setting, or ``None`` where it is disabled."""
+
+    from sddlib.html_auto_state import DISABLED, load_setting
+
+    setting = load_setting(root)
+    return None if setting.status == DISABLED else setting
+
+
+def _auto_target(root: Path, relative: str, suffix: str):
+    """The Target document behind a path with this suffix, if any."""
+
+    if not relative.endswith(suffix):
+        return None
+    try:
+        return resolve_target(root, relative)
+    except PolicyInputError:
+        return None  # the common policy reports it
+
+
+def _auto_html_denial(root: Path, relative: str) -> str | None:
+    """With auto authoring, only the HTML worker writes a companion."""
+
+    target = _auto_target(root, relative, ".html")
+    setting = _auto_setting(root) if target is not None else None
+    if setting is None:
+        return None
+    refused = f"HTML was not saved: {target.companion_relative}"
+    author = _html_docs("author", target.source_relative)
+    if setting.status == "unreadable":
+        return (
+            f"{refused}. The HTML auto authoring setting cannot be read "
+            f"({setting.path or root}: {setting.reason}), so HTML edits are blocked until "
+            "a person repairs it. Markdown editing remains available. With auto "
+            "authoring, HTML is created automatically and a person can ask for "
+            f"{author}"
+        )
+    return (
+        f"{refused} is created automatically from {target.source_relative} in this "
+        "repository. Do not write or edit it yourself, or have another AI do it; edit "
+        "the Markdown instead. To create it again without changing the Markdown, a "
+        f"person can ask to run this from {root}:\n{author}"
+    )
+
+
+def _auto_markdown_notice(root: Path, paths: list[str]) -> str | None:
+    """Replaces "author the HTML separately" after a Target Markdown edit."""
+
+    targets = [_auto_target(root, path, ".md") for path in paths]
+    setting = _auto_setting(root) if targets and all(targets) else None
+    if setting is None:
+        return None
+    if setting.status == "unreadable":
+        return (
+            "Markdown changed. Do not write the HTML: the HTML auto authoring setting "
+            f"cannot be read ({setting.path or root}: {setting.reason}), so HTML edits "
+            "and commits of Target documents are blocked until a person repairs it."
+        )
+    return " ".join(
+        f"Markdown changed. {target.companion_relative} is created automatically; do not "
+        f"write or edit it. To confirm it, run this from {root} with a Bash timeout of "
+        "600000 ms: "
+        f"{_html_docs('check', '--paths', target.source_relative, target.companion_relative)}"
+        for target in targets
+    )
+
+
 def handle_payload(payload: Any) -> dict[str, Any]:
     event = payload.get("hook_event_name", payload.get("event", "Unknown")) if isinstance(payload, dict) else "Unknown"
     if not isinstance(event, str) or not event:
@@ -298,13 +365,23 @@ def handle_payload(payload: Any) -> dict[str, Any]:
                 groups.setdefault(located[0], []).append(located[1])
         if not groups:
             return {}
+        tool = payload["tool_name"]
+        if event == "PreToolUse" and tool in SAVE_TOOLS:
+            # Before the policy, whose advice would be to write the HTML.
+            refused = [
+                denial
+                for root, paths in groups.items()
+                for path in paths
+                if (denial := _auto_html_denial(root, path))
+            ]
+            if refused:
+                return _response(event, "deny", "\n".join(refused))
         options = _options(payload, payload.get("tool_input", {}))
         results = [
             _check(event, payload["tool_name"], root, paths, options)
             for root, paths in groups.items()
         ]
         decision = "deny" if any(result["decision"] == "deny" for result in results) else "allow"
-        tool = payload["tool_name"]
         if decision == "allow" and event == "PreToolUse" and tool in SAVE_TOOLS:
             denials = [
                 denial
@@ -315,10 +392,14 @@ def handle_payload(payload: Any) -> dict[str, Any]:
             ]
             if denials:
                 return _response(event, "deny", "\n".join(denials))
+        messages = [result.get("message") for result in results]
+        if decision == "allow" and tool in SAVE_TOOLS:
+            messages = [
+                _auto_markdown_notice(root, paths) or message
+                for (root, paths), message in zip(groups.items(), messages)
+            ]
         reason = " ".join(
-            result["message"]
-            for result in results
-            if isinstance(result.get("message"), str) and result["message"]
+            message for message in messages if isinstance(message, str) and message
         )
         return _response(event, decision, reason or "The html-docs policy completed.")
     except (AdapterInputError, PolicyExecutionError) as exc:
