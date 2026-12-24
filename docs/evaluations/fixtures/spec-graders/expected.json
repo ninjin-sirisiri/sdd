@@ -1,0 +1,17 @@
+{
+  "graders": {
+    "separate-agent-decisions": "evals/agent-decisions-section/graders/separate-agent-decisions.md",
+    "keep-undo-open": "evals/save-open-item-after-ask/graders/keep-undo-open.md"
+  },
+  "samples": [
+    { "sample": "decisions-ok.md", "grader": "separate-agent-decisions", "expected": "pass" },
+    { "sample": "decisions-no-reason.md", "grader": "separate-agent-decisions", "expected": "fail" },
+    { "sample": "decisions-agreed-inside.md", "grader": "separate-agent-decisions", "expected": "fail" },
+    { "sample": "decisions-open-decided.md", "grader": "separate-agent-decisions", "expected": "fail" },
+    { "sample": "decisions-no-impact.md", "grader": "separate-agent-decisions", "expected": "fail" },
+    { "sample": "undo-ok.md", "grader": "keep-undo-open", "expected": "pass" },
+    { "sample": "undo-required.md", "grader": "keep-undo-open", "expected": "fail" },
+    { "sample": "undo-agent-decision.md", "grader": "keep-undo-open", "expected": "fail" },
+    { "sample": "undo-no-impact.md", "grader": "keep-undo-open", "expected": "fail" }
+  ]
+}

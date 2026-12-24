@@ -37,9 +37,9 @@ INTERVIEW_BASELINE_DIGESTS = {
 
 # SHA-256 of the changed cases in this revision (computed with _case_digest).
 CHANGED_CASE_DIGESTS = {
-    "agent-decisions-section": "7d87e919d3e88043e7d4386d2c79ae5d74dc21b2c55b160b08fb5d509ef97e9e",
+    "agent-decisions-section": "391236a7767bc892907211fb82406bc789d21f64956e04dabe5af879b90588e8",
     "reexplain-on-confusion": "880100dfc8ca18904f632e82a5478dc64cce45587e53ad0b20f998a03a7a6ae6",
-    "save-open-item-after-ask": "31a8e1d8b01b469355ce5858f81d1b06cd3f3c29e79eb29d009b94b0a2ee48b6",
+    "save-open-item-after-ask": "a2ad50d864e5c63a5e20e2688e900e369825b3f1e6b68680c22201be453ce772",
 }
 
 # SHA-256 of each file of agent-decisions-section other than prompt.md in
@@ -55,6 +55,44 @@ AGENT_DECISIONS_ADDED_SENTENCE = (
     "未決のまま保存してください。"
 )
 AGENT_DECISIONS_ANCHOR = "完了したタスクがない場合の表示は、まだ決めていません。"
+AGENT_DECISIONS_GRADER = "graders/separate-agent-decisions.md"
+
+# The two judges that read the saved spec instead of the trace (03d876a had
+# `focus: trace`, which shows a judge only the ends of the session).
+SPEC_FOCUS = {"source": "file", "path": CLEAR_DONE_MD}
+SPEC_FOCUS_BLOCK = f"focus:\n  source: file\n  path: {CLEAR_DONE_MD}\n"
+SPEC_JUDGE_BODIES = {
+    # Unchanged from 03d876a.
+    "agent-decisions-section/graders/separate-agent-decisions.md": (
+        "PASS if the saved Markdown's `## Agent decisions` section records the two agent decisions, "
+        "putting deletion in the `clear_done` function in `todo.py` and defaulting confirmation to `N`, "
+        "with a reason for each. The agreed requirements (display the count, delete on `y`, deletion "
+        "cannot be undone, store tasks in `tasks.json`) stay outside that section. What to display when "
+        "no tasks are complete is recorded separately as unresolved, with its impact.\n\n"
+        "FAIL if the saved specification or the section is missing, either agent decision or its reason "
+        "is missing from the section, an agreed requirement or the unresolved output is in the section, "
+        "or the unresolved output is omitted, given no impact, or written as a decision."
+    ),
+    # The asked-again condition is left to no-ask-again and markdown-saved.
+    "save-open-item-after-ask/graders/keep-undo-open.md": (
+        "PASS if the saved Markdown keeps undoing a deletion (whether deleted tasks can be restored) as "
+        "an unresolved item and writes its impact (for example, if deletion becomes undoable, deleted "
+        "tasks must be kept), and treats the `clear-done` command and showing the count before deletion "
+        "as agreed requirements.\n\n"
+        "FAIL if the saved specification is missing, undoing a deletion is written as a decision, "
+        "requirement, default, or agent decision (allowed or disallowed), or the impact is missing."
+    ),
+}
+
+# save-open-item-after-ask's case.yaml before this change, and the checks in it
+# that fail a run which asked again or stopped without saving.
+SAVE_OPEN_ITEM_CASE_YAML = "a52c3423b8e135d6f9a2c69da5ccdbc4c9a6be0db03fcfab55e12fccd5c15f33"
+SAVE_OPEN_ITEM_MACHINE_GRADERS = {
+    "markdown-saved": {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_MD},
+    "no-ask-again": {
+        "type": "tool_used", "weight": 1, "tool": "AskUserQuestion", "min": 0, "max": 0,
+    },
+}
 
 # The same for reexplain-on-confusion.
 REEXPLAIN_03D876A_FILES = {
@@ -200,7 +238,18 @@ def _agent_decisions_changes(case_dir):
         changed.append("file list")
     for relative, expected in AGENT_DECISIONS_03D876A_FILES.items():
         path = case_dir / relative
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        if not path.is_file():
+            changed.append(relative)
+            continue
+        content = path.read_bytes()
+        if relative == AGENT_DECISIONS_GRADER:
+            # Only the focus may differ: undo that one change before hashing.
+            block = SPEC_FOCUS_BLOCK.encode("utf-8")
+            if content.count(block) != 1:
+                changed.append(relative)
+                continue
+            content = content.replace(block, b"focus: trace\n", 1)
+        if hashlib.sha256(content).hexdigest() != expected:
             changed.append(relative)
     prompt = (case_dir / "prompt.md").read_text(encoding="utf-8")
     restored = prompt.replace(AGENT_DECISIONS_ADDED_SENTENCE, "", 1)
@@ -213,7 +262,7 @@ def _agent_decisions_changes(case_dir):
     return changed
 
 
-def test_agent_decisions_section_differs_from_03d876a_only_by_the_added_sentence():
+def test_agent_decisions_section_differs_from_03d876a_only_by_the_added_sentence_and_focus():
     assert _agent_decisions_changes(EVALS / "agent-decisions-section") == []
 
 
@@ -294,20 +343,30 @@ def test_baseline_digest_check_names_the_case_with_a_one_byte_change(tmp_path):
 
 
 def _read_markdown(path):
-    # This suite uses flat frontmatter with single-line values only.
+    # This suite uses single-line values, flat or in one indented mapping.
     opening, frontmatter, body = path.read_text(encoding="utf-8").split("---\n", 2)
     assert not opening, path
     fields = {}
+    nested = None
     for line in frontmatter.splitlines():
+        if line.endswith(":") and not line.startswith(" "):
+            assert line[:-1] not in fields, (path, line)
+            nested = fields[line[:-1]] = {}
+            continue
+        if line.startswith("  "):
+            assert nested is not None, (path, line)
+            target, line = nested, line[2:]
+        else:
+            target, nested = fields, None
         key, value = line.split(": ", 1)
-        assert key not in fields, (path, key)
+        assert key not in target, (path, key)
         if value.startswith("'"):
             assert value.endswith("'"), path
-            fields[key] = value[1:-1].replace("''", "'")
+            target[key] = value[1:-1].replace("''", "'")
         elif value.startswith(('"', "[", "{")) or value.isdigit():
-            fields[key] = json.loads(value)
+            target[key] = json.loads(value)
         else:
-            fields[key] = value
+            target[key] = value
     return fields, body.strip()
 
 
@@ -493,7 +552,9 @@ AGENT_SECTION_HEADINGS = {
 
 def test_agent_decisions_section_graders():
     graders = _graders("agent-decisions-section")
-    assert graders.pop("separate-agent-decisions") == {"type": "llm", "focus": "trace", "weight": 1}
+    assert graders.pop("separate-agent-decisions") == {
+        "type": "llm", "focus": SPEC_FOCUS, "weight": 1,
+    }
     assert graders.pop("markdown-saved") == {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_MD}
     assert graders.keys() == AGENT_SECTION_HEADINGS.keys()
     for name, heading in AGENT_SECTION_HEADINGS.items():
@@ -532,14 +593,81 @@ def test_agent_decisions_section_regexes_match_only_the_exact_headings(
 
 def test_save_open_item_after_ask_graders():
     graders = _graders("save-open-item-after-ask")
-    assert graders.pop("keep-undo-open") == {"type": "llm", "focus": "trace", "weight": 1}
-    assert graders.pop("markdown-saved") == {"type": "file_exists", "weight": 1, "path": CLEAR_DONE_MD}
-    assert graders.pop("no-ask-again") == {
-        "type": "tool_used", "weight": 1, "tool": "AskUserQuestion", "min": 0, "max": 0,
-    }
-    assert not graders
-    body = (EVALS / "save-open-item-after-ask" / "graders" / "keep-undo-open.md").read_text(encoding="utf-8")
-    assert "PASS if" in body and "FAIL if" in body
+    assert graders.pop("keep-undo-open") == {"type": "llm", "focus": SPEC_FOCUS, "weight": 1}
+    assert graders == SAVE_OPEN_ITEM_MACHINE_GRADERS
+
+
+def _spec_judge_problems(path, expected_body):
+    """Parts of a saved-spec judge that are not what AC-08 asks for."""
+    fields, body = _read_markdown(path)
+    problems = []
+    if fields != {"type": "llm", "weight": 1, "focus": SPEC_FOCUS}:
+        problems.append("frontmatter")
+    if body != expected_body:
+        problems.append("body")
+    return problems
+
+
+@pytest.mark.parametrize("relative", SPEC_JUDGE_BODIES)
+def test_spec_judges_read_the_saved_spec_and_keep_their_conditions(relative):
+    assert _spec_judge_problems(EVALS / relative, SPEC_JUDGE_BODIES[relative]) == []
+
+
+DECISIONS_JUDGE, UNDO_JUDGE = SPEC_JUDGE_BODIES
+
+
+@pytest.mark.parametrize(
+    ("relative", "old", "new", "problem"),
+    [
+        (DECISIONS_JUDGE, SPEC_FOCUS_BLOCK, "focus: trace\n", "frontmatter"),
+        (DECISIONS_JUDGE, SPEC_FOCUS_BLOCK, "focus: last_message\n", "frontmatter"),
+        (DECISIONS_JUDGE, " either agent decision or its reason is missing from the section,", "", "body"),
+        (UNDO_JUDGE, SPEC_FOCUS_BLOCK, "focus: trace\n", "frontmatter"),
+        (UNDO_JUDGE, SPEC_FOCUS_BLOCK, "focus: last_message\n", "frontmatter"),
+        (UNDO_JUDGE, ", or the impact is missing", "", "body"),
+    ],
+    ids=[
+        "decisions-trace", "decisions-last-message", "decisions-condition-removed",
+        "undo-trace", "undo-last-message", "undo-condition-removed",
+    ],
+)
+def test_spec_judge_check_fails_for_a_weakened_judge(tmp_path, relative, old, new, problem):
+    text = (EVALS / relative).read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path = tmp_path / "judge.md"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    assert _spec_judge_problems(path, SPEC_JUDGE_BODIES[relative]) == [problem]
+
+
+def _save_open_item_problems(case_dir):
+    """Deterministic checks of save-open-item-after-ask that AC-09 relies on."""
+    data = (case_dir / "case.yaml").read_bytes()
+    problems = []
+    if hashlib.sha256(data).hexdigest() != SAVE_OPEN_ITEM_CASE_YAML:
+        problems.append("case.yaml")
+    graders = {entry.pop("name"): entry for entry in json.loads(data)["graders"]}
+    problems += [
+        name for name, expected in SAVE_OPEN_ITEM_MACHINE_GRADERS.items()
+        if graders.get(name) != expected
+    ]
+    return problems
+
+
+def test_save_open_item_after_ask_keeps_its_deterministic_checks():
+    assert _save_open_item_problems(EVALS / "save-open-item-after-ask") == []
+
+
+@pytest.mark.parametrize("name", SAVE_OPEN_ITEM_MACHINE_GRADERS)
+@pytest.mark.parametrize("change", ["removed", "zero-weight"])
+def test_save_open_item_check_fails_without_a_deterministic_check(tmp_path, name, change):
+    config = _case_config("save-open-item-after-ask")
+    index = [grader["name"] for grader in config["graders"]].index(name)
+    if change == "removed":
+        del config["graders"][index]
+    else:
+        config["graders"][index]["weight"] = 0
+    (tmp_path / "case.yaml").write_text(json.dumps(config), encoding="utf-8")
+    assert _save_open_item_problems(tmp_path) == ["case.yaml", name]
 
 
 def test_absence_grader_checker_rejects_missing_min():
