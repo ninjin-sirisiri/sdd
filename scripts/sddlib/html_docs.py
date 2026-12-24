@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from typing import NoReturn
 
 from sddlib.claude_registration import claude_registration
@@ -348,8 +349,46 @@ def _git_receipts(root: Path, revision: str | None) -> dict[str, bytes]:
     return receipts
 
 
+def _await_html(root: Path, paths: list[str]) -> list[str]:
+    """Wait for, or create, stale companions of an enabled repository.
+
+    Returns why each one that is still stale could not be created.  Only
+    explicit paths wait: ``--staged`` and ``--base`` never call a model.
+    """
+
+    targets = {}
+    for path in paths:
+        target = resolve_target(root, path)
+        if target is not None:
+            targets[target.source_relative] = target
+    if not targets:
+        return []
+    setting = html_auto_state.load_setting(root)
+    if setting.status == html_auto_state.UNREADABLE:
+        raise CLIInputError(
+            "HTML auto authoring setting is unreadable: "
+            f"{setting.path or root}: {setting.reason}"
+        )
+    if setting.status != html_auto_state.ENABLED:
+        return []
+
+    # Imported late: repositories that never enable it need none of it.
+    from sddlib import html_worker
+
+    deadline = time.monotonic() + html_worker.LIMITS.wait
+    failures = []
+    for target in targets.values():
+        outcome = html_worker.ensure(target, deadline)
+        if not outcome.ok:
+            failures.append(outcome.message)
+        if outcome.status == "interrupted":
+            break  # do not start another creation after being told to stop
+    return failures
+
+
 def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     mode, reference, paths, bootstrap = _parse_check_args(args)
+    failures = _await_html(root, paths) if mode == "paths" else []
     changes = _git_changes(root, mode, reference, paths)
     read_blob = None
     companions: list[str] | None = None
@@ -367,6 +406,12 @@ def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         companions=companions,
         baseline_receipts=baseline,
     )
+    if failures:
+        policy_result = {
+            **policy_result,
+            "decision": "deny",
+            "message": "\n\n".join([*failures, str(policy_result["message"])]),
+        }
     return policy_result, 0 if policy_result["decision"] == "allow" else 1
 
 
@@ -490,6 +535,28 @@ def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     }, 0
 
 
+def _author(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    if len(args) != 1:
+        raise CLIInputError("author requires exactly one Target Markdown path")
+    target = resolve_target(root, args[0])
+    if target is None or Path(args[0]).suffix != ".md":
+        raise CLIInputError(f"not a Target Markdown document: {args[0]}")
+    if not target.source_path.is_file():
+        raise CLIInputError(f"Markdown source {target.source_relative} is unavailable")
+
+    from sddlib import html_worker
+
+    outcome = html_worker.author(target)
+    saved = outcome.status == "saved"
+    return {
+        "decision": "allow" if saved else "deny",
+        "message": f"Created {target.companion_relative}." if saved else outcome.message,
+        "paths": [target.source_relative, target.companion_relative],
+        "expected_digests": {},
+        "worker": {"status": outcome.status, "reason": outcome.reason},
+    }, 0 if saved else 2 if outcome.reason == "setting" else 1
+
+
 _AUTO_USAGE = (
     "usage: html-docs auto {status|disable|enable "
     "[--author-model NAME] [--checker-model NAME]}"
@@ -610,10 +677,12 @@ def main(argv: list[str] | None = None) -> int:
         "doctor",
         "host-api",
         "auto",
+        "author",
     }:
         return _write_result(
             _result_error(
-                "usage: html-docs {edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto}"
+                "usage: html-docs "
+                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author}"
             ),
             2,
         )
@@ -640,6 +709,8 @@ def main(argv: list[str] | None = None) -> int:
             policy_result, code = _prepare(root, command_args)
         elif command == "auto":
             policy_result, code = _auto(root, command_args)
+        elif command == "author":
+            policy_result, code = _author(root, command_args)
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")
