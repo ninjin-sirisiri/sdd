@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:12bb94bf4bc523840cbcf2201e403532f421f30724303e462ca3a3b5e6aff2f9">
+  <meta name="sdd-source-digest" content="sha256:624af9ab45f24f15ba23c7863fc2eff089fb9f19cd9124785b27f638b7b04dea">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -34,6 +34,7 @@
                 <li><a href="#spec-3c--設計面談の評価の締めくくり">Spec 3c — 設計面談の評価の締めくくり</a></li>
                 <li><a href="#spec-3d--html-の保存前の検査">Spec 3d — HTML の保存前の検査</a></li>
                 <li><a href="#spec-4--html-の自動作成と読みやすさ">Spec 4 — HTML の自動作成と読みやすさ</a></li>
+                <li><a href="#spec-4a--html-の確認の聞き直しと設計書を読む採点">Spec 4a — HTML の確認の聞き直しと、設計書を読む採点</a></li>
                 <li><a href="#spec-5--plan-の改善">Spec 5 — plan の改善</a></li>
                 <li><a href="#spec-6--実行方式と完了検証">Spec 6 — 実行方式と完了検証</a></li>
                 <li><a href="#spec-7--superpowers-由来-skill-の更新">Spec 7 — Superpowers 由来 skill の更新</a></li>
@@ -97,7 +98,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 は、作り直した設計書と新しい実装計画に従って実装したが、評価の合格の条件に届かず、未達として記録した。Spec 5 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 は、作り直した設計書と新しい実装計画に従って実装したが、評価の合格の条件に届かず、未達として記録した。Spec 4a の設計書を作成し、承認を待っている。Spec 5 から Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -174,6 +175,14 @@
           </ul>
         </section>
         <section>
+          <h3 id="spec-4a--html-の確認の聞き直しと設計書を読む採点">Spec 4a — HTML の確認の聞き直しと、設計書を読む採点</h3>
+          <ul>
+            <li>目的と範囲: Spec 4 で残った条件を扱う。確認する AI が抜かした項目だけを聞き直し、返答と下書きを記録する。保存の2課題の AI 採点に、保存された設計書を読ませる。評価の道具の費用の計算と、操作記録が断片になる問題も直す。</li>
+            <li>完了の目安: 採点者が正しい設計書と誤った設計書を見分けることを確かめたうえで、保存の3課題がそれぞれ 2/3 以上合格する。合格すれば、Spec 4 も完了とする。</li>
+            <li>状態: <a href="2026-12-24-html-check-and-grading-design.md">Spec 4a の設計書</a>を作成し、承認待ち。</li>
+          </ul>
+        </section>
+        <section>
           <h3 id="spec-5--plan-の改善">Spec 5 — plan の改善</h3>
           <ul>
             <li>目的と範囲: 機能を端から端まで通す Task の分割、Task の依存関係、重点確認欄を検討する。</li>
@@ -205,7 +214,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、5、6、7、8 の順。次の作業は Spec 4a の設計。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、4a、5、6、7、8 の順。次の作業は Spec 4a の設計書の承認と plan の作成。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
@@ -221,6 +230,7 @@
             <tr><td>Spec 3c</td><td>Spec 1、Spec 3b の評価記録</td><td>Spec 2</td><td>Spec 3b の評価の操作記録から、未決事項の書き方、課題の不備、合格の条件を見直す</td></tr>
             <tr><td>Spec 3d</td><td>Spec 1、Spec 3c の評価記録</td><td>Spec 2</td><td>Spec 3c の評価で失敗した HTML の保存手順を直す</td></tr>
             <tr><td>Spec 4</td><td>Spec 1</td><td>Spec 2、Spec 3d</td><td>変更前後の比較が必要で、skill の整理後に指示を変える。HTML の保存前の検査を使う</td></tr>
+            <tr><td>Spec 4a</td><td>Spec 4 の実装と評価記録</td><td>なし</td><td>Spec 4 で残った条件を扱う</td></tr>
             <tr><td>Spec 5</td><td>Spec 1</td><td>なし</td><td>変更前後を比較する</td></tr>
             <tr><td>Spec 6</td><td>Spec 1、先行修正</td><td>Spec 5</td><td>台帳を直し、Task の形式を決めてから実行方式を比べる</td></tr>
             <tr><td>Spec 7</td><td>Spec 1</td><td>なし</td><td>取り込みの影響を比較する</td></tr>
@@ -240,6 +250,7 @@
             <tr><td>skill の構成と長さ</td><td>Spec 2</td><td>Spec 3 から Spec 8</td></tr>
             <tr><td>面談の進め方、合意と仮定の区別、設計書の書き方</td><td>Spec 3</td><td>Spec 3a、Spec 3b、Spec 3c、Spec 5、Spec 6</td></tr>
             <tr><td>HTML の作成規則と自動作成</td><td>Spec 4</td><td>対象文書を保存する全工程</td></tr>
+            <tr><td>HTML の確認の聞き直しと記録、保存された文書を読む採点、評価の費用の計算</td><td>Spec 4a</td><td>対象文書を保存する全工程、以降の比較</td></tr>
             <tr><td>HTML の保存前の検査と、指紋と <code>id</code> を出すコマンド</td><td>Spec 3d</td><td>Spec 4、対象文書を保存する全工程</td></tr>
             <tr><td>plan の Task の形式</td><td>Spec 5</td><td>Spec 6</td></tr>
             <tr><td>完了判定、実行台帳、レビューの扱い</td><td>Spec 6（plan ごとの分離は先行修正）</td><td>Spec 8、<code>sdd-finish</code>、<code>sdd-review-fix</code></td></tr>
@@ -259,7 +270,7 @@
             <tr><td>認識のずれの実例</td><td>Spec 3 の課題</td><td>Spec 3 の設計</td></tr>
             <tr><td>最初の質問までに何を確認するか、どの保存承認を引き継ぐか、何を評価の証拠として残すか</td><td>Spec 3a</td><td>Spec 3a の設計</td></tr>
             <tr><td>質問に使う言葉、合意と AI の決定の照合、未決事項がある場合の保存手順をどう見直し、どの条件で比較するか</td><td>Spec 3b</td><td>Spec 3b の設計</td></tr>
-            <tr><td>Spec 4 で残った条件（保存の3課題がそれぞれ 2/3 以上）をどう扱うか。確認する AI が項目を抜かした場合の作成、確認の返答の記録、保存された文書を読む採点をどうするか</td><td>Spec 4a</td><td>Spec 4a の設計</td></tr>
+            <tr><td>採点者の試しと、保存の3課題の評価の上限額</td><td>Spec 4a、Spec 4 の完了の判定</td><td>それぞれの実行の直前</td></tr>
             <tr><td>実行方式と自動レビューを実際に変えるか、<code>/goal</code> をどの場面で使うか</td><td>Spec 6</td><td>Spec 6 の設計</td></tr>
           </tbody>
         </table>

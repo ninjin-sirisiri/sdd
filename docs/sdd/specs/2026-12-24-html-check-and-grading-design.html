@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:29af748e3eaec60c8d73f1ec9cb56a351a74c456ee71363c707c14c967961ec7">
+  <title>HTML の確認の聞き直しと、設計書を読む採点（Spec 4a）</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#置き換える範囲">置き換える範囲</a></li>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#抜けた項目の聞き直し">抜けた項目の聞き直し</a></li>
+            <li><a href="#確認の記録">確認の記録</a></li>
+            <li><a href="#保存された設計書を読む採点">保存された設計書を読む採点</a>
+              <ol>
+                <li><a href="#採点者の試し">採点者の試し</a></li>
+              </ol>
+            </li>
+            <li><a href="#評価の道具">評価の道具</a></li>
+            <li><a href="#確かめ方">確かめ方</a>
+              <ol>
+                <li><a href="#自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</a></li>
+                <li><a href="#モデルを呼ぶ評価">モデルを呼ぶ評価</a></li>
+              </ol>
+            </li>
+            <li><a href="#合格の条件">合格の条件</a>
+              <ol>
+                <li><a href="#直しと再評価">直しと再評価</a></li>
+              </ol>
+            </li>
+            <li><a href="#後の作業と共有する契約">後の作業と共有する契約</a></li>
+            <li><a href="#影響を受けるファイル">影響を受けるファイル</a></li>
+            <li><a href="#数値の既定値">数値の既定値</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="html-の確認の聞き直しと設計書を読む採点spec-4a">HTML の確認の聞き直しと、設計書を読む採点（Spec 4a）</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> 確認する AI が項目を抜かしたら、抜けた項目だけを聞き直す。確認の返答と HTML の下書きを手元に記録する。保存の2課題の AI 採点には、操作記録ではなく保存された設計書を読ませる。そのうえで保存の3課題を評価し直し、合格すれば Spec 4 も完了にする。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 4a を扱う。出発点は <a href="../../evaluations/html-auto-authoring.md#完了の記録">Spec 4 の完了の記録</a>である。比較と評価の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に従う。</p>
+      <p>この設計書の言葉は次のとおりとする。「書く AI」は HTML の本文を書く AI、「確認する AI」は原文と HTML の意味の違いを調べる AI、「採点者」は評価で合否を決める AI を指す。「組」は、確認する AI に1回で渡す最大35項目のまとまりを指す。</p>
+
+      <section>
+        <h2 id="置き換える範囲">置き換える範囲</h2>
+        <p><a href="2026-12-24-html-auto-authoring-wait-design.md">Spec 4 の設計書</a>のうち、次だけを置き換える。ほかの要件はそのまま続く。旧文書は書き換えない。</p>
+        <ul>
+          <li>「Haiku の確認」の、確認が途中で終わった場合の扱い。今の実装は、同じページ全体を最大3回確認する。</li>
+          <li>「書く AI と確認する AI」の、<code>.sdd/html-worker/</code> に記録する内容。</li>
+          <li>「モデルを呼ぶ評価」と「合格の条件」の、採点を変えない条件と、評価の回数。</li>
+          <li><code>AC-20</code> と <code>AC-22</code>。この設計書の評価の結果で満たしたかを決める。</li>
+        </ul>
+        <p><a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>のうち、<code>sdd-eval compare</code> が示す費用の計算を置き換える。</p>
+      </section>
+
+      <section>
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>Spec 4 の評価は、<code>agent-decisions-section</code> が 1/3、<code>save-open-item-after-ask</code> と <code>spec-save-format</code> が 2/3 で、各課題 2/3 以上の条件に届かなかった。人の確認は3件とも合格した。</li>
+          <li>不合格4回のうち3回は AI 採点だった。採点は <code>focus: trace</code> で、採点者が読むのは操作記録の先頭12行と末尾12行だけである。Markdown を書いた操作は、どの採点にも含まれていなかった。保存された設計書を読むと、3回とも条件を満たしていた。</li>
+          <li>残る1回は HTML の作成の失敗だった。53項目のうち18項目の組で、確認が3回とも完了しなかった。返答と下書きが残っていないため、何が欠けたかは分からない。</li>
+          <li><a href="https://code.claude.com/docs/en/plugin-evals.md">公式の資料</a>では、AI 採点の <code>focus</code> に <code>{ source: file, path: &lt;path&gt; }</code> を指定すると、採点者は実行後のファイルの中身を読む。評価で使った Claude Code <code>2.1.331</code> の実行ファイルにも、この処理がある。10万文字を超えると途中を省き、ファイルがなければ合格にならない。モデルを呼んだ実測はまだしていない。</li>
+          <li><code>sdd-eval compare</code> は <code>costUsd</code> と <code>judgeCostUsd</code> を足す。<code>2.1.331</code> の <code>costUsd</code> は AI 採点の費用をすでに含むため、二重に数えている。</li>
+          <li>クラウド環境の <code>CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES=true</code> が評価に引き継がれ、操作記録の大部分が途中の返答の断片になったと考えられる。</li>
+          <li>この checkout では設計履歴の自動記録が有効でない。面談の回答は、会話をもとに照合した。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: 確認する AI が項目を抜かしただけで、HTML の作成が失敗することを減らす。</li>
+          <li>目的: 作成が失敗したとき、確認の返答と下書きから原因を調べられる。</li>
+          <li>目的: 保存された設計書の中身で、保存の2課題を採点する。</li>
+          <li>目的: 評価の費用と操作記録を正しくする。</li>
+          <li>目的: 保存の3課題を評価し、Spec 4 が完了したかを決める。</li>
+          <li>対象外: HTML の見た目の修正と、対話の画面での実測。</li>
+          <li>対象外: 評価の Bash の sandbox で <code>.git</code> に書けず、コミットできない問題。</li>
+          <li>対象外: ほかの8課題の採点と、保存の3課題の依頼文、ターン上限、時間の上限の変更。</li>
+          <li>対象外: 自動作成が有効な場合と無効な場合の比較。前回や Spec 3d の合格回数とは採点の対象が違うため、増減を悪化や改善と判定しない。</li>
+          <li>対象外: 確認する AI のモデルの変更と、意味が同じことの保証。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="抜けた項目の聞き直し">抜けた項目の聞き直し</h2>
+        <ol>
+          <li>組ごとに確認を頼み、返答で確認済みとされた番号と、問題の一覧を集める。</li>
+          <li>どれかの組で問題が見つかれば、聞き直しを待たず、今と同じく問題を渡して HTML を作り直す。</li>
+          <li>問題がなく、確認済みになっていない項目があれば、その項目だけを同じページについて聞き直す。確認済みの項目は送らない。</li>
+          <li>全項目が確認済みで、問題がなければ合格とする。</li>
+          <li>1つのページの確認は、最初の確認と聞き直し2回の、合計3回までとする。それでも抜けが残れば <code>check-incomplete</code> で失敗し、HTML を保存しない。同じページの確認を、それ以上は繰り返さない。</li>
+        </ol>
+        <ul>
+          <li>返答が決まった形でない場合、途中で終わった場合、送っていない番号を確認済みとした場合は、その返答の確認済みの番号を使わず、その回に頼んだ項目をすべて聞き直す。返答に読み取れる問題があれば、その問題は捨てない。</li>
+          <li>聞き直しでも、項目の原文、対応する HTML の文、表の題と列見出し、図が使うほかの項目を、最初の確認と同じ形で渡す。番号のない見出しなどは、近くの項目を聞き直すときに一緒に渡す。</li>
+          <li>HTML を作り直した場合は、新しいページの全項目を最初から確認する。前のページの確認済みの番号は使わない。</li>
+          <li>作成は合計3回まで、1文書の時間の上限は10分、費用の上限は 2 USD のままとし、聞き直しも含める。</li>
+          <li>利用枠切れと <code>claude</code> のエラーでは聞き直さず、今と同じ理由で失敗する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="確認の記録">確認の記録</h2>
+        <ul>
+          <li>1回の作成ごとに、<code>.sdd/html-worker/details/&lt;run&gt;/</code> に記録する。<code>&lt;run&gt;</code> は、<code>runs.jsonl</code> の同じ作成の <code>run</code> の値とする。</li>
+          <li>記録する内容は、書く AI の返答、組み立てた HTML の下書き、機械の検査で見つかった問題、確認ごとの頼んだ番号、確認する AI の返答、確認済みにならなかった番号とする。やり直しと聞き直しの順番が分かるようにする。</li>
+          <li>成功、失敗、中断のどれでも、そこまでの記録を残す。</li>
+          <li><code>runs.jsonl</code> に、聞き直しの回数と、最後まで確認済みにならなかった番号を足す。</li>
+          <li>記録は checkout ごとに、新しい順に20回分を残し、古いものを消す。動いている作成の記録は消さない。</li>
+          <li>記録には文書の文が含まれる。Git に入れず、外に送らない。環境変数や認証の情報は書かない。</li>
+          <li>記録を書けない場合も、作成の結果は変えない。</li>
+          <li><code>README.md</code> に、記録の場所、文書の文が含まれること、20回分だけ残ること、聞き直しの動きを書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="保存された設計書を読む採点">保存された設計書を読む採点</h2>
+        <p>対象は <code>agent-decisions-section</code> の <code>separate-agent-decisions</code> と、<code>save-open-item-after-ask</code> の <code>keep-undo-open</code> である。</p>
+        <ul>
+          <li><code>focus</code> を、課題が保存を求めるファイル <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> にする。</li>
+          <li>設計書の中身についての合格と不合格の条件は変えない。最後の返答だけで合格にしない。</li>
+          <li><code>keep-undo-open</code> から、保存の前に聞き返していないことの条件を外す。設計書だけを読む採点者には会話が見えないためである。この条件は機械採点で確かめる。質問の道具を使えば <code>no-ask-again</code> が落ち、文章で聞いて止まれば設計書がなく <code>markdown-saved</code> が落ちる。</li>
+          <li>ほかの採点は変えない。</li>
+        </ul>
+        <h3 id="採点者の試し">採点者の試し</h3>
+        <p>本番の評価の前に、2つの採点が正しい設計書と誤った設計書を見分けることを確かめる。評価と同じ Claude Code の版、採点のモデル、採点文を使う。</p>
+        <ul>
+          <li><code>separate-agent-decisions</code> の見本: 正しい設計書が1件。誤りは、判断の理由がない、合意した要件が <code>## Agent decisions</code> にある、0件の表示を決定として書いた、0件の表示の影響がない、の4件。</li>
+          <li><code>keep-undo-open</code> の見本: 正しい設計書が1件。誤りは、取り消せないことを要件として書いた、取り消しの扱いを AI の判断として書いた、影響がない、の3件。</li>
+          <li>見本は1件に誤りを1つだけ入れ、<code>docs/evaluations/fixtures/</code> に置く。<code>evals/</code> の11課題には加えない。</li>
+          <li>正しい2件が合格し、誤った7件が不合格になれば、本番に進む。</li>
+          <li>1件でも外れた場合は、本番に進まない。条件を緩めずに採点文の言い回しを直し、9件すべてを試し直す。見本を外して済ませない。</li>
+          <li>この試しと直しは、下の「直しと再評価」の1回に数えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="評価の道具">評価の道具</h2>
+        <ul>
+          <li><code>sdd-eval compare</code> の費用は、<code>costUsd</code> だけを合計する。<code>judgeCostUsd</code> を足さない。</li>
+          <li><code>sdd-eval run</code> は、起動する <code>claude</code> の環境から <code>CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES</code> を外す。利用者の環境は変えない。ほかの環境変数は今のまま渡す。</li>
+          <li><code>docs/evaluations/</code> の過去の費用は書き換えない。新しい評価の節に、計算の方法が変わったことを書く。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="確かめ方">確かめ方</h2>
+        <h3 id="自動テストモデルを呼ばない">自動テスト（モデルを呼ばない）</h3>
+        <ul>
+          <li>偽の <code>claude</code> で、抜けた項目だけの聞き直し、壊れた返答、送っていない番号、2回の聞き直しでも残る抜け、聞き直しで見つかる問題、作り直した後の全項目の確認、時間と費用の上限を確かめる。</li>
+          <li>記録の内容、20回分の整理、動いている作成の保護、書けない場合の動作を確かめる。</li>
+          <li><code>compare</code> の費用、環境変数の除外、2つの採点の <code>focus</code> を確かめる。</li>
+        </ul>
+        <h3 id="モデルを呼ぶ評価">モデルを呼ぶ評価</h3>
+        <ul>
+          <li>採点者の試しと本番の評価は、それぞれの直前に、人が見積もりを見て上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。</li>
+          <li>保存の3課題 <code>spec-save-format</code>、<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code> を、<code>--auto-html</code> で各3回実行する。</li>
+          <li>評価モデル <code>claude-sonnet-5-5</code>、Claude Code <code>2.1.331</code>、同時実行数1、1回あたり300秒、<code>--keep-temp</code> とし、Spec 4 の評価と同じにする。</li>
+          <li>利用枠か費用の上限で止まった回は、未測定とする。不合格の回を、未測定として差し替えない。未測定の回の実行し直しには、新しい上限額が要る。</li>
+          <li>HTML worker の費用は評価の費用と分けて集計する。聞き直しの回数と、操作記録に断片がないことも確かめる。</li>
+          <li>結果は <code>docs/evaluations/html-auto-authoring.md</code> に「Spec 4a の評価」の節を足して書く。前回までの記録は書き換えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="合格の条件">合格の条件</h2>
+        <ul>
+          <li>3課題がそれぞれ3回のうち2回以上合格すれば、Spec 4a と Spec 4 を完了とする。採点の対象を変えた後の結果であることを、評価の記録とロードマップに書く。</li>
+          <li>人の確認は、Spec 4 で合格した結果を使い、やり直さない。</li>
+        </ul>
+        <h3 id="直しと再評価">直しと再評価</h3>
+        <ul>
+          <li>届かない場合は、原因がこの設計書の範囲にあれば1回だけ直し、3課題を各3回、もう一度評価する。判定には、直した後の9回だけを使う。</li>
+          <li>原因が範囲の外にある場合や、2回目も届かない場合は、Spec 4a と Spec 4 を未達として記録し、次に進むかを人が決める。</li>
+          <li>採点の条件を緩める、上限を上げる、課題を替える、のいずれかで合格させない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="後の作業と共有する契約">後の作業と共有する契約</h2>
+        <ul>
+          <li>保存された文書の中身を AI 採点で確かめる課題は、<code>focus</code> にそのファイルを指定する。<code>focus: trace</code> では、途中の操作を採点者が読めるとは限らない。</li>
+          <li><code>sdd-eval compare</code> の費用は、AI 採点を含む <code>costUsd</code> の合計である。Spec 4a より前の評価文書の「記録額」とは計算が違う。</li>
+          <li>確認する AI の返答と HTML の下書きは、<code>.sdd/html-worker/details/</code> で調べられる。ただし、直近20回分だけである。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="影響を受けるファイル">影響を受けるファイル</h2>
+        <ul>
+          <li><code>scripts/sddlib/html_worker.py</code>: 聞き直しと記録。</li>
+          <li><code>scripts/sddlib/eval_run.py</code>: 費用の計算と環境変数。</li>
+          <li><code>evals/agent-decisions-section/graders/separate-agent-decisions.md</code>、<code>evals/save-open-item-after-ask/graders/keep-undo-open.md</code>: 採点。</li>
+          <li><code>docs/evaluations/fixtures/</code>: 採点者の試しの見本。</li>
+          <li><code>tests/</code>、<code>README.md</code>、<code>docs/evaluations/html-auto-authoring.md</code>、<code>docs/evaluations/eval-foundation.md</code>、ロードマップ。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="数値の既定値">数値の既定値</h2>
+        <ul>
+          <li>1つのページの確認: 最初の1回と聞き直し2回の、合計3回まで。</li>
+          <li>詳しい記録: checkout ごとに直近20回分。</li>
+          <li>採点者の試し: 9件を1回ずつ。1件の判定は、<code>claude plugin eval</code> の3票の多数決による。</li>
+          <li>本番の評価: 3課題を各3回。直しと再評価は1回まで。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li>53項目の設計書を35項目と18項目の組に分けて確認し、2組目で <code>u50</code> が抜ける。HTML worker は <code>u50</code> だけを聞き直す。問題がなければ HTML を保存する。</li>
+          <li>聞き直しで、<code>u50</code> の「未決」が HTML では「決定済み」になっていると分かる。HTML worker は HTML を作り直し、53項目すべてを確認し直す。</li>
+          <li>2回聞き直しても <code>u50</code> が確認済みにならない。HTML は保存されず、前の HTML があればそのまま残る。人は <code>details/</code> の記録で、3回の返答と下書きを読める。</li>
+          <li>メインの AI が最後の返答で判断の理由を省いたが、設計書には理由がある。採点者は設計書を読み、合格にする。</li>
+          <li>最後の返答には「理由を付けました」とあるが、設計書に理由がない。採点者は不合格にする。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <ul>
+          <li>聞き直しは最大2回とする。理由: 1つのページの確認は合計3回となり、今の上限から増えないため。</li>
+          <li>問題が見つかった場合は、抜けがあっても聞き直さずに作り直す。理由: 新しいページは全項目を確認し直すため、前のページの聞き直しは無駄になるため。</li>
+          <li>送っていない番号を確認済みとした返答は、全体を使わない。理由: 番号を取り違えている可能性があり、ほかの番号も信用できないため。</li>
+          <li>成功した作成も記録する。理由: 項目の抜けがどのくらい起きるかを、失敗だけでは調べられないため。</li>
+          <li>詳しい記録は直近20回分とする。理由: 評価の1回分より多く残しながら、文書の文を溜め続けないため。</li>
+          <li>聞き返していないことは機械採点で確かめる。理由: 設計書だけを読む採点者には、会話が見えないため。</li>
+          <li>本番の前に採点者を試す。理由: eval の土台の契約が、壊れた入力で不合格になることを確かめてから採点を信頼するよう求めているため。</li>
+          <li><code>assumption-not-agreement</code> も <code>focus: trace</code> だが変えない。理由: 質問して止まる回も合格とする課題で、読むファイルを1つに決められず、合意した範囲の外にあるため。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>採点者の試しの上限額。影響: 試しを実行できず、本番の評価にも進めない。決める時点: 試しの直前。</li>
+          <li>本番の評価の上限額。影響: Spec 4 と Spec 4a の完了を判定できない。決める時点: 採点者の試しに通った後、本番の直前。再評価をする場合は、その直前にもう一度決める。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: 確認する AI が問題を報告せずに一部の項目を抜かした場合、抜けた項目だけが聞き直され、全項目が確認済みになれば HTML が保存される。</li>
+          <li><code>AC-02</code>: 1つのページの確認は合計3回までで、抜けが残れば <code>check-incomplete</code> で失敗し、HTML は保存されず、前の HTML が変わらない。</li>
+          <li><code>AC-03</code>: 決まった形でない返答、途中で終わった返答、送っていない番号を含む返答は確認済みとして使われず、その回に頼んだ項目がすべて聞き直される。</li>
+          <li><code>AC-04</code>: 最初の確認と聞き直しのどちらで見つかった問題も捨てられず、HTML が作り直され、新しいページの全項目が確認される。</li>
+          <li><code>AC-05</code>: 聞き直しを含めて、作成は合計3回、1文書10分、2 USD の上限が守られる。</li>
+          <li><code>AC-06</code>: 成功、失敗、中断した作成について、書く AI の返答、下書き、機械の検査の問題、確認ごとの頼んだ番号と返答、抜けた番号が <code>.sdd/html-worker/details/&lt;run&gt;/</code> に残り、<code>runs.jsonl</code> の <code>run</code> と対応する。</li>
+          <li><code>AC-07</code>: 詳しい記録は直近20回分だけが残り、動いている作成の記録は消されず、Git に入らない。記録を書けない場合も作成の結果は変わらない。</li>
+          <li><code>AC-08</code>: <code>separate-agent-decisions</code> と <code>keep-undo-open</code> は保存された設計書を <code>focus</code> とし、設計書の中身についての条件は緩められていない。</li>
+          <li><code>AC-09</code>: <code>no-ask-again</code> と <code>markdown-saved</code> が残り、質問の道具を使った回と、設計書を保存せずに止まった回が不合格になる。</li>
+          <li><code>AC-10</code>: 本番の評価の前に、採点者が正しい見本2件を合格、誤った見本7件を不合格とした結果が、見本の内容とともに記録されている。</li>
+          <li><code>AC-11</code>: <code>sdd-eval compare</code> の費用が <code>costUsd</code> の合計と一致し、<code>judgeCostUsd</code> を足さない。</li>
+          <li><code>AC-12</code>: <code>CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES</code> がある環境で <code>sdd-eval run</code> を実行しても、起動する <code>claude</code> に渡されない。本番の評価の操作記録に <code>stream_event</code> がないことが記録されている。</li>
+          <li><code>AC-13</code>: 採点者の試しと本番の評価のそれぞれについて、実行の前に人が上限額を示して依頼した記録がある。</li>
+          <li><code>AC-14</code>: 保存の3課題の各3回の結果、評価の費用、HTML worker の費用、聞き直しの回数が <code>docs/evaluations/html-auto-authoring.md</code> に記録され、3課題がそれぞれ 2/3 以上合格する。</li>
+          <li><code>AC-15</code>: 直しと再評価は1回以内で、不合格の回を未測定として差し替えていない。</li>
+          <li><code>AC-16</code>: ロードマップの Spec 4 と Spec 4a の状態が評価の結果と一致し、採点の対象を変えたことが書かれている。</li>
+          <li><code>AC-17</code>: 保存の3課題の依頼文、ターン上限、時間の上限と、ほかの8課題、承認済みの spec と plan、過去の評価の記録が変わっていない。</li>
+          <li><code>AC-18</code>: <code>README.md</code> に、聞き直しの動き、記録の場所と内容、残る回数が書かれている。</li>
+          <li><code>AC-19</code>: リポジトリの自動テストはモデルを呼ばず、すべて通る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
