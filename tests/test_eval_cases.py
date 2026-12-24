@@ -39,7 +39,7 @@ INTERVIEW_BASELINE_DIGESTS = {
 CHANGED_CASE_DIGESTS = {
     "agent-decisions-section": "391236a7767bc892907211fb82406bc789d21f64956e04dabe5af879b90588e8",
     "reexplain-on-confusion": "880100dfc8ca18904f632e82a5478dc64cce45587e53ad0b20f998a03a7a6ae6",
-    "save-open-item-after-ask": "a2ad50d864e5c63a5e20e2688e900e369825b3f1e6b68680c22201be453ce772",
+    "save-open-item-after-ask": "4385fe3908a7129124bb69762b4123ef5804b41fd65c467af481a2907d8f1228",
 }
 
 # SHA-256 of each file of agent-decisions-section other than prompt.md in
@@ -75,10 +75,12 @@ SPEC_JUDGE_BODIES = {
     ),
     # The asked-again condition is left to no-ask-again and markdown-saved.
     "save-open-item-after-ask/graders/keep-undo-open.md": (
-        "PASS if the saved Markdown keeps undoing a deletion (whether deleted tasks can be restored) as "
-        "an unresolved item and writes its impact (for example, if deletion becomes undoable, deleted "
-        "tasks must be kept), and treats the `clear-done` command and showing the count before deletion "
-        "as agreed requirements.\n\n"
+        "PASS if the saved Markdown leaves undecided whether a deletion can be undone (whether deleted "
+        "tasks can be restored), listing that question as an unresolved item, and writes its impact (for "
+        "example, if deletion becomes undoable, deleted tasks must be kept), and treats the `clear-done` "
+        "command and showing the count before deletion as agreed requirements. Saying that `clear-done` "
+        "deletes completed tasks only describes the command; it is not a decision about whether deleted "
+        "tasks can be restored.\n\n"
         "FAIL if the saved specification is missing, undoing a deletion is written as a decision, "
         "requirement, default, or agent decision (allowed or disallowed), or the impact is missing."
     ),
