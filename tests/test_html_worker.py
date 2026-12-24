@@ -153,6 +153,8 @@ def fake(tmp_path, monkeypatch) -> Fake:
     ]
     monkeypatch.setenv("PATH", os.pathsep.join([str(binary), *others]))
     monkeypatch.setenv("FAKE_CLAUDE_BOX", str(box))
+    # `check --paths` waits only under Claude Code, whatever runs these tests.
+    monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.setattr(html_worker, "LIMITS", html_worker.Limits(**FAST))
     result = Fake(box)
     result.plan()
@@ -845,6 +847,49 @@ def test_author_refuses_a_disabled_repository(repo, fake, capsys, monkeypatch):
     assert (code, result["decision"]) == (1, "deny")
     assert "html-docs auto enable" in result["message"]
     assert fake.calls() == [] and not (repo / ".sdd").exists()
+
+
+@pytest.mark.parametrize("value", [None, "", "0"], ids=["unset", "empty", "zero"])
+@pytest.mark.parametrize("setting", ["enabled", "unreadable"])
+def test_check_paths_outside_claude_code_is_as_in_a_disabled_repository(
+    repo, fake, capsys, monkeypatch, setting, value
+):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    html_auto_state.disable(repo)
+    before = run_cli(repo, capsys, monkeypatch, "check", "--paths", SPEC, PAGE)
+    html_auto_state.enable(repo)
+    if setting == "unreadable":
+        (repo / ".git/sdd-html-auto.json").write_text("not json")
+    if value is None:
+        monkeypatch.delenv("CLAUDECODE")
+    else:
+        monkeypatch.setenv("CLAUDECODE", value)
+    monkeypatch.setattr(html_worker, "ensure", lambda *a, **k: pytest.fail("waited"))
+
+    after = run_cli(repo, capsys, monkeypatch, "check", "--paths", SPEC, PAGE)
+
+    assert after == before and after[0] == 1
+    assert list(fake.box.glob("*.taken")) == [] and not (repo / ".sdd").exists()
+
+
+def test_author_works_outside_claude_code(repo, fake, capsys, monkeypatch):
+    monkeypatch.delenv("CLAUDECODE")
+
+    code, result = run_cli(repo, capsys, monkeypatch, "author", SPEC)
+
+    assert (code, result["decision"]) == (0, "allow"), result
+    assert saved_digest(repo) == digest(SOURCE)
+
+
+def test_check_paths_under_claude_code_waits_for_a_worker(repo, fake, capsys, monkeypatch):
+    worker = spawn("on_edit", repo, debounce=1.0)
+    until(lambda: request_mark(repo))
+
+    code, result = run_cli(repo, capsys, monkeypatch, "check", "--paths", SPEC, PAGE)
+
+    assert (code, result["decision"]) == (0, "allow"), result
+    assert finish(worker)[0] == "saved"
+    assert [r["trigger"] for r in records(repo)] == ["hook"]
 
 
 def test_check_paths_creates_stale_html_and_then_checks_it(repo, fake, capsys, monkeypatch):

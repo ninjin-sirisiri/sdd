@@ -10,8 +10,8 @@ Entry points (none of them raises for an expected failure):
 
 * :func:`on_edit`: the debounced run a PostToolUse hook starts after an edit.
 * :func:`ensure`: wait until the companion is fresh, creating it if no run has
-  accepted the document.  Used by ``html-docs check --paths`` and the commit
-  hook.
+  accepted the document.  Used by the commit hook, and by ``html-docs check
+  --paths`` under Claude Code.
 * :func:`author`: create it now, whatever is there or was recorded.
 * :func:`check_page`: the checker model alone, on a source and a finished page.
 

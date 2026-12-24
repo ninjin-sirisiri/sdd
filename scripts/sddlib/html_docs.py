@@ -349,13 +349,25 @@ def _git_receipts(root: Path, revision: str | None) -> dict[str, bytes]:
     return receipts
 
 
+def under_claude_code() -> bool:
+    """Whether Claude Code runs this command: it sets ``CLAUDECODE=1``.
+
+    HTML auto authoring changes nothing for a terminal, OpenCode, Cursor or CI.
+    """
+
+    return os.environ.get("CLAUDECODE") == "1"
+
+
 def _await_html(root: Path, paths: list[str]) -> list[str]:
     """Wait for, or create, stale companions of an enabled repository.
 
     Returns why each one that is still stale could not be created.  Only
-    explicit paths wait: ``--staged`` and ``--base`` never call a model.
+    explicit paths wait: ``--staged`` and ``--base`` never call a model.  Outside
+    Claude Code nothing is waited for, read or reported.
     """
 
+    if not under_claude_code():
+        return []
     targets = {}
     for path in paths:
         target = resolve_target(root, path)
