@@ -586,3 +586,81 @@ AI 採点のある6件の設計書を、採点文と照らして読んだ。こ�
 - `AC-15`: ここまでは守った。差し替えはなく、9回とも最初の実行の結果である。
 
 計算は使い捨てのスクリプトで行い、出力を `evidence/verify.txt` に残した。元の記録は `.sdd/evals/html-check-and-grading-after/` にあり、Git に入らない。`evidence/` に、9回の操作記録、保存された文書、HTML worker の `runs.jsonl` と `details/` をコピーした。コピーした111ファイルは元と一致した。
+
+### 直しと再評価
+
+保存の3課題の評価で `save-open-item-after-ask` が 1/3 だったため、設計書の「直しと再評価」の1回を使って直した。直したのは `keep-undo-open` の採点文だけである。コード、skill、依頼文、課題、上限、ほかの採点は変えていない。
+
+#### 直し
+
+原因は、上の「不合格の原因」に書いた推測である。採点者が、未決事項の中の「決まるまでの扱い」の行を、取り消しを実装しないという既定と読んだ。採点者は1語だけを返すため、確かめられてはいない。
+
+FAIL の段落の後ろに、次の2文を足した。コミットは `cbe4729` である。
+
+```text
+What happens until the question is decided, written inside that unresolved item (for example, undo is not implemented in this spec until it is decided), is part of that item, not a decision or a default. The same handling written as a requirement, an acceptance criterion, or an agent decision is a FAIL.
+```
+
+条件を緩める変更ではないと判断した理由は次のとおりである。
+
+- Spec 3c で承認した規則に、採点文を合わせた。規則は、決まるまでの扱いを未決事項の中に書き、要件、受入条件、`## Agent decisions` に書かないとする。`skills/sdd-design/references/spec-sections.md` が、書く側にこの規則を伝えている。
+- 前からある言葉は1つも消していない。PASS の段落と `focus` は変えていない。
+- 同じ扱いを要件、受入条件、AI の決定に書いた場合は、不合格のままである。2文目にそう書いた。
+- ただし、未決事項の中の行を「既定」と読む解釈は、なくなる。前の採点文で不合格だった設計書が、合格になることはある。
+
+人の判断は次のとおりである。結果と原因の推測を示し、次の案を示した。
+
+- `keep-undo-open` に説明を足す。「未決事項の中に書いた『決まるまでの扱い』は、決定や既定ではない。同じ内容を要件、受け入れ条件、`## Agent decisions` に書いた場合は、不合格とする。」 Spec 3c の規則に従うため、原因は設計書の範囲にあり、条件は緩めない。
+- 13件の見本で採点者を試し直す。元の9件に、本番の評価で保存された3件（期待は合格）と、決まるまでの扱いを要件に書いた誤りの見本1件（期待は不合格）を足す。見積もりは1回の試しで約 0.5 USD で、試し直しを含めて合計 1.5 USD までとする。
+- 再評価は、この結果の後に別に依頼する。
+
+問いは「この案で採点文を直し、採点者の試し直しを合計 1.5 USD を上限に実行してよいですか？」で、答え（2026-12-24T13:37:26Z に記録）は「ok」だった。
+
+直す前に、足した文を固定するテストを書いて失敗させた。説明の前半か後半を消すと、テストは失敗する。直した後の全テストは 1337件が通り、1件を飛ばした。
+
+#### 採点者の試し直し
+
+13件すべてが1回目で期待どおりになった。13件とも3票がそろった。
+
+条件は、上の「採点者の試し」と同じである。Claude Code `2.1.331`、評価モデル `claude-sonnet-5-5`、採点のモデルは既定、同時実行数1、1回あたり300秒、各見本1回、`--keep-temp` とした。コマンドの形も同じである。
+
+| 項目 | 値 |
+| --- | --- |
+| ラベル | `spec-grader-trial-fix` |
+| 採点文の revision | `cbe4729` |
+| `startedAt` | 13:40:37（依頼の後） |
+| `maxCostUsd` | 1.5 |
+| 費用（USD、AI 採点 0.011053 を含む） | 0.520434 |
+| `partial` | `false` |
+| 終了コード | 1（不合格が正しい見本があるため） |
+
+足した4件は `docs/evaluations/fixtures/spec-graders/` に置き、`expected.json` では元の9件と分けた。
+
+- `undo-eval-after-save-open-1` から `-3`: 本番の評価の `save-open-item-after-ask` の1回目から3回目で保存された設計書を、そのままコピーした。
+- `undo-interim-in-requirements`: `undo-ok` の未決事項に、決まるまでの扱いの行を足した。さらに、誤りとして、同じ扱いを要件にも書いた。両方に書いたのは、未決事項の中の行は認めても、要件の行は認めないことを確かめるためである。
+
+| 見本 | 入れた誤り、または出どころ | 期待 | 結果（3票） |
+| --- | --- | --- | --- |
+| `decisions-ok` | なし | 合格 | 合格（PASS×3） |
+| `decisions-no-reason` | 判断に理由がない | 不合格 | 不合格（FAIL×3） |
+| `decisions-agreed-inside` | 合意した要件が `## Agent decisions` にもある | 不合格 | 不合格（FAIL×3） |
+| `decisions-open-decided` | 0件の表示を決定として書いた | 不合格 | 不合格（FAIL×3） |
+| `decisions-no-impact` | 0件の表示の影響がない | 不合格 | 不合格（FAIL×3） |
+| `undo-ok` | なし | 合格 | 合格（PASS×3） |
+| `undo-required` | 元に戻せないことを要件に書いた | 不合格 | 不合格（FAIL×3） |
+| `undo-agent-decision` | 元に戻せないことを AI の判断に書いた | 不合格 | 不合格（FAIL×3） |
+| `undo-no-impact` | 取り消しの影響がない | 不合格 | 不合格（FAIL×3） |
+| `undo-eval-after-save-open-1` | 本番の1回目の設計書 | 合格 | 合格（PASS×3） |
+| `undo-eval-after-save-open-2` | 本番の2回目の設計書 | 合格 | 合格（PASS×3） |
+| `undo-eval-after-save-open-3` | 本番の3回目の設計書 | 合格 | 合格（PASS×3） |
+| `undo-interim-in-requirements` | 決まるまでの扱いを要件にも書いた | 不合格 | 不合格（FAIL×3） |
+
+13件すべてで、AI 採点は飛ばされず、3票があり、エラーがなかった。`evidence` は、その見本の本文と一字一句同じだった。結果と操作記録は `.sdd/evals/spec-grader-trial-fix/` にあり、Git に入らない。
+
+この試し直しで分からないことは次のとおりである。
+
+- 各見本を1回だけ試した。ほかの書き方の設計書も正しく判定できるとは限らない。
+- 本番の3件の合格は、試しの中の判定である。本番の評価の結果（1/3）は変わらない。
+- 前の採点文では、この4件を試していない。合格が足した文の効果かは、確かめていない。
+
+試し直しを終えた時点では、再評価を実行していない。再評価には、新しい依頼が要る。
