@@ -110,6 +110,11 @@ if args[:2] == ["plugin", "eval"]:
         str(file.relative_to(copy)): file.read_text()
         for file in copy.rglob("*.txt")
     }
+    record["cases"] = {
+        file.relative_to(copy).as_posix(): file.read_bytes().hex()
+        for file in sorted((copy / "evals").rglob("*"))
+        if file.is_file()
+    }
 with Path(os.environ["FAKE_CLAUDE_LOG"]).open("a") as log:
     log.write(json.dumps(record) + "\\n")
 if args == ["--version"]:
@@ -264,6 +269,7 @@ def test_run_archives_revision_and_replaces_its_evals(pack, fake_claude):
         "model": MODEL, "claudeVersion": "2.1.330", "runs": 3, "maxCostUsd": 0.5,
         "partial": False, "exitCode": 0, "caseFilter": None,
         "caseNames": None,
+        "autoHtml": False,
         "command": [meta["command"][0], "plugin", "eval", "<pack-copy>", *invocation["args"][3:]],
     }
     assert Path(meta["command"][0]).name == "fake-claude"
@@ -629,3 +635,118 @@ def test_without_case_name_the_whole_evals_directory_is_copied(cases_pack, fake_
     assert invocation["evals"] == ["a-one", "b-two", "c-three", "current.txt"]
     meta = json.loads((cases_pack / ".sdd" / "evals" / "all" / "meta.json").read_text())
     assert meta["caseNames"] is None
+
+
+# --auto-html: only the copied scaffold.sh changes, and only when asked (AC-15).
+
+
+SCAFFOLD = "#!/usr/bin/env bash\nset -euo pipefail\n\ngit init -q -b main\n"
+
+
+@pytest.fixture
+def auto_pack(pack):
+    scripts = SCRIPT.parent
+    shutil.copytree(scripts, pack / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    (pack / "assets").mkdir()
+    shutil.copy2(scripts.parent / "assets" / "sdd.css", pack / "assets" / "sdd.css")
+    git(pack, "add", "scripts", "assets")
+    git(pack, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-m", "scripts")
+    for name, scaffold in (("a-one", SCAFFOLD), ("b-two", SCAFFOLD.rstrip("\n"))):
+        case = pack / "evals" / name
+        (case / "graders").mkdir(parents=True)
+        (case / "prompt.md").write_text(f"---\nname: {name}\n---\n\nprompt of {name}\n")
+        (case / "case.yaml").write_text(json.dumps({"context": {"scaffold_script": "scaffold.sh"}}))
+        (case / "graders" / "saved.md").write_text("grade it\n")
+        (case / "scaffold.sh").write_text(scaffold)
+    (pack / "evals" / "no-scaffold").mkdir()
+    (pack / "evals" / "no-scaffold" / "prompt.md").write_text("no scaffold here\n")
+    return pack
+
+
+def _case_files(evals, *names):
+    return {
+        f"evals/{file.relative_to(evals).as_posix()}": file.read_bytes().hex()
+        for name in names
+        for file in (evals / name).rglob("*")
+        if file.is_file()
+    }
+
+
+def test_auto_html_appends_only_to_the_copied_scaffolds(auto_pack, fake_claude, tmp_path, monkeypatch):
+    # A space and a quote in the copy's path must survive the appended line.
+    tmp = tmp_path / "it's a tmp"
+    tmp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp))
+    evals = auto_pack / "evals"
+    original = _case_files(evals, "a-one", "b-two")
+    selection = ("--case-name", "a-one", "--case-name", "b-two", "--keep-temp")
+
+    plain = _run(auto_pack, "run", "--label", "plain", "--max-cost-usd", "1", *selection)
+    auto = _run(auto_pack, "run", "--label", "auto", "--max-cost-usd", "1", *selection, "--auto-html")
+    _show(plain)
+    _show(auto)
+    assert plain.returncode == auto.returncode == 0, plain.stderr + auto.stderr
+    plain_call, auto_call = [call for call in _calls(fake_claude[0]) if "cases" in call]
+
+    # Without the flag the copy is the original, byte for byte.
+    assert plain_call["cases"] == original
+    changed = sorted(name for name in original if auto_call["cases"][name] != original[name])
+    print(f"changed in the --auto-html copy: {changed}")
+    assert auto_call["cases"].keys() == original.keys()
+    assert changed == ["evals/a-one/scaffold.sh", "evals/b-two/scaffold.sh"]
+    copy = Path(auto_call["args"][2])
+    line = f"python3 {shlex.quote(str(copy / 'scripts' / 'html-docs'))} auto enable"
+    for name in changed:
+        before = bytes.fromhex(original[name])
+        assert bytes.fromhex(auto_call["cases"][name]) == before + f"\n{line}\n".encode()
+    # The pack's own evals/ is untouched.
+    assert _case_files(evals, "a-one", "b-two") == original
+
+    # The changed scaffold really turns the setting on in an eval workspace.
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    subprocess.run(["bash", str(copy / "evals" / "a-one" / "scaffold.sh")], cwd=workspace, check=True)
+    status = subprocess.run(
+        [sys.executable, "-B", str(copy / "scripts" / "html-docs"), "auto", "status"],
+        cwd=workspace, capture_output=True, text=True, check=True,
+    )
+    print(status.stdout.rstrip())
+    assert json.loads(status.stdout)["auto"]["status"] == "enabled"
+
+    metas = [
+        json.loads((auto_pack / ".sdd" / "evals" / label / "meta.json").read_text())
+        for label in ("plain", "auto")
+    ]
+    assert [meta["autoHtml"] for meta in metas] == [False, True]
+    assert [arg.replace("/auto/", "/plain/") for arg in metas[1]["command"]] == metas[0]["command"]
+    assert "--auto-html" not in metas[1]["command"]
+    for call in (plain_call, auto_call):
+        shutil.rmtree(call["args"][2])
+
+
+@pytest.mark.parametrize("dry_run", [(), ("--dry-run",)])
+@pytest.mark.parametrize(
+    "selection", [(), ("--case-name", "a-one", "--case-name", "no-scaffold"), ("--case", "a-*")]
+)
+def test_auto_html_refuses_a_case_without_scaffold_before_claude(
+    auto_pack, fake_claude, private_tmp, selection, dry_run
+):
+    outcome = _run(
+        auto_pack, "run", "--label", "auto", "--max-cost-usd", "1", "--auto-html", *selection, *dry_run
+    )
+    _show(outcome)
+    assert outcome.returncode == 2
+    assert "scaffold.sh" in outcome.stderr and "no-scaffold" in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert not (auto_pack / ".sdd").exists()
+    assert _tmp_copies(private_tmp) == []
+
+
+def test_auto_html_dry_run_prints_the_same_command(auto_pack, fake_claude):
+    command = ("run", "--label", "auto", "--max-cost-usd", "1", "--dry-run", "--case-name", "a-one")
+    plain = _run(auto_pack, *command)
+    auto = _run(auto_pack, *command, "--auto-html")
+    _show(auto)
+    assert plain.returncode == auto.returncode == 0
+    assert auto.stdout == plain.stdout
+    assert _calls(fake_claude[0]) == []

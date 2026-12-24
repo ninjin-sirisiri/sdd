@@ -10,6 +10,7 @@ import sys
 from typing import NoReturn
 
 from sddlib.claude_registration import claude_registration
+from sddlib import html_auto_state
 from sddlib.html_policy import (
     RECEIPT_DIRECTORY,
     SHARED_CSS,
@@ -489,6 +490,92 @@ def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     }, 0
 
 
+_AUTO_USAGE = (
+    "usage: html-docs auto {status|disable|enable "
+    "[--author-model NAME] [--checker-model NAME]}"
+)
+_AUTO_NOTICE = (
+    "HTML auto authoring is enabled for this repository and its worktrees. "
+    "Target document contents are sent to a separate Claude, "
+    "which uses your plan's usage allowance."
+)
+
+
+def _auto_models(args: list[str]) -> dict[str, str]:
+    options = {"--author-model": "author_model", "--checker-model": "checker_model"}
+    models: dict[str, str] = {}
+    for index in range(0, len(args), 2):
+        name = options.get(args[index])
+        if name is None or name in models or index + 1 >= len(args):
+            raise CLIInputError(_AUTO_USAGE)
+        models[name] = args[index + 1]
+    return models
+
+
+def _stylesheet_warnings(cwd: Path) -> list[dict[str, str]]:
+    """Report, without changing it, a stylesheet that is not the pack's."""
+
+    completed = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True
+    )
+    if completed.returncode != 0:  # A bare repository has no stylesheet.
+        return []
+    stylesheet = Path(os.fsdecode(completed.stdout.removesuffix(b"\n"))) / SHARED_CSS
+    try:
+        if stylesheet.read_bytes() == (pack_root() / "assets" / "sdd.css").read_bytes():
+            return []
+    except FileNotFoundError:
+        return []
+    except OSError:
+        pass  # Present but unreadable: it cannot be the pack's stylesheet.
+    return [
+        {
+            "code": "stylesheet-differs",
+            "path": SHARED_CSS,
+            "message": f"{SHARED_CSS} differs from the pack's stylesheet; it was left unchanged.",
+        }
+    ]
+
+
+def _auto(cwd: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    action, rest = (args[0], args[1:]) if args else (None, [])
+    warnings: list[dict[str, str]] = []
+    if action == "enable":
+        setting = html_auto_state.enable(cwd, **_auto_models(rest))
+        warnings = _stylesheet_warnings(cwd)
+        message = " ".join([_AUTO_NOTICE, *(item["message"] for item in warnings)])
+    elif action == "disable" and not rest:
+        setting = html_auto_state.disable(cwd)
+        message = "HTML auto authoring is disabled for this repository and its worktrees."
+    elif action == "status" and not rest:
+        setting = html_auto_state.load_setting(cwd)
+        message = f"HTML auto authoring is {setting.status}."
+    else:
+        raise CLIInputError(_AUTO_USAGE)
+
+    readable = setting.status != html_auto_state.UNREADABLE
+    state: dict[str, object] = {
+        "status": setting.status,
+        "settingPath": None if setting.path is None else str(setting.path),
+    }
+    if readable:
+        state["authorModel"] = setting.author_model
+        state["checkerModel"] = setting.checker_model
+    else:
+        state["reason"] = setting.reason
+        message = (
+            f"HTML auto authoring setting is unreadable: {setting.path or cwd}: {setting.reason}"
+        )
+    return {
+        "decision": "allow" if readable else "deny",
+        "message": message,
+        "paths": [],
+        "expected_digests": {},
+        "auto": state,
+        "warnings": warnings,
+    }, 0 if readable else 2
+
+
 def _doctor(root: Path) -> dict[str, object]:
     result = check_registrations(root)
     claude = claude_registration(root)
@@ -522,10 +609,11 @@ def main(argv: list[str] | None = None) -> int:
         "prepare",
         "doctor",
         "host-api",
+        "auto",
     }:
         return _write_result(
             _result_error(
-                "usage: html-docs {edit-check|check|validate|bootstrap|prepare|doctor|host-api}"
+                "usage: html-docs {edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto}"
             ),
             2,
         )
@@ -550,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:
             policy_result, code = _bootstrap(root, command_args)
         elif command == "prepare":
             policy_result, code = _prepare(root, command_args)
+        elif command == "auto":
+            policy_result, code = _auto(root, command_args)
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")

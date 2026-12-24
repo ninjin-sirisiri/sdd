@@ -61,6 +61,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--model", type=_option_value, default=DEFAULT_MODEL)
     run.add_argument("--case", type=_option_value)
     run.add_argument("--case-name", type=_option_value, action="append")
+    run.add_argument(
+        "--auto-html", action="store_true",
+        help="enable HTML auto authoring in each selected case's scaffold (pack copy only)",
+    )
     run.add_argument("--keep-temp", action="store_true")
     run.add_argument("--dry-run", action="store_true")
     compare = commands.add_parser("compare", allow_abbrev=False, help="compare two saved evaluations")
@@ -149,6 +153,43 @@ def _case_names(root: Path, args: argparse.Namespace) -> list[str] | None:
     return sorted(names)
 
 
+def _case_directories(evals: Path, case_names: list[str] | None) -> list[Path]:
+    """The case directories the copy will hold for these names (all when None)."""
+
+    tops = [evals] if case_names is None else [evals / name for name in case_names]
+    return sorted(
+        {
+            definition.parent
+            for top in tops
+            for pattern in ("case.yaml", "prompt.md")
+            for definition in top.rglob(pattern)
+        }
+    )
+
+
+def _require_scaffolds(root: Path, case_names: list[str] | None) -> None:
+    # --auto-html turns the setting on from the scaffold, so a case without one
+    # would silently run with auto authoring off.
+    evals = root / "evals"
+    missing = [
+        case.relative_to(evals).as_posix()
+        for case in _case_directories(evals, case_names)
+        if not (case / "scaffold.sh").is_file()
+    ]
+    if missing:
+        raise ValueError(
+            "--auto-html needs a scaffold.sh in every selected case "
+            f"(select cases with --case-name): {', '.join(missing)}"
+        )
+
+
+def _enable_auto_html(copy: Path, case_names: list[str] | None) -> None:
+    command = f"python3 {shlex.quote(str(copy / 'scripts' / 'html-docs'))} auto enable"
+    for case in _case_directories(copy / "evals", case_names):
+        with (case / "scaffold.sh").open("ab") as scaffold:
+            scaffold.write(f"\n{command}\n".encode())
+
+
 def _copy_pack(
     root: Path, copy: Path, revision: str, working_tree: bool, case_names: list[str] | None = None
 ) -> None:
@@ -226,6 +267,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     if output.exists():
         raise ValueError(f"result label already exists: {args.label}")
     case_names = _case_names(root, args)
+    if args.auto_html:
+        _require_scaffolds(root, case_names)
     executable = os.environ.get("SDD_EVAL_CLAUDE_BIN", "claude")
     if args.dry_run:
         print(shlex.join(_command(executable, output, args)))
@@ -252,6 +295,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     copy = Path(tempfile.mkdtemp(prefix="sdd-eval-")).resolve()
     try:
         _copy_pack(root, copy, revision, args.working_tree, case_names)
+        if args.auto_html:
+            _enable_auto_html(copy, case_names)
         # Reserve the label atomically before launching Claude.
         output.mkdir(parents=True, mode=0o700)
         invocation = [*command[:3], str(copy), *command[4:]]
@@ -271,6 +316,7 @@ def _run(root: Path, args: argparse.Namespace) -> int:
                 "maxCostUsd": float(args.max_cost_usd), "startedAt": started.isoformat(),
                 "partial": partial, "exitCode": exit_code, "caseFilter": args.case,
                 "caseNames": case_names,
+                "autoHtml": args.auto_html,
                 "command": command,
             }
             (output / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
