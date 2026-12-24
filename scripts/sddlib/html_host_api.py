@@ -50,6 +50,7 @@ POLICY_FILES = (
     "html_units.py",
     "html_semantic.py",
     "html_svg.py",
+    "html_authored.py",
     "html_policy.py",
     "html_host_api.py",
 )

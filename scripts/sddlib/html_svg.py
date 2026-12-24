@@ -133,8 +133,15 @@ class SvgIssue:
     message: str
 
 
-def inspect_svg(document: HTMLDocument) -> tuple[SvgIssue, ...]:
-    """Check every SVG element in ``document`` against the static allowlist."""
+def inspect_svg(
+    document: HTMLDocument,
+    *,
+    group_attributes: frozenset[str] = frozenset(),
+) -> tuple[SvgIssue, ...]:
+    """Check every SVG element in ``document`` against the static allowlist.
+
+    ``group_attributes`` names further attributes a contract allows on ``g``.
+    """
 
     svg_nodes = [node for node in document.nodes if _inside_svg(node)]
     if not svg_nodes:
@@ -164,6 +171,8 @@ def inspect_svg(document: HTMLDocument) -> tuple[SvgIssue, ...]:
             continue
 
         allowed = _SVG_COMMON_ATTRS | _SVG_TAG_ATTRS.get(node.tag, set())
+        if node.tag == "g":
+            allowed |= group_attributes
         for name, value in node.attrs:
             if name.startswith("on"):
                 issues.append(

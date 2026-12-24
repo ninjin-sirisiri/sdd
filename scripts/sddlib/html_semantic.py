@@ -44,6 +44,7 @@ from sddlib.html_policy import (
     _under,
 )
 from sddlib.html_units import (
+    AUTHORED_CONTRACT,
     SEMANTIC_CONTRACT,
     STRICT_CONTRACT,
     SourceScan,
@@ -239,8 +240,8 @@ def detect_contract(document: HTMLDocument) -> ContractDetection:
     """Read ``sdd-html-contract`` without falling back from an unknown value.
 
     No declaration means the unchanged strict contract.  A declaration other
-    than ``strict`` or ``semantic-v1`` is rejected; it never switches to strict
-    inspection silently.
+    than ``strict``, ``semantic-v1`` or ``authored-v1`` is rejected; it never
+    switches to strict inspection silently.
     """
 
     declarations: list[HTMLNode] = []
@@ -271,6 +272,8 @@ def detect_contract(document: HTMLDocument) -> ContractDetection:
     content = (_attr(declarations[0], "content") or "").strip()
     if content == SEMANTIC_CONTRACT:
         return ContractDetection(SEMANTIC_CONTRACT)
+    if content == AUTHORED_CONTRACT:
+        return ContractDetection(AUTHORED_CONTRACT)
     if content == STRICT_CONTRACT:
         return ContractDetection(STRICT_CONTRACT)
     return ContractDetection(
