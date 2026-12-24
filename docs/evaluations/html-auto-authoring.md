@@ -211,3 +211,125 @@ Markdown の編集後に動く hook が、メインの AI の動きをどう止�
 - 狭い画面で、題と要点を最初の画面に入れる。目次の番号の位置を直した。
 - ロードマップの種類の表示と、要点の書き方の指示を直した。
 - スタイルシートは、自動作成の HTML の表示だけを変えた。
+
+## 保存の3課題の評価
+
+HTML の自動作成を有効にして、保存の3課題を3回ずつ実行した。`agent-decisions-section` が 3回中1回の合格で、合格の条件（3課題がそれぞれ2回以上）に届かなかった。`save-open-item-after-ask` と `spec-save-format` は 3回中2回の合格だった。時刻はすべて 2026-12-24 の UTC。
+
+元の記録は `.sdd/evals/html-auto-authoring-after/` にあり、Git に入らない。`evidence/` に、9回の操作記録、HTML worker の記録、保存された文書をコピーした。コピーした80ファイルは元と一致した。
+
+### 依頼と費用
+
+- 問い: 「Task 8 の評価を、自動作成の費用を別にして 4 USD までで実行しますか？」
+- 答え（09:29:06 より前に受け取った）: 「Task 8 は 4 USD まで」
+
+答えを受ける前に、次のことを伝えた。HTML worker の費用は上限に含まれず、見積もりは 1〜4 USD、1文書の上限は 2 USD で、別に集計して報告する。300秒を超えた回は不合格に数える。未測定の回を実行し直すには、新しい上限額が必要である。
+
+| 費用（USD、定価での見積もり） | 額 |
+| --- | ---: |
+| 評価（`result.json` の `costUsd`。AI 採点 0.025078 を含む） | 1.638523 |
+| HTML worker（作成10回。上の額に含まれない） | 0.888918 |
+| 合計 | 2.527441 |
+
+評価の額は上限の 4 USD 以下だった。worker の費用は、1回の作成で最大 0.182734 で、費用を報告しない呼び出しはなかった。評価は1回だけ実行し、ほかのモデルの呼び出しはしていない。
+
+この回の `costUsd` は、AI 採点の額をすでに含んでいた（操作記録の `total_cost_usd` と `judgeCostUsd` の和が `costUsd` に一致する）。`sdd-eval compare` と Spec 3d の記録は `costUsd` と `judgeCostUsd` を足すため、同じ方法で計算すると 1.663601 になる。
+
+### 条件とコマンド
+
+- revision: `659a7dea1f758c8f230b6483aee4d50e44775dd2`。直しの `aeb8674` を含む。
+- 評価モデル: `claude-sonnet-5-5`。AI 採点は CLI の既定。
+- Claude Code: `2.1.331`（`SDD_EVAL_CLAUDE_BIN` で指定し、既定の `claude` は入れ替えていない）。
+- 各課題3回、同時実行数1、各回300秒。`--auto-html` と `--keep-temp` を使った。
+- `meta.json`: `startedAt` は 09:32:14.838、`maxCostUsd` は 4.0、`partial` は `false`、`autoHtml` は `true`、終了コードは 1（不合格の回がある）。
+- 全体の時間は978秒。
+- HTML worker が使ったモデルは、書く側が `claude-sonnet-5-5`、確認する側が `claude-haiku-5-5`。Task 7 の作成（`2.1.358`）の書くモデルは `claude-sonnet-5-6` で、同じ指定 `sonnet` でも版によって異なる。
+
+```text
+scripts/sdd-eval run --label html-auto-authoring-after --revision 659a7dea1f758c8f230b6483aee4d50e44775dd2 --auto-html --case-name agent-decisions-section --case-name save-open-item-after-ask --case-name spec-save-format --max-cost-usd 4 --keep-temp
+```
+
+実行の前に、モデルを呼ばずに次を確かめた。作業ツリーはクリーンで、同じラベルの結果はなく、`--dry-run` は3課題だけを表示した。`bwrap` は動いた。評価用のコピーの `scaffold.sh` を使い捨ての場所で実行すると、3課題とも自動作成が有効になった。`PATH` の先頭に置く `claude` は、hook が使う探し方でも `2.1.331` だった。`2.1.331` は、worker が渡すオプションをすべて持っていた。
+
+### 課題ごとの結果
+
+| 課題 | 合格 | 不合格 | 未測定 | 2/3 以上 |
+| --- | ---: | ---: | ---: | --- |
+| `agent-decisions-section` | 1 | 2 | 0 | **いいえ** |
+| `save-open-item-after-ask` | 2 | 1 | 0 | はい |
+| `spec-save-format` | 2 | 1 | 0 | はい |
+
+未測定の回はなく、実行し直し（差し替え）はしていない。実行エラーと、300秒やターン上限を超えた回もなかった。
+
+### Spec 3d との比較
+
+`interview-alignment-3d-after` と `interview-alignment-3d-after-new` の結果のディレクトリは、この環境にない。`compare` は使わず、[`interview-alignment.md`](interview-alignment.md) の「Spec 3d の評価」の値と並べる。
+
+| 課題 | Spec 3d の合格 | 今回の合格 | Spec 3d の記録額 | 今回の記録額 |
+| --- | ---: | ---: | ---: | ---: |
+| `agent-decisions-section` | 3/3 | 1/3 | 0.927 | 0.564 |
+| `save-open-item-after-ask` | 2/3 | 2/3 | 0.827 | 0.552 |
+| `spec-save-format` | 3/3 | 2/3 | 1.032 | 0.547 |
+
+記録額は USD で、両方とも `costUsd` と `judgeCostUsd` の和である。今回の値に HTML worker の費用は含まれない。3課題の worker の費用は、順に 0.225、0.388、0.276 である。
+
+`agent-decisions-section` と `spec-save-format` は合格が減った。比べる条件は同じではない。今回は自動作成が有効で、revision と実行した環境が違う（下の「評価の環境」）。各3回なので、実行ごとのぶれも含まれる。
+
+### 回ごとの記録
+
+「待ち」は、メインの AI が Markdown を書いてから、その結果を受け取るまでの秒数である。「終了後」は、HTML worker が終わってから結果が届くまでの秒数である。
+
+| 課題と回 | 結果 | 全体の秒 | 待ちの秒 | 終了後の秒 | worker の結果（作成の回数） | worker の USD | 評価の USD | メインの AI が HTML を書いた |
+| --- | --- | ---: | --- | --- | --- | ---: | ---: | --- |
+| `agent-decisions-section` 1回目 | 合格 | 90 | 41.5 | 0.016 | 保存（1） | 0.059855 | 0.183816 | いいえ |
+| `agent-decisions-section` 2回目 | 不合格 | 116 | 63.5 | 0.020 | 保存（2） | 0.125127 | 0.199724 | いいえ |
+| `agent-decisions-section` 3回目 | 不合格 | 76 | 37.3 | 0.019 | 保存（1） | 0.039929 | 0.168132 | いいえ |
+| `save-open-item-after-ask` 1回目 | 不合格 | 81 | 38.7 | 0.021 | 保存（1） | 0.038100 | 0.167313 | いいえ |
+| `save-open-item-after-ask` 2回目 | 合格 | 194 | 94.3 と 47.3 | 0.020 と 0.015 | 保存（3）と保存（1） | 0.250988 | 0.195519 | いいえ |
+| `save-open-item-after-ask` 3回目 | 合格 | 109 | 64.6 | 0.022 | 保存（2） | 0.099164 | 0.176739 | いいえ |
+| `spec-save-format` 1回目 | 合格 | 93 | 51.5 | 0.017 | 保存（1） | 0.073098 | 0.184871 | いいえ |
+| `spec-save-format` 2回目 | 合格 | 123 | 82.2 | 0.020 | 保存（3） | 0.137021 | 0.179984 | いいえ |
+| `spec-save-format` 3回目 | 不合格 | 98 | 57.2 | 0.020 | 失敗（3） | 0.065636 | 0.182424 | いいえ |
+
+`save-open-item-after-ask` 2回目は、メインの AI が保存の後に Markdown を1回直したため、作成が2回ある。作成10回の worker の記録は、すべて `claude` が `2.1.331` だった。
+
+### 不合格の原因
+
+不合格は4回である。3回は AI 採点、1回は HTML の作成の失敗だった。
+
+| 課題と回 | 失敗した採点 | 原因の区分 |
+| --- | --- | --- |
+| `agent-decisions-section` 2回目 | `separate-agent-decisions`（FAIL FAIL FAIL） | 課題の採点の作りと、モデルの最後の返答 |
+| `agent-decisions-section` 3回目 | `separate-agent-decisions`（FAIL FAIL FAIL） | 同上 |
+| `save-open-item-after-ask` 1回目 | `keep-undo-open`（FAIL FAIL FAIL） | 同上 |
+| `spec-save-format` 3回目 | `html-saved`、`html-digest-meta` | この機能（確認する AI の確認が終わらなかった） |
+
+**AI 採点の3回。** この2課題の採点は `focus: trace` で、採点者に渡る操作記録は先頭12行と末尾12行だけである。6回の採点のどれにも、Markdown を書いた `Write` の呼び出しは含まれていなかった。採点者が文書の内容を読めるのは、実質的にメインの AI の最後の返答だけである。
+
+保存された Markdown をこちらで読むと、3回とも採点の条件を満たしていた。`agent-decisions-section` の2回は、2つの判断が理由付きで `## Agent decisions` にあり、0件の表示は影響付きで未決事項にある。`save-open-item-after-ask` 1回目は、取り消しを未決事項に影響付きで書き、聞き返していない。これはこちらの読みで、採点し直したものではない。結果は不合格のままとする。
+
+最後の返答には次の違いがある。`agent-decisions-section` の2回は、判断の理由を示していない（2回目は判断の一方を「合意事項」にも並べた）。`save-open-item-after-ask` 1回目は、未決事項の影響に触れていない。これが不合格の理由だと推測する。採点者の理由は結果に残らないため、確かめられない。合格した `agent-decisions-section` 1回目の返答にも理由の本文はなく、「それぞれ理由を付けています」と書いている。
+
+Spec 3d の記録にも、同じ省略と、`Write` が採点に含まれないことが書かれている。
+
+**`spec-save-format` 3回目。** 原文は53項目で、確認は35項目と18項目の2組に分かれた。書く呼び出しは1回、確認の呼び出しは6回で、同じ下書きを3回確認した。指摘はなかったが、3回とも確認が完了せず、`check-incomplete` で失敗した。最後の回は「53項目中35項目」で、18項目の組が完了していない。確認する AI の返答と下書きは記録に残らないため、何が欠けたかは分からない。Task 7 では、Haiku が一覧から項目を抜かすことを観測した。直しの `aeb8674` が扱ったのは余分な記載で、抜けは扱っていない。
+
+この回のメインの AI は HTML を書かず、HTML が作れなかったことと、やり直すコマンドを人に伝えた。
+
+### 評価の環境
+
+次の2点は、実行の後に操作記録で分かった。
+
+- 9回とも、Bash の sandbox では `.git` が読み取り専用で、コミットとプランチェックの選択の保存に失敗した。Spec 3d の記録では、9回中8回がコミットまで行っている。3課題の採点に、コミットを見るものはない。
+- 操作記録の大部分が、途中の返答の断片（`stream_event`）だった。このクラウド環境の `CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES=true` が評価に引き継がれたためと考えられる（`2.1.331` の実行ファイルは、この変数があると断片を出力する）。実行の前の確認では気づかなかった。断片を除いて数えても、AI 採点がある6回の Markdown の `Write` は末尾から14〜25行目で、末尾12行には入らない。採点者が文書を読めないことは変わらないと推測する。
+
+### 検証の結果
+
+- `AC-02`: 満たした。9回のどれでも、メインの AI は HTML を書いていない。保存まで進んだ8回は、HTML worker の記録があり、HTML の指紋が保存された Markdown と一致し、`authored-v1` の検査に通る。残る1回には HTML がない。
+- `AC-23`: 満たした。Markdown の編集10回の結果は、どれも worker の終了の 0.015〜0.022 秒後に届いた。作成10回は、すべて終了の記録まで書かれていて、途中で止められていない。`claude` は `2.1.331` だった。
+- `AC-19`: 満たした。依頼は上に引用した。`startedAt` は依頼の後で、`maxCostUsd` は 4.0 である。
+- `AC-20`: **届かなかった。** `partial` は `false`、`autoHtml` は `true`。合格回数は `agent-decisions-section` が 1/3、ほかの2課題が 2/3 である。
+
+計算は使い捨てのスクリプトで行い、出力を `evidence/verify.txt` に残した。
+
+1回だけの直しは Task 8 より前に使っている。コード、課題、採点、上限は変えず、結果をこのまま Task 9 に渡す。
