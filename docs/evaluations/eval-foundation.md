@@ -35,7 +35,7 @@ scripts/sdd-eval run --label example-spec-after --revision "${after_revision:?�
 scripts/sdd-eval compare example-spec-before example-spec-after
 ```
 
-`compare` は保存済みの結果を読み、モデルを呼ばずに課題ごとの合格回数と費用、両方の revision、モデル、Claude Code の版を表示する。モデル、回数、Claude Code の版、課題の集合が違う場合や、途中で打ち切られた結果がある場合は比較できない。
+`compare` は保存済みの結果を読み、モデルを呼ばずに課題ごとの合格回数と費用、両方の revision、モデル、Claude Code の版を表示する。モデル、回数、Claude Code の版、課題の集合が違う場合や、途中で打ち切られた結果がある場合は比較できない。費用は AI 採点の分を含む `costUsd` の合計であり、Spec 4a より前の評価文書に記録した額とは計算が違う。
 
 変更後の合格回数が減った課題には「悪化の疑い」が付く。人が結果を見て判断し、悪化を受け入れる場合は承認と理由を記録する。各 Spec の完了の証拠として、比較結果は要約だけを `docs/evaluations/` に残す。
 
