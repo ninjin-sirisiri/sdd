@@ -11,6 +11,8 @@ item.  This module provides:
 * :func:`read_segments`: the visible text of ``main`` with the items it names.
 * :func:`validate_authored`: the ``authored-v1`` rules that
   :func:`sddlib.html_policy.validate_html` adds to its shared rules.
+* :func:`assemble_page`: the author model's output turned into one complete
+  companion, with figures drawn by :mod:`sddlib.html_flow`.
 
 The body being checked comes from a model that has read the source document,
 so every rule reads it as untrusted.  The checks are static and do not show
@@ -22,18 +24,27 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass
+import hashlib
 import html
 from html.entities import html5 as _NAMED_ENTITIES
+import os
+from pathlib import PurePosixPath
 import re
 import unicodedata
 
 from sddlib.html_policy import (
+    SHARED_CSS,
     HTMLDocument,
     HTMLNode,
+    Target,
     _HTML_VOID_TAGS,
     _attr,
     _attrs,
     _class_names,
+    _language_from_source,
+    _node_text,
+    _slugify,
+    parse_html,
 )
 from sddlib.html_units import (
     AUTHORED_CONTRACT,
@@ -99,6 +110,7 @@ ALLOWED_CLASSES = frozenset(
         "metadata",
         "sdd-arrow",
         "sdd-data-table",
+        "sdd-edge-label",
         "sdd-edge-line",
         "sdd-figure",
         "sdd-figure-plot",
@@ -717,7 +729,8 @@ def _walk(node: HTMLNode) -> Iterator[_Chunk]:
     if node.tag == "br":
         yield _Chunk(node, "\n", units, role)
         return
-    breaks = node.tag not in _INLINE_TAGS or node.tag in {"code", "kbd"}
+    # The tspans of a wrapped figure label are one run of text.
+    breaks = node.tag not in _INLINE_TAGS | {"tspan"} or node.tag in {"code", "kbd"}
     if breaks:
         yield boundary
     for entry in node.content:
@@ -1122,3 +1135,327 @@ def validate_authored(
                     )
                 )
     return tuple(issues)
+
+
+# ---------------------------------------------------------------------------
+# Assembly
+
+# What the author model may write.  Figures come from ``<sdd-flow>`` only.
+_MODEL_TAGS = ALLOWED_TAGS - {"figcaption", "figure", "svg"}
+_FLOW_PARENTS = frozenset(
+    {None, "article", "blockquote", "dd", "div", "li", "section", "td"}
+)
+_MAX_DEPTH = 64
+_FENCED_OUTPUT_RE = re.compile(
+    r"```[ \t]*(?:html)?[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL | re.IGNORECASE
+)
+_FLOW_RE = re.compile(r"<sdd-flow>(.*?)</sdd-flow>", re.DOTALL)
+
+_CSP = (
+    "default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'none'; script-src 'none'; "
+    "connect-src 'none'"
+)
+# Target kind: the label checked by the validator, then the shown name.
+_KINDS = {
+    "context": ("glossary", "用語集", "Glossary"),
+    "adr": ("adr", "ADR", "ADR"),
+    "spec": ("spec", "設計仕様", "Specification"),
+    "plan": ("plan", "実装計画", "Implementation plan"),
+}
+_WORDS = {
+    "ja": ("本文へ移動", "この文書の構成", "文書内の目次"),
+    "en": ("Skip to content", "Contents", "Table of contents"),
+}
+
+
+@dataclass(frozen=True)
+class Assembly:
+    """One assembled page, or the reasons there is none."""
+
+    page: bytes | None
+    errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Element:
+    """One element of the model's output, by its offsets."""
+
+    tag: str
+    start: int
+    tag_end: int  # where the start tag ends
+    depth: int
+
+
+def _scan_body(
+    body: str,
+) -> tuple[list[_Element], list[tuple[int, int, str]], list[str]]:
+    """Read the model's markup strictly: elements, flow blocks and problems."""
+
+    elements: list[_Element] = []
+    flows: list[tuple[int, int, str]] = []
+    problems: list[str] = []
+    stack: list[str] = []
+
+    def problem(offset: int, message: str) -> None:
+        problems.append(f"Line {body.count(chr(10), 0, offset) + 1}: {message}")
+
+    position = 0
+    while (position := body.find("<", position)) >= 0 and len(problems) < 10:
+        if body.startswith("<sdd-flow>", position):
+            match = _FLOW_RE.match(body, position)
+            if match is None:
+                problem(position, "<sdd-flow> is never closed.")
+                break
+            if (stack[-1] if stack else None) not in _FLOW_PARENTS:
+                problem(
+                    position,
+                    f"<sdd-flow> cannot stand inside <{stack[-1]}>; put it between "
+                    "blocks.",
+                )
+            flows.append((position, match.end(), match.group(1)))
+            if not stack:
+                elements.append(_Element("sdd-flow", position, position, 0))
+            position = match.end()
+            continue
+        match = _MARKUP_RE.match(body, position)
+        name = match and (match.group("start") or match.group("end"))
+        if match is None or name is None:
+            problem(
+                position,
+                f"unreadable markup {_excerpt(body[position:position + 30])!r}. "
+                "Comments and doctypes are not allowed; write < in text as &lt;.",
+            )
+            position += 1
+            continue
+        position, offset = match.end(), position
+        name = name.lower()
+        if name not in _MODEL_TAGS:
+            if name in {"figcaption", "figure", "svg"}:
+                advice = "write a figure as <sdd-flow>{JSON}</sdd-flow>."
+            else:
+                advice = "return only the content of main."
+            slash = "/" if match.group("end") else ""
+            problem(offset, f"<{slash}{name}> is not allowed; {advice}")
+        elif match.group("end"):
+            if stack and stack[-1] == name:
+                stack.pop()
+            else:
+                problem(offset, f"</{name}> closes no open element.")
+        else:
+            elements.append(_Element(name, offset, match.end(), len(stack)))
+            if name in _HTML_VOID_TAGS:
+                continue
+            if match.group("closed"):
+                problem(offset, f"write <{name}></{name}>, not <{name}/>.")
+                continue
+            stack.append(name)
+            if len(stack) > _MAX_DEPTH:
+                problem(offset, "elements are nested too deeply.")
+                break
+    if not problems:
+        problems.extend(f"<{name}> is never closed." for name in reversed(stack))
+    return elements, flows, problems
+
+
+def _start_tag(node: HTMLNode, **changes: str) -> str:
+    values = dict(node.attrs)
+    values.update(changes)
+    attributes = "".join(
+        f" {name}" if value is None else f' {name}="{html.escape(value)}"'
+        for name, value in values.items()
+    )
+    return f"<{node.tag}{attributes}>"
+
+
+def _wrappers(kind: str, elements: list[_Element], body: str) -> list[tuple[int, int, str]]:
+    """Return the ``section`` and ``article`` insertions the kind needs."""
+
+    top = [element for element in elements if element.depth == 0]
+    edits: list[tuple[int, int, str]] = []
+    if kind == "spec":
+        # Each top-level h2 opens a section that runs to the next one.
+        opened = False
+        for element in top:
+            if element.tag not in {"article", "h2", "section"}:
+                continue
+            text = "</section>\n" if opened else ""
+            opened = element.tag == "h2"
+            if opened:
+                text += "<section>\n"
+            if text:
+                edits.append((element.start, element.start, text))
+        if opened:
+            edits.append((len(body), len(body), "\n</section>"))
+    elif kind == "adr" and all(element.tag != "article" for element in elements):
+        start = 0
+        if len(top) > 1 and top[0].tag == "h1":
+            start = top[1].start
+        edits.append((start, start, '<article class="decision-article">\n'))
+        edits.append((len(body), len(body), "\n</article>"))
+    return edits
+
+
+def _source_title(split: SourceSplit, fallback: str) -> str:
+    def plain(runs: tuple[Inline, ...]) -> str:
+        return "".join(
+            plain(run.children) if run.kind == "link" else run.value for run in runs
+        )
+
+    headings = [item for item in split.items if item.kind == "heading"]
+    headings.sort(key=lambda item: item.level != 1)
+    title = " ".join(plain(headings[0].inline).split()) if headings else ""
+    return title or fallback
+
+
+def _outline(headings: list[tuple[int, str, str]]) -> str:
+    """Return the nested list of ``(level, id, text)`` for h2 and h3."""
+
+    groups: list[tuple[str, list[str]]] = []
+    for level, identifier, text in headings:
+        link = f'<a href="#{html.escape(identifier)}">{html.escape(text)}</a>'
+        if level == 3 and groups:
+            groups[-1][1].append(f"<li>{link}</li>")
+        else:
+            groups.append((link, []))
+    return "<ol>\n" + "".join(
+        f"<li>{link}" + (f"<ol>{''.join(nested)}</ol>" if nested else "") + "</li>\n"
+        for link, nested in groups
+    ) + "</ol>"
+
+
+def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
+    """Build the companion of ``target`` from the author model's ``output``.
+
+    ``output`` is the content of ``main`` with ``<sdd-flow>{JSON}</sdd-flow>``
+    where a figure goes; one code fence around the whole output is removed.  It
+    is read as untrusted: anything that is not allowed content is an error and
+    is not repaired.  Nothing is written.  The result still has to pass
+    :func:`sddlib.html_policy.validate_html`.
+
+    The assembler owns ids.  It gives every heading one (a model's own heading
+    id is replaced, and links to it follow) and refuses ids elsewhere.  It puts
+    spec ``h2`` blocks in ``section`` and an ADR body in ``article``.
+    """
+
+    from sddlib.html_flow import FlowError, parse_flow, render_flow
+
+    try:
+        source = markdown.decode("utf-8")
+        split = split_source(markdown)
+    except (SourceScanError, UnicodeDecodeError) as exc:
+        return Assembly(None, (f"The Markdown source cannot be read: {exc}",))
+    try:
+        output.encode("utf-8")
+    except UnicodeEncodeError:
+        return Assembly(None, ("The output is not valid Unicode.",))
+    body = output.strip()
+    if fenced := _FENCED_OUTPUT_RE.fullmatch(body):
+        body = fenced.group(1).strip()
+    if not body:
+        return Assembly(None, ("The output is empty.",))
+
+    elements, flows, problems = _scan_body(body)
+    drawn = []
+    for number, (start, end, data) in enumerate(flows, start=1):
+        try:
+            drawn.append((start, end, parse_flow(data, len(split.items))))
+        except FlowError as exc:
+            problems.extend(f"Figure {number}: {reason}." for reason in exc.reasons)
+    if problems:
+        return Assembly(None, tuple(problems))
+
+    # With the structure checked, the parsed nodes follow the scanned elements.
+    nodes = parse_html(_FLOW_RE.sub("", body)).nodes
+    starts = [element for element in elements if element.tag != "sdd-flow"]
+    if [node.tag for node in nodes] != [element.tag for element in starts]:
+        return Assembly(None, ("The markup cannot be read.",))
+
+    edits = _wrappers(target.kind, elements, body)
+    taken = {"content", "outline-label"}
+    taken.update(
+        f"sdd-flow{number}-{part}"
+        for number in range(1, len(drawn) + 1)
+        for part in ("title", "desc", "arrow")
+    )
+    used: dict[str, int] = {}
+    renamed: dict[str, str] = {}
+    headings: list[tuple[int, str, str]] = []
+    links: list[tuple[_Element, HTMLNode]] = []
+    for element, node in zip(starts, nodes):
+        own = _attr(node, "id")
+        if node.tag in _HEADING_TAGS:
+            text = " ".join(_node_text(node).split())
+            identifier = _slugify(text, used)
+            while identifier in taken:
+                identifier = _slugify(text, used)
+            taken.add(identifier)
+            if own:
+                renamed.setdefault(f"#{own}", f"#{identifier}")
+            edits.append((element.start, element.tag_end, _start_tag(node, id=identifier)))
+            if node.tag in {"h2", "h3"}:
+                headings.append((int(node.tag[1]), identifier, text))
+        elif own is not None:
+            problems.append(
+                f"<{node.tag} id={_excerpt(own, 30)!r}>: do not write ids; the "
+                "assembler gives headings theirs."
+            )
+        elif node.tag == "a":
+            links.append((element, node))
+    if problems:
+        return Assembly(None, tuple(problems[:10]))
+    for element, node in links:
+        if (href := _attr(node, "href")) in renamed:
+            edits.append(
+                (element.start, element.tag_end, _start_tag(node, href=renamed[href]))
+            )
+    for number, (start, end, flow) in enumerate(drawn, start=1):
+        svg = render_flow(flow, f"sdd-flow{number}")
+        edits.append((start, end, f'<figure class="sdd-figure">\n{svg}\n</figure>'))
+
+    parts: list[str] = []
+    done = 0
+    for start, end, text in sorted(edits, key=lambda edit: edit[:2]):
+        parts.extend((body[done:start], text))
+        done = end
+    parts.append(body[done:])
+    content = "".join(parts)
+
+    language = _language_from_source(source) or "en"
+    skip, outline_name, navigation = _WORDS["ja" if language == "ja" else "en"]
+    kind, japanese, english = _KINDS[target.kind]
+    title = _source_title(split, PurePosixPath(target.source_relative).stem)
+    stylesheet = os.path.relpath(
+        SHARED_CSS, PurePosixPath(target.companion_relative).parent
+    ).replace(os.sep, "/")
+    main = f'<main id="content" tabindex="-1">\n{content}\n</main>'
+    if headings:
+        main = (
+            '<div class="document-layout">\n'
+            '<aside class="document-outline" aria-labelledby="outline-label">\n'
+            f'<details open>\n<summary id="outline-label">{outline_name}</summary>\n'
+            f'<nav aria-label="{navigation}">\n{_outline(headings)}\n</nav>\n'
+            f"</details>\n</aside>\n{main}\n</div>"
+        )
+    page = f"""\
+<!DOCTYPE html>
+<html lang="{language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{_CSP}">
+<meta name="sdd-source-digest" content="sha256:{hashlib.sha256(markdown).hexdigest()}">
+<meta name="sdd-html-contract" content="{CONTRACT}">
+<title>{html.escape(title)}</title>
+<link rel="stylesheet" href="{html.escape(stylesheet)}">
+</head>
+<body class="sdd-authored" data-document-kind="{kind}">
+<a class="skip-link" href="#content">{skip}</a>
+<header class="document-header" data-document-kind="{kind}">
+<p class="document-kind">{japanese if language == "ja" else english}</p>
+</header>
+{main}
+</body>
+</html>
+"""
+    return Assembly(page.encode("utf-8"))
