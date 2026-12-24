@@ -171,13 +171,16 @@ legacy skip rather than interpreting it as validation.
 
 ## Agent-authored HTML and commit
 
-After writing the plan Markdown, author `docs/sdd/plans/<file>.html` beside it
-in a separate native file-edit operation. Put the current digest of the exact
-Markdown bytes in the HTML head:
+After writing the plan Markdown, run this from the consuming repository root as
+a single command, not chained with other commands:
 
-```html
-<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">
+```text
+python3 <pack-root>/scripts/html-docs prepare docs/sdd/plans/<file>.md
 ```
+
+Then author `docs/sdd/plans/<file>.html` beside it in a separate native file-edit
+operation. Use the returned `meta` element and heading `id`s as they are, and
+HTML-escape heading text.
 
 Preserve the exact plan header above and every `## Task N:` heading. Each task
 is an independent article with no invented status. Use the shared

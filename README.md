@@ -17,7 +17,7 @@ The Target documents are exactly:
 - `docs/sdd/specs/*.md`, each paired with an adjacent same-stem `.html`
 - `docs/sdd/plans/*.md`, each paired with an adjacent same-stem `.html`
 
-Other Markdown files, including `README.md`, skill text, and `docs/superpowers/`, are outside this synchronization contract. The shared stylesheet is `docs/sdd/assets/sdd.css`; copy the pack-owned `assets/sdd.css` there when setting up a consuming repository.
+Other Markdown files, including `README.md`, skill text, and `docs/superpowers/`, are outside this synchronization contract. The shared stylesheet is `docs/sdd/assets/sdd.css`; copy the pack-owned `assets/sdd.css` there when setting up a consuming repository, or let [`html-docs prepare`](#authoring-workflow) place it when it is missing.
 
 Every Agent-authored HTML companion records the exact current Canonical Markdown digest in its head:
 
@@ -77,7 +77,7 @@ newer. A hook that cannot start does not block the tool call, so run
 
 | Hook | What it does |
 |---|---|
-| `adapters/claude/html_docs_hook.py` | HTML edit ordering for Target documents on `Write` and `Edit` |
+| `adapters/claude/html_docs_hook.py` | HTML edit ordering for Target documents and the [pre-save check](#pre-save-check) on `Write`, `Edit`, and `MultiEdit` |
 | `adapters/claude/plan_check_hook.py` | [Plan Check](#plan-check), only where it is enabled |
 | `adapters/claude/design_history_hook.py` | [Design History](#design-history), only where it is enabled |
 
@@ -439,7 +439,7 @@ states how to recover. It does not back-fill the answer later.
 ## Authoring Workflow
 
 1. Edit the Canonical Markdown in one native file-edit operation.
-2. After that edit succeeds, compute the current digest over the exact Markdown bytes and put it in the separately authored adjacent HTML companion. Never edit the Markdown and its companion in one tool call or patch.
+2. After that edit succeeds, run `prepare` from the consuming repository as a single command, then use its `meta` element (the digest of the exact Markdown bytes) and heading ids in the separately authored adjacent HTML companion. Never edit the Markdown and its companion in one tool call or patch.
 3. Preserve the source facts and order. Add only permitted presentation, metadata, labels, navigation, and semantic wrappers. Do not summarize, omit, invent, reorder, or trust raw HTML from Markdown.
 4. Validate the pair from the consuming repository:
 
@@ -447,7 +447,19 @@ states how to recover. It does not back-fill the answer later.
 python3 "$SDD_PACK_ROOT/scripts/html-docs" check --paths CONTEXT.md CONTEXT.html
 ```
 
-Use the corresponding Markdown and HTML paths for ADRs, specs, and plans. `html-docs edit-check` is the host-facing permission command; it accepts JSON on stdin and returns JSON with `decision`, `message`, `paths`, and expected digest fields. The common policy owns target resolution, digest, document, security, and freshness decisions; adapters only translate host events.
+Use the corresponding Markdown and HTML paths for ADRs, specs, and plans.
+
+```bash
+python3 "$SDD_PACK_ROOT/scripts/html-docs" prepare docs/sdd/specs/<name>.md
+```
+
+`prepare` prints JSON with `companion` (the HTML path), `meta` (the digest element for the HTML head), `headings` (each with `level`, `text`, and the `id` the validator requires; `text` is plain, so HTML-escape it), and `stylesheet` (`path`, and `placed`: whether this run copied it). It copies `docs/sdd/assets/sdd.css` only when the file is missing and writes nothing else. A path that is not a Target Markdown document, or a missing source, exits 2.
+
+### Pre-save check
+
+On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with missing, malformed, or duplicated digest metadata. A validation denial lists every error, the current digest, the required heading ids, and the `prepare` command. Edits that leave an outdated digest pass, so update the digest last. A companion that is already current and valid still rejects HTML-only edits. OpenCode and Cursor have no pre-save check: there, save the current digest only with complete HTML.
+
+`html-docs edit-check` is the host-facing permission command; it accepts JSON on stdin and returns JSON with `decision`, `message`, `paths`, and expected digest fields. The common policy owns target resolution, digest, document, security, and freshness decisions; adapters only translate host events.
 
 The normal Edit-order guarantee is Markdown first, then a separate HTML operation. HTML-only changes are rejected. Multiple Markdown edits may happen before one HTML update, but the companion must use the final digest. A Markdown edit after an HTML update makes that companion stale again. Shared CSS edits do not change the Markdown or HTML digest.
 

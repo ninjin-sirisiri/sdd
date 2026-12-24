@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -10,6 +13,7 @@ import sys
 import pytest
 
 from gitutil import git, init_repo
+from sddlib.html_docs import _git_show, expected_headings
 from sddlib.html_host_api import policy_identity
 from sddlib.html_policy import (
     PolicyInputError,
@@ -469,6 +473,46 @@ def test_check_staged_allows_a_pair_rename_and_pair_delete(tmp_path: Path) -> No
 
     assert process.returncode == 0
     assert result(process)["decision"] == "allow"
+
+
+def test_absent_git_objects_are_recognized_when_git_is_translated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_git = shutil.which("git")
+    assert real_git is not None
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_git = fake_bin / "git"
+    # Stands in for a translated git, so no installed translation is needed.
+    fake_git.write_text(
+        "#!/bin/sh\n"
+        f"if [ \"${{LC_ALL:-}}\" = C ]; then exec {shlex.quote(real_git)} \"$@\"; fi\n"
+        f"{shlex.quote(real_git)} \"$@\" 2>/dev/null\n"
+        "status=$?\n"
+        "[ $status -eq 0 ] || echo '致命的: パスは存在しません' >&2\n"
+        "exit $status\n",
+        encoding="utf-8",
+    )
+    fake_git.chmod(0o755)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    init_repo(repo)
+    source, companion = copy_fixture(repo, "adr", "0001-use-postgres")
+    commit_all(repo, "base")
+    source.rename(source.with_name("0002-use-postgres.md"))
+    companion.rename(companion.with_name("0002-use-postgres.html"))
+    (repo / "日本語.md").write_text("本文\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    monkeypatch.setenv("PATH", str(fake_bin), prepend=os.pathsep)
+    monkeypatch.setenv("LC_ALL", "ja_JP.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "ja")
+
+    process = run_cli(repo, "check", "--staged")
+
+    assert process.returncode == 0, process.stdout
+    assert result(process)["decision"] == "allow"
+    assert _git_show(repo, ":日本語.md") == "本文\n".encode()
+    assert _git_show(repo, ":存在しない.md") is None
 
 
 def test_check_staged_validates_the_destination_of_a_pair_rename(tmp_path: Path) -> None:
@@ -1274,3 +1318,232 @@ def test_validate_remains_a_structural_check_without_a_receipt(
     checked = result(process)
     assert checked["decision"] == "allow"
     assert checked["violations"] == []
+
+
+PREPARE_SOURCE = "docs/sdd/specs/2026-12-23-prepare-design.md"
+PREPARE_HTML = "docs/sdd/specs/2026-12-23-prepare-design.html"
+PREPARE_MARKDOWN = """# 準備の設計
+
+指紋と id を出すコマンドを説明する。
+
+## 目的
+
+見出しの番号を確かめる。
+
+### `html-docs prepare` の使い方
+
+```bash
+# これは見出しではない
+## これも違う
+```
+
+## 指紋と id（SHA-256）: <値> & 記号！
+
+本文を書く。
+
+## 目的
+
+~~~
+# 別の囲みの中
+~~~
+
+## 目的
+
+#### !!!
+"""
+PREPARE_HEADINGS = [
+    {"level": 1, "text": "準備の設計", "id": "準備の設計"},
+    {"level": 2, "text": "目的", "id": "目的"},
+    {"level": 3, "text": "html-docs prepare の使い方", "id": "html-docs-prepare-の使い方"},
+    {"level": 2, "text": "指紋と id（SHA-256）: <値> & 記号！", "id": "指紋と-idsha-256-値--記号"},
+    {"level": 2, "text": "目的", "id": "目的-1"},
+    {"level": 2, "text": "目的", "id": "目的-2"},
+    {"level": 4, "text": "!!!", "id": "section"},
+]
+# The authored body under each heading above, in the same order.
+PREPARE_BODIES = [
+    "<p>指紋と id を出すコマンドを説明する。</p>",
+    "<p>見出しの番号を確かめる。</p>",
+    "<pre><code># これは見出しではない\n## これも違う</code></pre>",
+    "<p>本文を書く。</p>",
+    "<pre><code># 別の囲みの中</code></pre>",
+    "",
+    "",
+]
+
+
+def write_source(repo: Path, content: bytes, relative: str = PREPARE_SOURCE) -> Path:
+    source = repo / relative
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(content)
+    return source
+
+
+def companion_from(prepared: dict[str, object]) -> str:
+    """Author a companion using only the meta element and headings from prepare."""
+
+    headings: list[dict[str, object]] = prepared["headings"]  # type: ignore[assignment]
+    links = "".join(
+        f'<a href="#{item["id"]}">{html.escape(str(item["text"]))}</a>\n'
+        for item in headings
+        if item["level"] in (2, 3)
+    )
+    outline = (
+        '<aside aria-label="Document outline">\n<details open>\n'
+        "<summary>On this page</summary>\n"
+        f'<nav aria-label="On this page">\n{links}</nav>\n</details>\n</aside>\n'
+    )
+    body = "".join(
+        ("<section>" if item["level"] == 2 else "")
+        + f'<h{item["level"]} id="{item["id"]}">{html.escape(str(item["text"]))}'
+        + f'</h{item["level"]}>{text}'
+        + ("</section>" if item["level"] == 2 else "")
+        + "\n"
+        for item, text in zip(headings, PREPARE_BODIES, strict=True)
+    )
+    csp = (
+        "default-src 'none'; img-src 'self' data:; style-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+    return (
+        '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{csp}">\n'
+        f'{prepared["meta"]}\n<title>準備の設計</title>\n'
+        '<link rel="stylesheet" href="../assets/sdd.css">\n</head>\n<body>\n'
+        '<a class="skip-link" href="#content">本文へ移動</a>\n'
+        '<header class="document-header"><p class="document-kind">Spec</p></header>\n'
+        f'<main id="content" tabindex="-1">\n{outline}{body}</main>\n</body>\n</html>\n'
+    )
+
+
+def test_prepare_returns_the_digest_and_ids_that_validate_accepts(
+    tmp_path: Path,
+) -> None:
+    content = PREPARE_MARKDOWN.encode("utf-8")
+    write_source(tmp_path, content)
+
+    process = run_cli(tmp_path, "prepare", PREPARE_SOURCE)
+
+    assert process.returncode == 0
+    prepared = result(process)
+    assert prepared["decision"] == "allow"
+    assert prepared["paths"] == [PREPARE_SOURCE, PREPARE_HTML]
+    assert prepared["expected_digests"] == {PREPARE_HTML: digest(content)}
+    assert prepared["companion"] == PREPARE_HTML
+    assert prepared["meta"] == (
+        f'<meta name="sdd-source-digest" content="{digest(content)}">'
+    )
+    assert prepared["headings"] == PREPARE_HEADINGS
+    assert expected_headings(PREPARE_MARKDOWN) == PREPARE_HEADINGS
+
+    companion = tmp_path / PREPARE_HTML
+    authored = companion_from(prepared)
+    companion.write_text(authored, encoding="utf-8")
+    validated = run_cli(tmp_path, "validate", PREPARE_HTML)
+    assert result(validated)["violations"] == []
+    assert result(validated)["decision"] == "allow"
+    assert validated.returncode == 0
+
+    companion.write_text(
+        authored.replace('id="目的-1"', 'id="目的-9"').replace(
+            'href="#目的-1"', 'href="#目的-9"'
+        ),
+        encoding="utf-8",
+    )
+    rejected = run_cli(tmp_path, "validate", PREPARE_HTML)
+    assert rejected.returncode == 1
+    assert violation_codes(result(rejected)) == {"heading-id"}
+
+
+def test_prepare_places_the_pack_stylesheet_only_when_missing(tmp_path: Path) -> None:
+    source = write_source(tmp_path, PREPARE_MARKDOWN.encode("utf-8"))
+
+    first = run_cli(tmp_path, "prepare", PREPARE_SOURCE)
+    second = run_cli(tmp_path, "prepare", PREPARE_SOURCE)
+
+    assert first.returncode == second.returncode == 0
+    assert result(first)["stylesheet"] == {"path": CSS_PATH, "placed": True}
+    assert result(second)["stylesheet"] == {"path": CSS_PATH, "placed": False}
+    assert (tmp_path / CSS_PATH).read_bytes() == (ROOT / "assets/sdd.css").read_bytes()
+    assert not (tmp_path / PREPARE_HTML).exists()
+    assert source.read_bytes() == PREPARE_MARKDOWN.encode("utf-8")
+
+
+def test_prepare_leaves_existing_stylesheet_html_and_markdown_unchanged(
+    tmp_path: Path,
+) -> None:
+    source = write_source(tmp_path, b"# Context\r\n", "CONTEXT.md")
+    companion = write_source(tmp_path, b"<p>old</p>\r\n", "CONTEXT.html")
+    stylesheet = write_source(tmp_path, b"/* local change */\r\n", CSS_PATH)
+
+    process = run_cli(tmp_path, "prepare", "CONTEXT.md")
+
+    assert process.returncode == 0
+    assert result(process)["stylesheet"] == {"path": CSS_PATH, "placed": False}
+    assert result(process)["expected_digests"] == {
+        "CONTEXT.html": digest(b"# Context\r\n")
+    }
+    assert stylesheet.read_bytes() == b"/* local change */\r\n"
+    assert companion.read_bytes() == b"<p>old</p>\r\n"
+    assert source.read_bytes() == b"# Context\r\n"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "needle"),
+    (
+        (("README.md",), "not a Target Markdown"),
+        (("CONTEXT.html",), "not a Target Markdown"),
+        (("docs/adr/0001-missing.md",), "unavailable"),
+        (("docs/adr/0002-latin1.md",), "not UTF-8"),
+        (("../CONTEXT.md",), "outside repository"),
+        ((), "exactly one"),
+        (("CONTEXT.md", "CONTEXT.md"), "exactly one"),
+    ),
+)
+def test_prepare_rejects_bad_input_without_writing(
+    tmp_path: Path, arguments: tuple[str, ...], needle: str
+) -> None:
+    write_source(tmp_path, b"# Context\n", "CONTEXT.md")
+    write_source(tmp_path, b"<p>old</p>\n", "CONTEXT.html")
+    write_source(tmp_path, b"# Readme\n", "README.md")
+    write_source(tmp_path, b"# caf\xe9\n", "docs/adr/0002-latin1.md")
+    before = sorted(tmp_path.rglob("*"))
+
+    process = run_cli(tmp_path, "prepare", *arguments)
+
+    assert process.returncode == 2
+    assert result(process)["decision"] == "deny"
+    assert needle in str(result(process)["message"])
+    assert sorted(tmp_path.rglob("*")) == before
+    assert not (tmp_path / "docs/sdd/assets").exists()
+
+
+@pytest.mark.parametrize(
+    ("link", "target"),
+    (
+        ("docs/sdd", "outside"),
+        ("docs/sdd/assets", "outside"),
+        (CSS_PATH, "outside/existing.css"),
+        (CSS_PATH, "outside/missing.css"),
+        (CSS_PATH, "repo/missing.css"),
+        (CSS_PATH, "repo/docs"),
+    ),
+)
+def test_prepare_refuses_an_unsafe_stylesheet_location(
+    tmp_path: Path, link: str, target: str
+) -> None:
+    repo = tmp_path / "repo"
+    write_source(repo, b"# Context\n", "CONTEXT.md")
+    outside = tmp_path / "outside"
+    write_source(tmp_path, b"/* outside */\n", "outside/existing.css")
+    (repo / link).parent.mkdir(parents=True, exist_ok=True)
+    (repo / link).symlink_to(tmp_path / target)
+    before = sorted(tmp_path.rglob("*"))
+
+    process = run_cli(repo, "prepare", "CONTEXT.md")
+
+    assert process.returncode == 2
+    assert result(process)["decision"] == "deny"
+    assert sorted(tmp_path.rglob("*")) == before
+    assert (outside / "existing.css").read_bytes() == b"/* outside */\n"

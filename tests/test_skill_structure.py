@@ -140,10 +140,10 @@ def design_section(heading):
     return text.partition(f"\n## {heading}\n")[2].partition("\n## ")[0]
 
 
-def assert_phrases(text, location, *phrases):
+def assert_phrases(text, location, *phrases, path="skills/sdd-design/SKILL.md"):
     normalized = " ".join(text.split())
     missing = [phrase for phrase in phrases if phrase not in normalized]
-    assert not missing, f"skills/sdd-design/SKILL.md {location} lacks: {', '.join(missing)}"
+    assert not missing, f"{path} {location} lacks: {', '.join(missing)}"
 
 
 def test_sdd_design_requires_asking_for_the_purpose_first():
@@ -455,4 +455,35 @@ def test_sdd_design_reconciles_agreements_decisions_and_open_items_before_saving
         "Before saving, list the agreements, the delegated decisions, and the open items",
         "each delegated decision with its reason in Agent decisions",
         "keep agreements out of Agent decisions",
+    )
+
+
+def test_target_companions_authors_html_from_prepare_and_keeps_markdown_on_refusal():
+    path = "skills/sdd-design/references/target-companions.md"
+    text = (ROOT / path).read_text(encoding="utf-8")
+    assert_phrases(
+        text.partition("\n## After a successful Canonical Markdown edit\n")[2].partition("\n## ")[0],
+        "## After a successful Canonical Markdown edit",
+        "python3 <pack-root>/scripts/html-docs prepare <target>.md",
+        "as a single command; do not chain it with other commands",
+        "Use the returned `meta` element and heading `id`s as they are",
+        "places `docs/sdd/assets/sdd.css` if it is missing",
+        '<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">',
+        "fix every reported error and save the HTML again; do not change the Markdown",
+        "Save the current digest only with the complete HTML",
+        "update the digest last",
+        path=path,
+    )
+
+
+def test_sdd_plan_authors_html_from_prepare():
+    path = "skills/sdd-plan/SKILL.md"
+    text = (ROOT / path).read_text(encoding="utf-8")
+    assert_phrases(
+        text.partition("\n## Agent-authored HTML and commit\n")[2].partition("\n## ")[0],
+        "## Agent-authored HTML and commit",
+        "python3 <pack-root>/scripts/html-docs prepare docs/sdd/plans/<file>.md",
+        "as a single command, not chained with other commands",
+        "Use the returned `meta` element and heading `id`s as they are",
+        path=path,
     )
