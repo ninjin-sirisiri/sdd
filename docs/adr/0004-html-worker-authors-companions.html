@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:4f1eb6cc7f998748b2dbe9713752c5b64ba92a4fd74bcb1e5bd9a432c840ec86">
+<title>0004. Let an HTML worker author companions</title>
+<link rel="stylesheet" href="../sdd/assets/sdd.css">
+</head>
+<body data-document-kind="adr">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="document-header">
+<p class="document-kind">ADR</p>
+</header>
+<main id="content" tabindex="-1">
+<h1 id="0004-let-an-html-worker-author-companions">0004. Let an HTML worker author companions</h1>
+<article class="decision-article">
+<p>Companions written by the main agent had to repeat the Markdown almost word for word, and saving them kept derailing design sessions. In Claude Code checkouts where a person enables it, an HTML worker started by the Markdown edit now authors the companion with tool-less models, may restructure and paraphrase it, and saves it only after a static check and a separate model review pass. We accept model cost, a commit that waits, and a review that can miss a change of meaning, and we never fall back to the main agent, because readable companions should not depend on its attention.</p>
+</article>
+</main>
+</body>
+</html>

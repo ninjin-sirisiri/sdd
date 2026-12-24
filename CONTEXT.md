@@ -69,6 +69,11 @@ A Target document must be successfully edited before its Agent-authored HTML may
 
 _Avoid_: atomic Markdown/HTML edit, HTML-first edit
 
+**HTML worker**:
+A process started by a Target document edit that authors, checks, and saves its Agent-authored HTML in place of the main agent, in checkouts where a person has enabled it.
+
+_Avoid_: renderer, main agent, HTML subagent
+
 **Behavior eval**:
 A test in which a real agent performs a fixed task and the result is graded against criteria set beforehand, so the pack's behavior can be compared before and after a change.
 
