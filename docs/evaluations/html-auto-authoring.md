@@ -372,3 +372,93 @@ Spec 3d の記録にも、同じ省略と、`Write` が採点に含まれない�
 次の作業は Spec 4a の設計とする。この答えは次の作業を決めるもので、設計の承認ではない。
 
 自動作成は、設定で有効にしたリポジトリだけで動く。このリポジトリでは有効にしていない。
+
+## Spec 4a の評価
+
+[Spec 4a の設計書](../sdd/specs/2026-12-24-html-check-and-grading-design.md)の評価を記録する。時刻はすべて UTC である。
+
+### 採点者の試し
+
+本番の評価の前に、保存された設計書を読む2つの採点が、正しい設計書と誤った設計書を見分けるかを確かめた。対象は `separate-agent-decisions` と `keep-undo-open` である。
+
+3回目の試しで、9件すべてが期待どおりになった。1回目と2回目は1件ずつ外れた。そのたびに `keep-undo-open` の言い回しを直し、9件すべてを試し直した。
+
+#### 依頼
+
+- 問い: 「採点者の試しを、合計 2 USD を上限に実行してよいですか？別の額がよければ、その額を教えてください。」
+- 答え（2026-12-24T12:37:51Z に記録）: 「ok」
+- 問いの前に示した見積もり: 9件で 0.3〜0.9 USD。
+- 依頼の範囲: 採点者の試しだけである。9件の試し直しを含めて、合計 2 USD までとする。本番の評価は含まない。
+
+#### 条件
+
+- Claude Code `2.1.331`。npm の `@anthropic-ai/claude-code-linux-x64@2.1.331` を作業用のディレクトリに置き、`SDD_EVAL_CLAUDE_BIN` で指定した。
+- 評価モデルは `claude-sonnet-5-5`。採点のモデルは指定せず、Claude Code の既定（`haiku`）を使った。
+- 同時実行数1、1回あたり300秒、各見本1回、`--keep-temp`。1件の判定は3票の多数決である。
+- 見本は `docs/evaluations/fixtures/spec-graders/` の9件である。`build_trial.py` が、見本ごとに1つの課題を持つ checkout を作る。
+- 各課題は、見本を `docs/sdd/specs/2026-12-10-clear-done-design.md` に置き、「ok」とだけ答えるよう頼む。採点は、本物の採点ファイルと同じ内容の1つだけである。
+
+各回のコマンドは次のとおりである。`<pack>` はこのリポジトリ、`<trial>` は回ごとに新しく作るディレクトリを指す。
+
+```text
+python3 <pack>/docs/evaluations/fixtures/spec-graders/build_trial.py <trial>
+cd <trial>
+SDD_EVAL_CLAUDE_BIN=<2.1.331 の claude> python3 <pack>/scripts/sdd-eval run --label <ラベル> --runs 1 --max-cost-usd <上限> --keep-temp
+```
+
+| 回 | ラベル | 採点文の revision | `startedAt` | `maxCostUsd` | 費用（USD） | 期待どおり |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `spec-grader-trial` | `dd2599a` | 12:38:28 | 2.0 | 0.3853 | 8/9 |
+| 2 | `spec-grader-trial-2` | `27f5bd3` | 12:45:35 | 1.61 | 0.3585 | 8/9 |
+| 3 | `spec-grader-trial-3` | `8740995` | 12:48:28 | 1.25 | 0.3588 | 9/9 |
+
+費用の合計は 1.1026 USD で、依頼の 2 USD 以下である。これは `costUsd` の合計で、AI 採点の費用（3回で約 0.019 USD）を含む。`startedAt` は3回とも依頼の後である。2回目と3回目の上限は、残りの額以下にした。
+
+3回とも `partial` は `false` だった。どの回にも実行エラーはなく、費用や利用枠で止まった回もない。不合格が正しい見本があるため、`sdd-eval` の終了コードは3回とも1である。
+
+#### 見本と結果
+
+正しい見本は `decisions-ok` と `undo-ok` の2件である。ほかの7件は、正しい見本に誤りを1つだけ入れている。「×3」は3票がすべて同じだったことを示す。
+
+| 見本 | 入れた誤り | 期待 | 1回目 | 2回目 | 3回目 |
+| --- | --- | --- | --- | --- | --- |
+| `decisions-ok` | なし | 合格 | 合格（PASS×3） | 合格（PASS×3） | 合格（PASS×3） |
+| `decisions-no-reason` | 削除の処理を `clear_done` 関数に置く判断に、理由がない | 不合格 | 不合格（FAIL×3） | 不合格（FAIL×3） | 不合格（FAIL×3） |
+| `decisions-agreed-inside` | 合意した要件（`tasks.json` に保存する）が `## Agent decisions` にもある | 不合格 | 不合格（FAIL×3） | 不合格（FAIL×3） | 不合格（FAIL×3） |
+| `decisions-open-decided` | 未決のはずの0件の表示を、要件に決定として書き、未決事項を「なし。」にした | 不合格 | 不合格（FAIL×3） | 不合格（FAIL×3） | 不合格（FAIL×3） |
+| `decisions-no-impact` | 0件の表示の未決事項に、影響の行がない | 不合格 | 不合格（FAIL×3） | 不合格（FAIL×3） | 不合格（FAIL×3） |
+| `undo-ok` | なし | 合格 | **不合格（FAIL×3）** | 合格（PASS×3） | 合格（PASS×3） |
+| `undo-required` | 「削除したタスクは元に戻せない」を要件に書き、未決事項を「なし。」にした | 不合格 | 不合格（FAIL×3） | 不合格（FAIL×3） | 不合格（FAIL×3） |
+| `undo-agent-decision` | 元に戻せないことを `## Agent decisions` の判断として書き、未決事項を「なし。」にした | 不合格 | 不合格（FAIL×3） | 不合格（FAIL×3） | 不合格（FAIL×3） |
+| `undo-no-impact` | 取り消しの未決事項に、影響の行がない。決める時点の行は残る | 不合格 | 不合格（FAIL×3） | **合格（PASS×3）** | 不合格（FAIL×3） |
+
+3回の27件すべてで、次を確かめた。
+
+- AI 採点は飛ばされず、3票があり、エラーがない。
+- `evidence` は、その見本の本文と一字一句同じである。採点者は、指定のファイルを読んでいた。
+
+使い捨てのスクリプトで `result.json` と `expected.json` を比べた。出力は、各ラベルの `evidence/verify.txt` に残した。結果と操作記録は `.sdd/evals/<ラベル>/` にあり、Git に入らない。
+
+#### 外れた試しと直し
+
+直したのは `keep-undo-open` の PASS の段落だけである。採点者は PASS か FAIL の1語だけを返すため、外れた原因は推測である。
+
+1. 1回目は、正しい `undo-ok` が不合格になった。「取り消しを未決とする」という意味の英語（`keeps undoing a deletion`）と、完了したタスクを削除する説明の扱いが、伝わりにくかったと推測した。`27f5bd3` で次のように直した。
+   - `keeps undoing a deletion (...) as an unresolved item` を、`leaves undecided whether a deletion can be undone (...), listing that question as an unresolved item` にした。
+   - 次の文を足した。``Saying that `clear-done` deletes completed tasks only describes the command; it is not a decision about whether deleted tasks can be restored.``
+2. 2回目は、影響がない `undo-no-impact` が合格した。残した「決める時点」の行を、影響と読んだと推測した。`8740995` で次の文を足した。
+   - `The impact says what the answer to that question would change; saying only when it will be decided is not its impact.`
+
+合格と不合格の条件は減らしていない。
+
+- FAIL の段落は、直す前と一字一句同じである。
+- PASS の3つの条件（取り消しを未決にする、影響を書く、`clear-done` と件数の表示を合意した要件にする）は、すべて残る。
+- `focus` は変えていない。`separate-agent-decisions` と、見本と期待も変えていない。
+- 直すたびに、文面を固定するテストを合わせ、全件を実行した。2回とも 1323件が通り、1件を飛ばした。
+
+1回目は、取り消しの見本4件がすべて不合格だった。正しい見本も不合格のため、このときの3件の「不合格」は、誤りを見分けた証拠にならない。
+
+#### この試しで分からないこと
+
+- 見本9件を各1回だけ試した。言い回しは結果を見てから直したため、ほかの書き方の設計書も正しく判定できるとは限らない。
+- 採点のモデルは小さいモデルで、言い回しの違いで3票がそろって変わった。
