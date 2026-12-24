@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -11,7 +13,7 @@ import sys
 import pytest
 
 from gitutil import git, init_repo
-from sddlib.html_docs import expected_headings
+from sddlib.html_docs import _git_show, expected_headings
 from sddlib.html_host_api import policy_identity
 from sddlib.html_policy import (
     PolicyInputError,
@@ -471,6 +473,46 @@ def test_check_staged_allows_a_pair_rename_and_pair_delete(tmp_path: Path) -> No
 
     assert process.returncode == 0
     assert result(process)["decision"] == "allow"
+
+
+def test_absent_git_objects_are_recognized_when_git_is_translated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_git = shutil.which("git")
+    assert real_git is not None
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_git = fake_bin / "git"
+    # Stands in for a translated git, so no installed translation is needed.
+    fake_git.write_text(
+        "#!/bin/sh\n"
+        f"if [ \"${{LC_ALL:-}}\" = C ]; then exec {shlex.quote(real_git)} \"$@\"; fi\n"
+        f"{shlex.quote(real_git)} \"$@\" 2>/dev/null\n"
+        "status=$?\n"
+        "[ $status -eq 0 ] || echo '致命的: パスは存在しません' >&2\n"
+        "exit $status\n",
+        encoding="utf-8",
+    )
+    fake_git.chmod(0o755)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    init_repo(repo)
+    source, companion = copy_fixture(repo, "adr", "0001-use-postgres")
+    commit_all(repo, "base")
+    source.rename(source.with_name("0002-use-postgres.md"))
+    companion.rename(companion.with_name("0002-use-postgres.html"))
+    (repo / "日本語.md").write_text("本文\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    monkeypatch.setenv("PATH", str(fake_bin), prepend=os.pathsep)
+    monkeypatch.setenv("LC_ALL", "ja_JP.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "ja")
+
+    process = run_cli(repo, "check", "--staged")
+
+    assert process.returncode == 0, process.stdout
+    assert result(process)["decision"] == "allow"
+    assert _git_show(repo, ":日本語.md") == "本文\n".encode()
+    assert _git_show(repo, ":存在しない.md") is None
 
 
 def test_check_staged_validates_the_destination_of_a_pair_rename(tmp_path: Path) -> None:
