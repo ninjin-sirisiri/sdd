@@ -99,10 +99,19 @@ if role == "author":
     data["result"] = step.get("result", auto_body())
 else:
     ids = re.search(r"^確認する番号: (.*)$", prompt, re.M)[1].split(", ")
+    omit = set(step.get("omit", []))
+    for unit in step.get("omit_once", []):  # only the first time it is asked
+        if unit in ids:
+            try:
+                os.close(os.open(box / f"omitted-{unit}", os.O_CREAT | os.O_EXCL))
+                omit.add(unit)
+            except FileExistsError:
+                pass
+    kept = [unit for unit in ids[: len(ids) - step.get("drop", 0)] if unit not in omit]
     data["result"] = step.get("result", "")
     if not step.get("no_output"):
         data["structured_output"] = {
-            "checked": ids[: len(ids) - step.get("drop", 0)] + step.get("extra", []),
+            "checked": step.get("checked", kept + step.get("extra", [])),
             "problems": step.get("problems", []),
         }
 print(json.dumps(data))
@@ -353,17 +362,6 @@ def test_problems_go_into_the_next_input_and_the_fixed_output_is_saved(repo, fak
     assert saved_digest(repo) == digest(SOURCE)
 
 
-# AC-05
-def test_an_unfinished_check_is_repeated_on_the_same_page(repo, fake):
-    fake.plan(checker=[{"drop": 2}])
-
-    assert html_worker.author(target(repo)).status == "saved"
-
-    assert len(fake.calls("author")) == 1
-    first, second = fake.calls("checker")
-    assert first["stdin"] == second["stdin"]
-
-
 def test_the_previous_authored_page_is_given_to_the_author(repo, fake):
     flow = {"title": "保存の流れ", "boxes": [{"id": "a", "text": "受け取る", "src": ["u3"]},
             {"id": "b", "text": "保存する", "src": ["u4"]}],
@@ -461,11 +459,16 @@ def test_a_page_whose_checker_lists_headings_is_saved_at_the_first_round(repo, f
 )
 def test_a_missing_or_unsent_number_still_leaves_the_check_incomplete(repo, fake, step):
     page = _checked_page(repo)
-    fake.plan(checker=[step])
+    fake.plan(checker_default=step)
 
     report = html_worker.check_page(SOURCE.encode(), page)
 
     assert not report.complete and not report.passed
+    assert (report.calls, report.reasks) == (3, 2)
+    # A reply with a number never sent confirms nothing; otherwise only the
+    # number left out stays unchecked.
+    assert report.unchecked == (("u6",) if "drop" in step else report.expected)
+    assert report.checked == tuple(u for u in report.expected if u not in report.unchecked)
 
 
 @pytest.mark.parametrize("unit", ["見出し: 要点", "u99", ""])
@@ -537,6 +540,241 @@ def test_the_checker_sees_tables_headings_and_figures(repo, fake):
     assert "表の題: 上限の一覧 ／ 列見出し: 名前 | 上限" in prompt
     assert "- 見出し: 要点" in prompt and "甲 → 乙" in prompt
     assert "[図の文字] 甲" in prompt
+
+
+# ---------------------------------------------------------------------------
+# Re-asking about the items a reply left out
+
+# 41 items, so u1-u35 and u36-u41 are checked by separate calls.
+TWO_GROUPS = "# 多い\n\n" + "".join(f"- 項目{n}。\n" for n in range(1, 41))
+ALL_SIX = ["u1", "u2", "u3", "u4", "u5", "u6"]
+
+
+def asked(call: dict) -> list[str]:
+    return call["stdin"].split("\n確認する番号: ")[1].split("\n")[0].split(", ")
+
+
+def share(call: dict) -> float:
+    return float(call["argv"][call["argv"].index("--max-budget-usd") + 1])
+
+
+# Spec 4a AC-01
+def test_only_the_items_left_out_are_asked_again(repo, fake):
+    (repo / SPEC).write_text(TWO_GROUPS)
+    fake.plan(checker_default={"omit_once": ["u40"]})
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    assert len(fake.calls("author")) == 1
+    first, second, third = sorted(fake.calls("checker"), key=lambda call: call["number"])
+    assert sorted(len(asked(call)) for call in (first, second)) == [6, 35]
+    assert asked(third) == ["u40"]
+    assert "### u40\n原文: 項目39。\nHTML: 項目39。" in third["stdin"]
+    assert third["stdin"].count("### u") == 1 and "項目38。" not in third["stdin"]
+    [record] = records(repo)
+    assert (record["checkerCalls"], record["costUSD"]) == (3, 0.04)
+
+
+def test_the_report_totals_the_re_asks(repo, fake):
+    page = _checked_page(repo)
+    fake.plan(checker=[{"drop": 2, "cost": 0.02}, {"drop": 1, "cost": 0.03}])
+
+    report = html_worker.check_page(SOURCE.encode(), page)
+
+    assert [asked(call) for call in fake.calls("checker")] == [ALL_SIX, ["u5", "u6"], ["u6"]]
+    assert report.passed and (report.checked, report.unchecked) == (tuple(ALL_SIX), ())
+    assert (report.calls, report.reasks, report.error) == (3, 2, "")
+    assert report.cost_usd == pytest.approx(0.06) and report.charged_usd == report.cost_usd
+
+
+@pytest.mark.parametrize(
+    "omitted, shown, hidden",
+    [
+        ("u2", ["- 見出し: 要点", "- 表の題: 上限の一覧", "u3: "], ["甲 → 乙", "### u3"]),
+        ("u3", ["甲 → 乙", "u2: "], ["- 見出し: 要点", "### u2"]),
+    ],
+    ids=["with-its-headings", "without-another-items-headings"],
+)
+def test_a_re_ask_carries_what_belongs_to_the_item(repo, fake, omitted, shown, hidden):
+    source = "# 表\n\n| 名前 | 上限 |\n| --- | --- |\n| 甲 | 3 |\n"
+    body = "\n".join([
+        '<h1 data-src="u1">表</h1>', "<h2>要点</h2>",
+        "<table><caption>上限の一覧</caption>",
+        '<thead><tr data-src="u2"><th scope="col">名前</th><th scope="col">上限</th></tr></thead>',
+        '<tbody><tr data-src="u3"><td>甲</td><td>3</td></tr></tbody></table>',
+        '<sdd-flow>{"title": "図の題", "boxes": [{"id": "a", "text": "甲", "src": ["u3"]},'
+        ' {"id": "b", "text": "乙", "src": ["u2"]}], "arrows": [{"from": "a", "to": "b"}]}</sdd-flow>',
+    ])
+    (repo / SPEC).write_text(source)
+    fake.plan(author=[{"result": body}], checker=[{"omit": [omitted]}])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    _first, again = (call["stdin"] for call in fake.calls("checker"))
+    assert f"確認する番号: {omitted}\n" in again and f"### {omitted}\n原文: " in again
+    assert "表の題: 上限の一覧 ／ 列見出し: 名前 | 上限" in again
+    assert "### 参考" in again
+    for text in shown:
+        assert text in again
+    for text in hidden:
+        assert text not in again
+
+
+# Spec 4a AC-02
+def test_a_page_is_asked_about_at_most_three_times_and_then_fails(repo, fake):
+    (repo / SPEC).write_text(TWO_GROUPS)
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker_default={"omit": ["u2", "u40"]})
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", "check-incomplete"), outcome.message
+    assert "The check covered 39 of 41 items." in outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("author")) == 1
+    calls = [asked(call) for call in fake.calls("checker")]
+    assert sorted(len(ids) for ids in calls) == [1, 1, 1, 1, 6, 35]
+    assert sorted(ids for ids in calls if len(ids) == 1) == [["u2"], ["u2"], ["u40"], ["u40"]]
+
+
+# Spec 4a AC-03
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"raw": "{broken"},
+        {"subtype": "error_max_turns", "is_error": True},
+        {"no_output": True},
+        {"extra": ["u99"]},
+        {"checked": "u1, u2, u3, u4, u5, u6"},
+        {"problems": "none"},
+    ],
+    ids=["broken-json", "ended-early", "no-structured-output", "unsent-number",
+         "checked-not-a-list", "problems-not-a-list"],
+)
+def test_an_unusable_reply_is_asked_again_in_full(repo, fake, step):
+    fake.plan(checker=[step])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    assert len(fake.calls("author")) == 1
+    first, second = fake.calls("checker")
+    assert asked(second) == ALL_SIX
+    assert second["stdin"] == first["stdin"]
+
+
+# Spec 4a AC-04
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [{"drop": 2, "problems": [PROBLEM]}],
+        [{"drop": 2}, {"problems": [PROBLEM]}],
+        [{"subtype": "error_max_turns", "is_error": True, "problems": [PROBLEM]}],
+        [{"extra": ["u99"], "problems": [PROBLEM]}],
+    ],
+    ids=["first-ask", "re-ask", "ended-early", "unsent-number"],
+)
+def test_a_problem_from_any_ask_rewrites_the_page_and_checks_all_of_it(repo, fake, steps):
+    fake.plan(checker=steps)
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    _first, second = fake.calls("author")
+    assert f"u2 (changed): {PROBLEM['detail']}" in second["stdin"]
+    checks = fake.calls("checker")
+    assert len(checks) == len(steps) + 1  # the problem is not asked about again
+    assert asked(checks[-1]) == ALL_SIX and checks[-1]["start"] > second["start"]
+
+
+# Spec 4a AC-05
+def test_re_asks_stop_at_the_cost_limit(repo, fake):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker_default={"drop": 1, "cost": 1.0})
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", "cost"), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("author")) == 1
+    assert [share(call) for call in fake.calls("checker")] == [0.995, 0.495]
+
+
+def test_unreported_re_asks_are_charged_their_share(repo, fake):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker_default={"raw": "{broken"})
+
+    assert html_worker.author(target(repo)).reason == "check-incomplete"
+
+    shares = [share(call) for call in fake.calls("checker")]
+    assert shares == [0.995, 0.4975, 0.2487]
+    assert sum(shares) <= 2 - 0.01
+    assert records(repo)[-1]["unreportedCostCalls"] == 3
+
+
+def test_a_re_ask_stops_at_the_time_limit(repo, fake, scratch, monkeypatch):
+    monkeypatch.setattr(html_worker, "LIMITS", html_worker.Limits(**{**FAST, "creation": 3.0}))
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker=[{"drop": 1}], checker_default={"sleep": 30})
+    began = time.monotonic()
+
+    outcome = html_worker.author(target(repo))
+
+    assert time.monotonic() - began < 8
+    assert (outcome.status, outcome.reason) == ("failed", "time"), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert [call["end"] is None for call in fake.calls("checker")] == [False, True]
+    until(lambda: not any(alive(call["pid"]) for call in fake.calls()), 5)
+    assert list(scratch.iterdir()) == []
+    [record] = records(repo)
+    # The ask that returned is still counted.
+    assert (record["checkerCalls"], record["costUSD"]) == (1, 0.02)
+
+
+@pytest.mark.parametrize(
+    "last, reason", [(None, "attempts"), ({"drop": 1}, "check-incomplete")],
+    ids=["problem-on-the-last-page", "left-out-on-the-last-page"],
+)
+def test_rewrites_and_re_asks_together_stay_within_three_attempts(repo, fake, last, reason):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    page = [{"drop": 1}, {"problems": [PROBLEM]}]
+    steps = page * 3 if last is None else page * 2 + [last] * 3
+    fake.plan(checker=steps, checker_default={"drop": 1})
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", reason), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("author")) == 3
+    assert len(fake.calls("checker")) == len(steps)
+
+
+@pytest.mark.parametrize(
+    "step, reason",
+    [
+        ({"is_error": True, "result": "You've hit your limit"}, "usage-limit"),
+        ({"is_error": True, "result": "broken"}, "claude-error"),
+        ({"subtype": "error_max_budget_usd", "is_error": True}, "cost"),
+    ],
+    ids=["usage-limit", "claude-error", "cli-budget"],
+)
+def test_some_errors_end_the_check_without_another_ask(repo, fake, step, reason):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker=[{"drop": 1}, step])
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", reason), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("checker")) == 2
+
+
+def test_a_page_of_a_changed_source_is_not_asked_about_again(repo, fake):
+    changed = SOURCE + "\n確認中に足した段落。\n"
+    fake.plan(checker=[{"drop": 1, "write": [str(repo / SPEC), changed]}])
+
+    assert finish(spawn("on_edit", repo))[0] == "saved"
+
+    assert saved_digest(repo) == digest(changed)
+    assert [asked(call) for call in fake.calls("checker")] == [ALL_SIX, [*ALL_SIX, "u7"]]
 
 
 # ---------------------------------------------------------------------------

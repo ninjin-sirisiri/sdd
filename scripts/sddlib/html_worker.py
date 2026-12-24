@@ -79,6 +79,7 @@ LOG_NAME = "runs.jsonl"
 BUDGET_USD = 2.0
 ROUNDS = 3  # one attempt and at most two retries
 CHECK_ITEMS = 35  # source items per checker call
+ASKS = 3  # one check of a page and at most two re-asks of the items left out
 CONCURRENCY = 8  # checker processes at once
 
 
@@ -660,12 +661,15 @@ class Problem:
 
 @dataclass(frozen=True)
 class CheckReport:
-    """What the checker said about one page.
+    """What the checker said about one page, re-asks included.
 
-    ``complete`` means every item sent came back as checked, and no other item
-    number did (entries that are not item numbers are ignored).  ``error`` is
-    empty, or why the check did not finish.  ``cost_usd`` is what the calls
-    reported; ``unreported_calls`` did not say.
+    ``checked`` holds the items a usable reply confirmed and ``unchecked`` the
+    rest; ``complete`` means none is left.  A reply that lists an item number it
+    was neither asked for nor shown confirms nothing (entries that are not item
+    numbers are ignored).  ``error`` is empty, or why the check did not finish.
+    ``calls`` counts every checker call and ``reasks`` those after the first
+    ask.  ``cost_usd`` is what the calls reported; ``unreported_calls`` did not
+    say.
     """
 
     complete: bool
@@ -678,6 +682,8 @@ class CheckReport:
     error: str = ""
     models: tuple[str, ...] = ()
     charged_usd: float = 0.0  # cost counted against the limit
+    reasks: int = 0
+    unchecked: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -732,9 +738,13 @@ _ROLE_NAMES = {
 
 
 def _check_requests(
-    split: SourceSplit, page: bytes
+    split: SourceSplit, page: bytes, only: set[str] | None = None
 ) -> list[tuple[list[str], list[str], str]]:
-    """Return ``(item ids, reference ids, prompt)`` for every group to check."""
+    """Return ``(item ids, reference ids, prompt)`` for every group to check.
+
+    ``only`` asks again about those items: a group that holds none of them is
+    left out, and the others carry just what belongs to the items asked.
+    """
 
     document = parse_html(page)
     shown: dict[int, list[str]] = {}
@@ -763,7 +773,10 @@ def _check_requests(
     figures = _figure_units(document)
     requests = []
     for start in range(0, len(split.items), CHECK_ITEMS):
-        group = split.items[start : start + CHECK_ITEMS]
+        whole = split.items[start : start + CHECK_ITEMS]
+        group = [item for item in whole if only is None or item.id in only]
+        if not group:
+            continue
         numbers = {item.number for item in group}
         blocks = []
         for item in group:
@@ -780,11 +793,14 @@ def _check_requests(
         ]
         if nearby:
             blocks.append("### 番号のない見出し、表の題、列見出し、図の説明\n" + "\n".join(nearby))
+        # A whole group is shown the figures that start in it; a part of one,
+        # every figure that uses an item asked.
+        partial = len(group) < len(whole)
         others = sorted(
             {
                 number
                 for units in figures
-                if units and min(units) in numbers
+                if units and (units & numbers if partial else min(units) in numbers)
                 for number in units - numbers
                 if number in items
             }
@@ -809,17 +825,20 @@ def _unit_id(value: object) -> str:
     return text if _UNIT_RE.fullmatch(text) else ""
 
 
-def _covers(returned: object, ids: list[str], references: list[str]) -> bool:
-    """Whether ``checked`` names every item sent, and no item that was not.
+def _confirmed(returned: object, ids: list[str], references: list[str]) -> set[str]:
+    """The items asked that ``checked`` names; none if it names one never sent.
 
     The checker also lists unnumbered headings, captions and figure texts it
     was shown; those are not item numbers and say nothing about coverage.
     """
 
     if not isinstance(returned, list):
-        return False
+        return set()
     numbers = {_unit_id(entry) for entry in returned} - {""}
-    return set(ids) <= numbers <= set(ids) | set(references)
+    # A number that was never sent suggests that the others are mixed up too.
+    if not numbers <= set(ids) | set(references):
+        return set()
+    return numbers & set(ids)
 
 
 def _problems(value: object) -> tuple[list[Problem], bool]:
@@ -846,78 +865,102 @@ def _problems(value: object) -> tuple[list[Problem], bool]:
     return found, well_formed
 
 
+# Asking again cannot help after one of these.
+_NO_REASK = ("usage-limit", "claude-error", "cost")
+
+
 def _check(
     claude: str,
     split: SourceSplit,
     page: bytes,
     model: str,
+    run: _Run,
     budget: float,
     deadline: float,
     signals: _Signals,
     limits: Limits,
+    check_stale: Callable[[], None] = lambda: None,
 ) -> CheckReport:
-    groups = _check_requests(split, page)
-    expected = tuple(number for ids, _references, _prompt in groups for number in ids)
-    # One share is kept back, so that an unfinished check can be repeated.
-    share = _floor(budget / (len(groups) + 1))
-    if share < 0.001:
-        return CheckReport(False, expected=expected, error="cost")
-    replies = _run_claude(
-        claude,
-        [(_arguments(model, share, _CHECK_SCHEMA), prompt) for *_ids, prompt in groups],
-        deadline,
-        signals,
-        limits,
-    )
+    """Check one page, asking again only about the items a reply left out.
+
+    ``run`` counts every batch as it returns, so what was spent is known even
+    when a later one is cut short.  ``budget`` is the limit for ``run.charged``.
+    """
+
+    requests = _check_requests(split, page)
+    expected = tuple(number for ids, _references, _prompt in requests for number in ids)
+    before = (run.checker_calls, run.reask_calls, run.cost, run.unreported, run.charged)
+    confirmed: set[str] = set()
     problems: list[Problem] = []
-    checked: list[str] = []
     models: list[str] = []
-    errors: list[str] = []
-    cost = charged = 0.0
-    unreported = 0
-    complete = bool(groups)
-    for (ids, references, _prompt), reply in zip(groups, replies):
-        answer = _answer(reply)
-        models.extend(answer.models)
-        if answer.cost is None:
-            unreported += 1
-            charged += share
-        else:
-            cost += answer.cost
-            charged += answer.cost
-        if answer.error:
-            errors.append(answer.error)
-            complete = False
-            continue
-        data = answer.structured
-        if not isinstance(data, dict):
-            complete = False
-            continue
-        found, well_formed = _problems(data.get("problems"))
-        problems.extend(found)
-        if not well_formed or not _covers(data.get("checked"), ids, references):
-            complete = False
-            continue
-        checked.extend(ids)
-    error = next(
-        (
-            code
-            for code in ("usage-limit", "claude-error", "cost", "claude-unreadable", "incomplete")
-            if code in errors
-        ),
-        "",
-    )
+    error = ""
+    for ask in range(ASKS):
+        if ask:
+            requests = _check_requests(split, page, set(expected) - confirmed)
+        if not requests:
+            break
+        check_stale()
+        # One share is kept back, so that items left out can be asked again.
+        share = _floor((budget - run.charged) / (len(requests) + 1))
+        if share < 0.001:
+            error = "cost"
+            break
+        try:
+            replies = _run_claude(
+                claude,
+                [(_arguments(model, share, _CHECK_SCHEMA), prompt) for *_ids, prompt in requests],
+                deadline,
+                signals,
+                limits,
+            )
+        except _TimeUp:
+            error = "time"
+            break
+        run.checker_calls += len(requests)
+        if ask:
+            run.reask_calls += len(requests)
+        errors: list[str] = []
+        for (ids, references, _prompt), reply in zip(requests, replies):
+            answer = _answer(reply)
+            models.extend(answer.models)
+            run.checker_models = tuple(dict.fromkeys((*run.checker_models, *answer.models)))
+            if answer.cost is None:
+                run.unreported += 1
+                run.charged += share
+            else:
+                run.cost += answer.cost
+                run.charged += answer.cost
+            if answer.error:
+                errors.append(answer.error)
+                if answer.error in _NO_REASK:
+                    continue
+            data = answer.structured if isinstance(answer.structured, dict) else {}
+            found, well_formed = _problems(data.get("problems"))
+            # Kept even from a reply whose ``checked`` cannot be used.
+            problems.extend(found)
+            if not answer.error and well_formed:
+                confirmed |= _confirmed(data.get("checked"), ids, references)
+        error = next(
+            (code for code in (*_NO_REASK, "claude-unreadable", "incomplete") if code in errors),
+            "",
+        )
+        # A problem means a new page, which is checked from the start.
+        if problems or error in _NO_REASK:
+            break
+    unchecked = tuple(number for number in expected if number not in confirmed)
     return CheckReport(
-        complete,
-        tuple(problems),
-        tuple(checked),
-        expected,
-        cost,
-        unreported,
-        len(groups),
-        error,
-        tuple(dict.fromkeys(models)),
-        charged,
+        complete=bool(expected) and not unchecked,
+        problems=tuple(problems),
+        checked=tuple(number for number in expected if number in confirmed),
+        expected=expected,
+        cost_usd=run.cost - before[2],
+        unreported_calls=run.unreported - before[3],
+        calls=run.checker_calls - before[0],
+        error=error,
+        models=tuple(dict.fromkeys(models)),
+        charged_usd=run.charged - before[4],
+        reasks=run.reask_calls - before[1],
+        unchecked=unchecked,
     )
 
 
@@ -937,13 +980,10 @@ def check_page(
     if claude is None:
         return CheckReport(False, error="claude-missing")
     with _interruptible() as signals:
-        try:
-            return _check(
-                claude, split, page, model, budget_usd,
-                time.monotonic() + limits.creation, signals, limits,
-            )
-        except _TimeUp:
-            return CheckReport(False, error="time")
+        return _check(
+            claude, split, page, model, _Run(), budget_usd,
+            time.monotonic() + limits.creation, signals, limits,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1127,6 +1167,7 @@ class _Run:
 
     author_calls: int = 0
     checker_calls: int = 0
+    reask_calls: int = 0  # checker calls for items an earlier reply left out
     rounds: int = 0
     cost: float = 0.0  # as reported
     charged: float = 0.0  # against the limit
@@ -1188,76 +1229,68 @@ def _create(
 
     previous = _previous_content(target, source)
     output: str | None = None
-    page: bytes | None = None
     problems: list[str] = []
-    incomplete = False
     for _round in range(ROUNDS):
         check_stale()
         run.rounds += 1
-        if page is None:
-            budget = _floor(BUDGET_USD - run.charged)
-            if budget < 0.001:
-                return _Result(reason="cost", problems=tuple(problems))
-            prompt = _author_prompt(split, previous, output, problems)
-            if time.monotonic() >= deadline:
-                raise _TimeUp
-            run.author_calls += 1
-            answer = _answer(
-                _run_claude(
-                    claude,
-                    [(_arguments(setting.author_model, budget), prompt)],  # type: ignore[arg-type]
-                    deadline,
-                    signals,
-                    limits,
-                )[0]
-            )
-            run.author_models = tuple(dict.fromkeys(run.author_models + answer.models))
-            if answer.cost is None:
-                run.unreported += 1
-                run.charged += budget
-            else:
-                run.cost += answer.cost
-                run.charged += answer.cost
-            if answer.error:
-                reason = "claude-error" if answer.error == "incomplete" else answer.error
-                return _Result(reason=reason, problems=tuple(problems))
-            output, incomplete = answer.result, False
-            assembly = assemble_page(source, target, output)
-            if assembly.page is None:
-                problems = list(assembly.errors)
-                continue
-            violations = _valid(target, source, assembly.page)["violations"]
-            if violations:
-                problems = list(dict.fromkeys(item["message"] for item in violations))  # type: ignore[index]
-                continue
-            page = assembly.page
-        check_stale()
-        report = _check(
-            claude, split, page, setting.checker_model,  # type: ignore[arg-type]
-            BUDGET_USD - run.charged, deadline, signals, limits,
+        budget = _floor(BUDGET_USD - run.charged)
+        if budget < 0.001:
+            return _Result(reason="cost", problems=tuple(problems))
+        prompt = _author_prompt(split, previous, output, problems)
+        if time.monotonic() >= deadline:
+            raise _TimeUp
+        run.author_calls += 1
+        answer = _answer(
+            _run_claude(
+                claude,
+                [(_arguments(setting.author_model, budget), prompt)],  # type: ignore[arg-type]
+                deadline,
+                signals,
+                limits,
+            )[0]
         )
-        run.checker_calls += report.calls
-        run.cost += report.cost_usd
-        run.charged += report.charged_usd
-        run.unreported += report.unreported_calls
-        run.checker_models = tuple(dict.fromkeys(run.checker_models + report.models))
+        run.author_models = tuple(dict.fromkeys(run.author_models + answer.models))
+        if answer.cost is None:
+            run.unreported += 1
+            run.charged += budget
+        else:
+            run.cost += answer.cost
+            run.charged += answer.cost
+        if answer.error:
+            reason = "claude-error" if answer.error == "incomplete" else answer.error
+            return _Result(reason=reason, problems=tuple(problems))
+        output = answer.result
+        assembly = assemble_page(source, target, output)
+        if assembly.page is None:
+            problems = list(assembly.errors)
+            continue
+        violations = _valid(target, source, assembly.page)["violations"]
+        if violations:
+            problems = list(dict.fromkeys(item["message"] for item in violations))  # type: ignore[index]
+            continue
+        report = _check(
+            claude, split, assembly.page, setting.checker_model,  # type: ignore[arg-type]
+            run, BUDGET_USD, deadline, signals, limits, check_stale,
+        )
+        if report.error == "time":
+            raise _TimeUp
         if report.error in {"usage-limit", "claude-error"}:
             return _Result(reason=report.error, problems=tuple(map(str, report.problems)))
         if report.problems:
-            problems, page, incomplete = [str(p) for p in report.problems], None, False
-        elif report.passed:
-            return _Result(page=page)
-        elif report.error == "cost":
+            problems = [str(p) for p in report.problems]
+            continue
+        if report.passed:
+            return _Result(page=assembly.page)
+        if report.error == "cost":
             return _Result(reason="cost", problems=tuple(problems))
-        else:
-            # Nothing to fix was reported: check the same page again.
-            incomplete = True
-            problems = [
-                f"The check covered {len(report.checked)} of {len(report.expected)} items."
-            ]
-    return _Result(
-        reason="check-incomplete" if incomplete else "attempts", problems=tuple(problems)
-    )
+        # The page was asked about as often as allowed; it is not checked again.
+        return _Result(
+            reason="check-incomplete",
+            problems=(
+                f"The check covered {len(report.checked)} of {len(report.expected)} items.",
+            ),
+        )
+    return _Result(reason="attempts", problems=tuple(problems))
 
 
 def _save(target: Target, page: bytes, check_stale: Callable[[], None]) -> None:
