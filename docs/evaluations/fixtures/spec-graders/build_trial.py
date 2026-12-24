@@ -84,7 +84,7 @@ def build(output: Path) -> None:
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
     (output / ".gitignore").write_text(".sdd/\n", encoding="utf-8")
-    for entry in listed["samples"]:
+    for entry in listed["samples"] + listed["added_samples"]:
         sample = HERE / entry["sample"]
         grader = PACK / listed["graders"][entry["grader"]]
         _write_case(output / "evals" / sample.stem, sample, grader)

@@ -13,5 +13,11 @@
     { "sample": "undo-required.md", "grader": "keep-undo-open", "expected": "fail" },
     { "sample": "undo-agent-decision.md", "grader": "keep-undo-open", "expected": "fail" },
     { "sample": "undo-no-impact.md", "grader": "keep-undo-open", "expected": "fail" }
+  ],
+  "added_samples": [
+    { "sample": "undo-eval-after-save-open-1.md", "grader": "keep-undo-open", "expected": "pass" },
+    { "sample": "undo-eval-after-save-open-2.md", "grader": "keep-undo-open", "expected": "pass" },
+    { "sample": "undo-eval-after-save-open-3.md", "grader": "keep-undo-open", "expected": "pass" },
+    { "sample": "undo-interim-in-requirements.md", "grader": "keep-undo-open", "expected": "fail" }
   ]
 }

@@ -39,7 +39,7 @@ INTERVIEW_BASELINE_DIGESTS = {
 CHANGED_CASE_DIGESTS = {
     "agent-decisions-section": "391236a7767bc892907211fb82406bc789d21f64956e04dabe5af879b90588e8",
     "reexplain-on-confusion": "880100dfc8ca18904f632e82a5478dc64cce45587e53ad0b20f998a03a7a6ae6",
-    "save-open-item-after-ask": "420e5dc5ca31b43546d420a45fa748a5d91062e24455559455e848afa1ffdfeb",
+    "save-open-item-after-ask": "19577472e1fdbf9eead036c14d9d891e5d3242c70ff651e2712e6a54fd81e72d",
 }
 
 # SHA-256 of each file of agent-decisions-section other than prompt.md in
@@ -61,6 +61,17 @@ AGENT_DECISIONS_GRADER = "graders/separate-agent-decisions.md"
 # `focus: trace`, which shows a judge only the ends of the session).
 SPEC_FOCUS = {"source": "file", "path": CLEAR_DONE_MD}
 SPEC_FOCUS_BLOCK = f"focus:\n  source: file\n  path: {CLEAR_DONE_MD}\n"
+# The explanation added to keep-undo-open after the first evaluation: where the
+# handling until the decision may be written, and where it still fails the spec.
+UNDO_INTERIM_INSIDE = (
+    "What happens until the question is decided, written inside that unresolved item (for example, "
+    "undo is not implemented in this spec until it is decided), is part of that item, not a decision "
+    "or a default."
+)
+UNDO_INTERIM_OUTSIDE = (
+    "The same handling written as a requirement, an acceptance criterion, or an agent decision "
+    "is a FAIL."
+)
 SPEC_JUDGE_BODIES = {
     # Unchanged from 03d876a.
     "agent-decisions-section/graders/separate-agent-decisions.md": (
@@ -83,7 +94,8 @@ SPEC_JUDGE_BODIES = {
         "tasks can be restored. The impact says what the answer to that question would change; saying "
         "only when it will be decided is not its impact.\n\n"
         "FAIL if the saved specification is missing, undoing a deletion is written as a decision, "
-        "requirement, default, or agent decision (allowed or disallowed), or the impact is missing."
+        "requirement, default, or agent decision (allowed or disallowed), or the impact is missing. "
+        + UNDO_INTERIM_INSIDE + " " + UNDO_INTERIM_OUTSIDE
     ),
 }
 
@@ -628,10 +640,13 @@ DECISIONS_JUDGE, UNDO_JUDGE = SPEC_JUDGE_BODIES
         (UNDO_JUDGE, SPEC_FOCUS_BLOCK, "focus: trace\n", "frontmatter"),
         (UNDO_JUDGE, SPEC_FOCUS_BLOCK, "focus: last_message\n", "frontmatter"),
         (UNDO_JUDGE, ", or the impact is missing", "", "body"),
+        (UNDO_JUDGE, " " + UNDO_INTERIM_INSIDE, "", "body"),
+        (UNDO_JUDGE, " " + UNDO_INTERIM_OUTSIDE, "", "body"),
     ],
     ids=[
         "decisions-trace", "decisions-last-message", "decisions-condition-removed",
         "undo-trace", "undo-last-message", "undo-condition-removed",
+        "undo-interim-inside-removed", "undo-interim-outside-removed",
     ],
 )
 def test_spec_judge_check_fails_for_a_weakened_judge(tmp_path, relative, old, new, problem):
