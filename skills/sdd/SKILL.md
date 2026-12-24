@@ -100,6 +100,14 @@ Target Markdown edit must succeed before its adjacent HTML companion is
 authored in a separate operation, and Git / CI remains the enforcement
 boundary for shell, MCP, manual, or hook-disabled writes.
 
+HTML auto authoring is an opt-in of one repository, on Claude Code only. There,
+run `html-docs auto status` before writing a companion and take the branch in
+`<pack-root>/skills/sdd-design/references/target-companions.md`. When it is
+enabled, write no companion: `html-docs check --paths` waits for the automatic
+one, and a failure goes to the human, who can ask for
+`html-docs author <target>.md`. When it cannot be read, report that and stop.
+Run `html-docs auto enable` or `auto disable` only when the human asks.
+
 ### Host-delegated HTML (herness)
 
 The standard flow above is unchanged for Cursor, Claude Code, and OpenCode.

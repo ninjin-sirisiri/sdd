@@ -32,7 +32,10 @@ contract details. Do not create placeholder individual spec files.
 Write `docs/sdd/specs/YYYY-MM-DD-<topic>-roadmap.md`. Before writing, present the
 overall goal, completion criteria, non-goals, split, and order, and get explicit
 confirmation (see Confirm before saving). It uses the existing spec Target
-category, not a new synchronization category. After the Markdown edit,
+category, not a new synchronization category. First take the `auto status`
+branch in `<pack-root>/skills/sdd-design/references/target-companions.md`; with
+auto authoring enabled, do not author the HTML, only run the check as described
+there. Otherwise, after the Markdown edit,
 author the adjacent `.html` in a separate native file-edit operation with the
 current source digest, following Target companions. Validate from the consuming
 repository:

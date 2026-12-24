@@ -4,6 +4,8 @@ Read from `skills/sdd-design/SKILL.md` sections "CONTEXT.md" and "ADRs". SKILL.m
 
 Format files are `<pack-root>/docs/formats/context.md` and `<pack-root>/docs/formats/adr.md`.
 
+Before authoring either HTML companion below, take the `auto status` branch in `<pack-root>/skills/sdd-design/references/target-companions.md`. With auto authoring enabled, do not author it; only run the check as described there.
+
 When a term resolves, write it immediately using the template at `<pack-root>/docs/formats/context.md`. Then author the adjacent `CONTEXT.html` in the separate operation described above and validate it with:
 
 ```text

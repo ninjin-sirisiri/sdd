@@ -2,9 +2,9 @@
 
 Skill pack for spec-driven development on Cursor, Claude Code, and OpenCode.
 
-Markdown remains the source of truth. A Target document has a separately authored Agent-authored HTML companion beside it. Install this repository as a whole pack; do not copy a single `SKILL.md`.
+Markdown remains the source of truth. A Target document has an HTML companion beside it. Install this repository as a whole pack; do not copy a single `SKILL.md`.
 
-There is no automatic HTML generation or repair. The agent owns the companion's semantic structure and visual hierarchy, while the shared stylesheet owns presentation. Companions are static, safe to open locally, and are not a place to embed scripts.
+By default there is no automatic HTML generation or repair: the agent authors each companion in a separate operation. On Claude Code, a repository can opt in to [HTML auto authoring](#html-auto-authoring) instead. The author of a companion owns its semantic structure and visual hierarchy, while the shared stylesheet owns presentation. Companions are static, safe to open locally, and are not a place to embed scripts.
 
 Python 3.11+ is required for `scripts/`. `gh` is required only for finish options 2 and 4.
 
@@ -25,7 +25,7 @@ Every Agent-authored HTML companion records the exact current Canonical Markdown
 <meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">
 ```
 
-The digest covers the exact Markdown bytes, including line endings, trailing whitespace, and the final newline. Each companion must also have a language-specific `html` element, UTF-8 charset, viewport, title, restrictive CSP, one shared CSS link, a leading skip link, a document-kind `header`, and a focusable `main`. Preserve source facts, visible content, headings, code, lists, tables, links, and reading order. Use only static semantic HTML and same-repository resources.
+The digest covers the exact Markdown bytes, including line endings, trailing whitespace, and the final newline. Each companion must also have a language-specific `html` element, UTF-8 charset, viewport, title, restrictive CSP, one shared CSS link, a leading skip link, a document-kind `header`, and a focusable `main`. Preserve source facts, visible content, headings, code, lists, tables, links, and reading order. Use only static semantic HTML and same-repository resources. Pages made by [HTML auto authoring](#html-auto-authoring) follow their own contract, which allows reorganizing the content.
 
 ## Semantic reconstruction (semantic-v1)
 
@@ -78,6 +78,7 @@ newer. A hook that cannot start does not block the tool call, so run
 | Hook | What it does |
 |---|---|
 | `adapters/claude/html_docs_hook.py` | HTML edit ordering for Target documents and the [pre-save check](#pre-save-check) on `Write`, `Edit`, and `MultiEdit` |
+| `adapters/claude/html_worker_hook.py` | [HTML auto authoring](#html-auto-authoring), only where it is enabled: creates HTML after a Markdown edit and holds `git commit` for it |
 | `adapters/claude/plan_check_hook.py` | [Plan Check](#plan-check), only where it is enabled |
 | `adapters/claude/design_history_hook.py` | [Design History](#design-history), only where it is enabled |
 
@@ -92,6 +93,12 @@ Without the plugin, merge the `hooks` object of
 `.claude/settings.json` and make the pack's `adapters/` and `scripts/` available
 at the same paths in that repository. Use either the plugin or this
 registration, not both.
+
+HTML auto authoring also needs the pack's `assets/` at the same path. If you
+merged an older copy of the example, add its two `html_worker_hook.py` entries:
+`PreToolUse` on `Bash` with `timeout: 660`, and `PostToolUse` on
+`Edit|Write|MultiEdit` with `asyncRewake: true` and `timeout: 900` (do not set
+`async`). `html-docs doctor` does not check these two.
 
 ### Cursor
 
@@ -436,7 +443,65 @@ When a required answer cannot be obtained while recording is enabled,
 `sdd-design` stops the dependent document save, names what is missing, and
 states how to recover. It does not back-fill the answer later.
 
+## HTML Auto Authoring
+
+On Claude Code, a repository can have a separate Claude write the HTML companions, so that the main session edits only Markdown. It is off by default, and it changes nothing for Cursor or OpenCode.
+
+Run these from the consuming repository:
+
+```bash
+python3 "$SDD_PACK_ROOT/scripts/html-docs" auto enable
+python3 "$SDD_PACK_ROOT/scripts/html-docs" auto status
+python3 "$SDD_PACK_ROOT/scripts/html-docs" auto disable
+```
+
+A person makes this choice; the skills tell the agent to run `enable` or `disable` only when asked. The setting lives in the Git common directory, so worktrees share it and it is never committed. `status` reports `enabled`, `disabled`, or `unreadable`. While it is unreadable, no HTML is created, and HTML edits and commits of Target documents are stopped until you repair the file it names.
+
+### What it sends and what it costs
+
+The text of each Target document is sent to separate Claude calls: `sonnet` writes the page and `haiku` checks it (change them with `auto enable --author-model NAME --checker-model NAME`). They need `claude` on `PATH`, use your session's sign-in, and run without tools, hooks, skills, MCP servers, or `CLAUDE.md`; only the pack's script saves the result.
+
+Each attempt costs money or, on a subscription, part of your usage allowance. Amounts are list-price estimates. Measured at design time, writing took about 0.16 USD and 56 s for an 18,250-byte document and 0.29 USD and 104 s for the longest one (39,800 bytes); the check added about 0.01 USD. One creation of a document makes at most three attempts, each with its check, and stops at 10 minutes or a hard limit of 2 USD. Each run is logged in `.sdd/html-worker/runs.jsonl`, which Git ignores.
+
+### After an edit
+
+A `Write`, `Edit`, or `MultiEdit` of a Target Markdown file starts the creation. It waits 20 seconds first, so a series of edits is built once. In interactive and streaming sessions the main AI carries on meanwhile; in one-shot `claude -p` it waits in that edit until the HTML is finished. (The interactive screen was not measured; this comes from reading Claude Code's code.)
+
+Claude then confirms the page with `html-docs check --paths <name>.md <name>.html`. Run by Claude Code in an enabled repository, this waits for the page, or creates it if it is missing or out of date (after a shell edit, say). In a terminal, OpenCode, Cursor, or CI the same command only checks. `check --staged` and `check --base` never call a model. Claude's `Write`, `Edit`, and `MultiEdit` of a Target HTML file are refused.
+
+The page uses the `authored-v1` contract: it may put the main points first, regroup and rephrase, and draw flow diagrams, but it has to cover every item of the source and keep code, numbers, IDs, and link targets as written. Existing pages are not rebuilt while they match their Markdown.
+
+### At commit
+
+When Claude runs `git commit`, a hook waits up to 10 minutes for the HTML of changed Target documents. It lets the commit through only if the index holds each changed Target Markdown file with its current HTML; otherwise it says what to run, such as `git add`. It never changes the index. When Target documents have changed, `git add` and `git commit` must be two commands: a chained command, `-a`, or paths are refused. A commit that includes no Target document change is not delayed. Your own commits in a terminal are not held; the [pre-commit gate](#git-and-ci) still rejects stale HTML there.
+
+### When creation fails
+
+The existing HTML, if any, is left as it was. Claude receives the reason, the remaining problems, and the command to try again, and is told not to write the HTML itself. That document cannot be committed until it has current HTML; other work can go on.
+
+```bash
+python3 "$SDD_PACK_ROOT/scripts/html-docs" author docs/sdd/specs/<name>.md
+```
+
+The same content is not retried automatically: run `author`, or change the Markdown. This also applies when creation was attempted somewhere without network access, such as a sandboxed command. `author` works on any host in an enabled repository, and rebuilds one page even if it is current.
+
+### Limits
+
+- The Haiku check reduces mistakes but can miss them. It runs only when a page is created. The pre-commit check and CI look at the page itself, not at meaning, and cannot show that a page passed the Haiku check.
+- A commit that changes only a companion is rejected by the pre-commit check, CI, and therefore the hook. A page rebuilt with `author` without a Markdown change cannot be committed alone, and neither can a first page for Markdown that is already committed. Commit it together with a change to that Markdown.
+- The commit hook cannot see commits made by scripts, shell aliases, or `merge`, `rebase`, `cherry-pick`, and similar commands.
+
+### Older stylesheets
+
+An existing `docs/sdd/assets/sdd.css` is never overwritten. With an older one, the new blocks are unstyled and figures are stretched until you replace it; `auto enable` warns when it differs from the pack's. Copying the pack's file over it loses your local changes, and `semantic-v1` receipts, which record the stylesheet, have to be renewed.
+
+```bash
+cp "$SDD_PACK_ROOT/assets/sdd.css" docs/sdd/assets/sdd.css
+```
+
 ## Authoring Workflow
+
+This is the workflow while [HTML auto authoring](#html-auto-authoring) is disabled, which is the default, and on hosts other than Claude Code.
 
 1. Edit the Canonical Markdown in one native file-edit operation.
 2. After that edit succeeds, run `prepare` from the consuming repository as a single command, then use its `meta` element (the digest of the exact Markdown bytes) and heading ids in the separately authored adjacent HTML companion. Never edit the Markdown and its companion in one tool call or patch.
@@ -457,7 +522,7 @@ python3 "$SDD_PACK_ROOT/scripts/html-docs" prepare docs/sdd/specs/<name>.md
 
 ### Pre-save check
 
-On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with missing, malformed, or duplicated digest metadata. A validation denial lists every error, the current digest, the required heading ids, and the `prepare` command. Edits that leave an outdated digest pass, so update the digest last. A companion that is already current and valid still rejects HTML-only edits. OpenCode and Cursor have no pre-save check: there, save the current digest only with complete HTML.
+On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with missing, malformed, or duplicated digest metadata. A validation denial lists every error, the current digest, the required heading ids, and the `prepare` command. Edits that leave an outdated digest pass, so update the digest last. A companion that is already current and valid still rejects HTML-only edits. Where [HTML auto authoring](#html-auto-authoring) is enabled, every such save of a Target HTML file is refused instead. OpenCode and Cursor have no pre-save check: there, save the current digest only with complete HTML.
 
 `html-docs edit-check` is the host-facing permission command; it accepts JSON on stdin and returns JSON with `decision`, `message`, `paths`, and expected digest fields. The common policy owns target resolution, digest, document, security, and freshness decisions; adapters only translate host events.
 
@@ -471,7 +536,7 @@ For an existing Target document whose companion is missing or lacks digest metad
 python3 "$SDD_PACK_ROOT/scripts/html-docs" bootstrap CONTEXT.md
 ```
 
-Pass only the requested existing Target Markdown paths. HTML bootstrap reports current expected digests and grants bounded permission; it does not create HTML. Author every companion in a separate operation, then validate it with `html-docs check`. Normal mode never treats a missing companion as permission to write HTML.
+Pass only the requested existing Target Markdown paths. HTML bootstrap reports current expected digests and grants bounded permission; it does not create HTML. Author every companion in a separate operation, then validate it with `html-docs check`. HTML auto authoring needs no bootstrap. Normal mode never treats a missing companion as permission to write HTML.
 
 ## Doctor
 
@@ -584,7 +649,7 @@ A supporting skill supplies a method. It does not override the agreed spec, the 
 
 When work needs multiple specs, including separate backend and frontend phases,
 `sdd-design` first saves
-`docs/sdd/specs/YYYY-MM-DD-<topic>-roadmap.md` and its separately authored HTML
+`docs/sdd/specs/YYYY-MM-DD-<topic>-roadmap.md` and its HTML
 companion, validates the pair, and waits for human approval before detailed
 individual design. The Spec roadmap records the overall goal and completion
 criteria, each spec's scope and completion criteria, dependencies and design
