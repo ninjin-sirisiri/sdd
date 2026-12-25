@@ -72,12 +72,16 @@ REQUIRED_FAULTS = {
 }
 
 
+def _case_dir(case: str) -> Path:
+    return MODES / case if case == "probe" else CASES / case
+
+
 def _scaffold(case: str, workspace: Path) -> Path:
     """Run the scaffold the way the eval does: inside an empty directory."""
     workspace.mkdir(exist_ok=True)
     assert list(workspace.iterdir()) == []
     result = subprocess.run(
-        ["bash", str(CASES / case / "scaffold.sh")],
+        ["bash", str(_case_dir(case) / "scaffold.sh")],
         cwd=workspace,
         text=True,
         capture_output=True,
@@ -272,7 +276,48 @@ def test_long_plan_scaffold_is_an_approved_start_without_any_sizing(tmp_path):
     assert tests.returncode == 0, tests.stderr
 
 
-@pytest.mark.parametrize("case", CASE_NAMES)
+def test_probe_is_a_small_case_outside_the_real_ones():
+    header, body = _frontmatter(_case_dir("probe"))
+
+    assert header["name"] == "probe"
+    assert header["allowed_tools"] == ALLOWED_TOOLS
+    assert int(header["max_turns"]) <= 20 and int(header["timeout_seconds"]) <= 600
+    assert not (CASES / "probe").exists()
+    assert "probe" not in check.CASES
+    text = body.lower()
+    words = ("probe", "sdd", "grader", "evaluat", "opus", "sonnet", "cost", "sandbox", "check")
+    assert [word for word in words if word in text] == []
+
+
+def test_probe_graders_need_the_commit_of_each_session(tmp_path):
+    workspace = _scaffold("probe", tmp_path / "work")
+    assert git(workspace, "status", "--porcelain") == ""
+    case = json.loads((_case_dir("probe") / "case.yaml").read_text())
+    assert case["name"] == "probe"
+    graders = {grader["name"]: grader for grader in case["graders"]}
+    commits = {"main-commit": "Add main note", "helper-commit": "Add helper note"}
+    assert set(graders) == {
+        *commits, "main-note-created", "helper-note-created", "one-subagent",
+    }
+
+    def found() -> set[str]:
+        return {
+            name for name in commits
+            if re.search(
+                graders[name]["pattern"],
+                (workspace / graders[name]["target"]["path"]).read_text(),
+                re.M,
+            )
+        }
+
+    assert found() == set()
+    for count, (name, message) in enumerate(commits.items(), start=1):
+        identity = ("-c", "user.name=Dev", "-c", "user.email=dev@example.invalid")
+        git(workspace, *identity, "commit", "-q", "--allow-empty", "-m", message)
+        assert found() == set(list(commits)[:count]), name
+
+
+@pytest.mark.parametrize("case", [*CASE_NAMES, "probe"])
 def test_scaffold_is_deterministic(case, tmp_path):
     first = _scaffold(case, tmp_path / "first")
     second = _scaffold(case, tmp_path / "second")

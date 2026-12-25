@@ -350,7 +350,9 @@ def test_options_that_conflict_with_a_mode_are_refused(pack, fake_claude, option
 
 
 def _add_probe(pack):
+    """Put a small fake in place of the real probe."""
     probe = pack / MODES_DIR / "probe"
+    shutil.rmtree(probe)
     probe.mkdir()
     (probe / "case.yaml").write_text("name: probe\n")
     (probe / "prompt.md").write_text("probe\n")
@@ -396,6 +398,7 @@ def test_the_probe_runs_only_when_named_and_is_judged_by_graders(
     ids=["missing-probe", "normal-eval", "path", "duplicate"],
 )
 def test_case_name_refusals(pack, fake_claude, names, reason):
+    shutil.rmtree(pack / MODES_DIR / "probe")
     options = [item for name in names for item in ("--case-name", name)]
     outcome = _mode_run(pack, "refused", "current", *options)
     assert outcome.returncode == 2
