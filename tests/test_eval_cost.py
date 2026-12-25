@@ -79,8 +79,8 @@ SPENDER = """
 import json, os, pathlib, signal, subprocess, sys, time
 root = pathlib.Path(os.environ["TMPDIR"], "claude-eval-new")
 stubborn = sys.argv[1] == "stubborn"
-if stubborn:
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+# Set both: a shell's background job passes on an ignored SIGINT.
+signal.signal(signal.SIGINT, signal.SIG_IGN if stubborn else signal.default_int_handler)
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
 pathlib.Path(os.environ["TMPDIR"], "child.pid").write_text(str(child.pid))
 out = root / "out"; out.mkdir(parents=True)
