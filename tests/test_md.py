@@ -1,4 +1,11 @@
-from sddlib.md import extract_task, extract_task_heading, plan_task_numbers
+import pytest
+
+from sddlib.md import (
+    extract_task,
+    extract_task_heading,
+    plan_task_numbers,
+    unclosed_fence_line,
+)
 
 
 FENCED_PLAN = """# Plan
@@ -78,3 +85,31 @@ def test_four_space_indent_is_not_a_fence() -> None:
     assert extract_task_heading(plan, 2) == (
         "## Task 2: Real because opener is indented code"
     )
+
+
+@pytest.mark.parametrize("heading", ["## Closing notes", "# Appendix"])
+def test_extract_task_stops_at_next_section_heading(heading: str) -> None:
+    plan = (
+        "# Plan\n\n"
+        "## Task 1: Only one\n\n"
+        "### Verification\n\n"
+        "```markdown\n"
+        "## Fenced section\n"
+        "# Fenced title\n"
+        "```\n\n"
+        "#hashtag line\n\n"
+        "#### Deeper\n\n"
+        f"{heading}\n\n"
+        "OUTSIDE_TASK\n"
+    )
+    body = extract_task(plan, 1)
+    assert body == plan[plan.index("## Task 1") : plan.index(f"{heading}\n")]
+    assert "### Verification" in body
+    assert "## Fenced section" in body
+    assert "#### Deeper" in body
+
+
+def test_unclosed_fence_line_is_one_based() -> None:
+    assert unclosed_fence_line("a\n```\nb\n```\n") is None
+    assert unclosed_fence_line("```\n```\n\n~~~\nb\n") == 4
+    assert unclosed_fence_line("````\n```\n") == 1

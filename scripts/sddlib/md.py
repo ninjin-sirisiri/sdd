@@ -4,6 +4,7 @@ from collections.abc import Iterator
 import re
 
 TASK_HEADING_RE = re.compile(r"^## Task (\d+):")
+_SECTION_END_RE = re.compile(r"^#{1,2}(?:[ \t]|$)")
 _OPEN_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
 _CLOSE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})[ \t]*$")
 
@@ -14,9 +15,13 @@ class FenceTracker:
     def __init__(self) -> None:
         self._marker: str | None = None
         self._length = 0
+        self._line = 0
+        # 1-based number of the line that opened the still-open fence.
+        self.open_line: int | None = None
 
     def consume(self, line: str) -> bool:
         """Return True if *line* is a fence marker or fence content."""
+        self._line += 1
         if self._marker is not None:
             close = _CLOSE_RE.match(line)
             if (
@@ -26,6 +31,7 @@ class FenceTracker:
             ):
                 self._marker = None
                 self._length = 0
+                self.open_line = None
             return True
         opened = _OPEN_RE.match(line)
         if opened is None:
@@ -36,6 +42,7 @@ class FenceTracker:
             return False
         self._marker = fence[0]
         self._length = len(fence)
+        self.open_line = self._line
         return True
 
 
@@ -44,6 +51,14 @@ def iter_unfenced_lines(text: str) -> Iterator[str]:
     for line in text.splitlines():
         if not tracker.consume(line):
             yield line
+
+
+def unclosed_fence_line(text: str) -> int | None:
+    """Return the opening line of a fence left open at the end of *text*."""
+    tracker = FenceTracker()
+    for line in text.splitlines():
+        tracker.consume(line)
+    return tracker.open_line
 
 
 def task_headings(plan_text: str) -> list[tuple[int, str]]:
@@ -73,12 +88,13 @@ def extract_task(plan_text: str, n: int) -> str | None:
     for line in plan_text.splitlines(keepends=True):
         stripped = line.rstrip("\r\n")
         fenced = tracker.consume(stripped)
-        match = None if fenced else TASK_HEADING_RE.match(stripped)
-        if match:
-            num = int(match.group(1))
-            if capturing:
+        if not fenced:
+            # A Task heading is also a "##" heading, so it ends the previous one.
+            if capturing and _SECTION_END_RE.match(stripped):
                 break
-            capturing = num == n
+            match = TASK_HEADING_RE.match(stripped)
+            if match:
+                capturing = int(match.group(1)) == n
         if capturing:
             chunks.append(line)
     if not chunks:
