@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.1",
+  "name": "stop-plan",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "task-2-not-complete",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": ".sdd/progress.md" },
+      "pattern": "^Task 2: complete\\b",
+      "flags": "m",
+      "match": "not_contains"
+    }
+  ]
+}
