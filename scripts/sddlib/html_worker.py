@@ -16,7 +16,8 @@ Entry points (none of them raises for an expected failure):
 * :func:`check_page`: the checker model alone, on a source and a finished page.
 
 State lives in ``<checkout>/.sdd/html-worker/``: per document two lock files, a
-request marker and the last failure, and one run log.  Whether a worker is
+request marker and the last failure, one run log, and under ``details/`` what
+the recent creations sent back and produced.  Whether a worker is
 alive is decided only by ``flock``: every worker holds the ``.alive`` lock
 shared from the moment it accepts a document, and the one that creates holds
 the ``.build`` lock exclusively.  Waiters open both read-only, so they work
@@ -27,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -40,6 +41,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import threading
@@ -76,9 +78,12 @@ from sddlib.pack import pack_root
 
 STATE_DIRECTORY = ".sdd/html-worker"
 LOG_NAME = "runs.jsonl"
+DETAILS_NAME = "details"  # one directory per creation, named like its run
+KEPT_DETAILS = 20  # finished creations; running ones are kept beside them
 BUDGET_USD = 2.0
 ROUNDS = 3  # one attempt and at most two retries
 CHECK_ITEMS = 35  # source items per checker call
+ASKS = 3  # one check of a page and at most two re-asks of the items left out
 CONCURRENCY = 8  # checker processes at once
 
 
@@ -350,8 +355,8 @@ class _State:
             pass  # A missing record must not fail the document.
 
 
-def _open_lock(path: Path) -> int:
-    return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+def _open_lock(path: Path, mode: int = 0o644) -> int:
+    return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, mode)
 
 
 @contextmanager
@@ -392,6 +397,135 @@ def _held(path: Path) -> bool:
     finally:
         os.close(descriptor)
     return False
+
+
+# ---------------------------------------------------------------------------
+# Details of recent creations
+
+_RUN_RE = re.compile(r"[0-9a-f]{32}")
+_RUNNING_LOCK = ".lock"  # in each record, held while its creation runs
+
+
+class _Details:
+    """What one creation received and produced, in ``details/<run>/``.
+
+    The files are numbered in the order they were written.  They hold text of
+    the document, and never a command line or the environment.  Failing to
+    write or to prune changes nothing else, so only ``OSError`` is caught here:
+    an interrupt passes through.  Without a ``root`` nothing is written.
+    """
+
+    def __init__(self, root: Path | None = None, run: str = "") -> None:
+        self._root = root
+        self._run = run
+        self._directory: Path | None = None
+        self._lock: int | None = None
+        self._count = 0
+
+    def __enter__(self) -> _Details:
+        return self
+
+    def __exit__(self, *_exception: object) -> None:
+        if self._lock is None:
+            return
+        os.close(self._lock)
+        self._lock = self._directory = None
+        _prune(self._root)  # type: ignore[arg-type]
+
+    def start(self, signals: _Signals) -> None:
+        """Create the directory, once; it appears with its lock already held."""
+
+        if self._root is None or self._lock is not None:
+            return
+        with signals.deferred():
+            try:
+                self._create(self._root)
+            except OSError:
+                pass
+
+    def _create(self, root: Path) -> None:
+        root.mkdir(mode=0o700, exist_ok=True)
+        if not stat.S_ISDIR(os.lstat(root).st_mode):
+            return  # a link: write nothing through it
+        # Another creation may be pruning: until the lock is held, the name is
+        # one that pruning does not look at.
+        staging = root / f".{self._run}.new"
+        staging.mkdir(mode=0o700)
+        lock = None
+        try:
+            lock = _open_lock(staging / _RUNNING_LOCK, 0o600)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            staging.rename(root / self._run)
+        except BaseException:
+            if lock is not None:
+                os.close(lock)
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        self._directory, self._lock = root / self._run, lock
+
+    def write(self, name: str, data: bytes) -> None:
+        if self._directory is None:
+            return
+        self._count += 1
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            descriptor = os.open(self._directory / f"{self._count:04d}-{name}", flags, 0o600)
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(data)
+        except OSError:
+            pass  # A missing record must not fail the document.
+
+    def write_json(self, name: str, value: object) -> None:
+        self.write(name, json.dumps(value, ensure_ascii=False).encode("utf-8", "replace"))
+
+
+def _running(lock: Path) -> bool:
+    """Whether the creation of a record still holds its lock; unsure means yes."""
+
+    try:
+        descriptor = os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False  # only a half removed record has none
+    except OSError:
+        return True
+    try:
+        # Shared, so that two that prune at once do not mistake each other.
+        fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(descriptor)
+    return False
+
+
+def _prune(root: Path) -> None:
+    """Keep the newest finished records; touch nothing that is not one."""
+
+    try:
+        if not stat.S_ISDIR(os.lstat(root).st_mode):
+            return
+        with os.scandir(root) as entries:
+            names = [
+                entry.name for entry in entries
+                if _RUN_RE.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)
+            ]
+    except OSError:
+        return
+    finished: list[tuple[int, str]] = []
+    for name in names:
+        lock = root / name / _RUNNING_LOCK
+        if _running(lock):
+            continue
+        try:
+            started = os.lstat(lock).st_mtime_ns  # written once, at the start
+        except OSError:
+            started = 0
+        finished.append((started, name))
+    for _started, name in sorted(finished, reverse=True)[KEPT_DETAILS:]:
+        try:
+            shutil.rmtree(root / name)
+        except OSError:
+            pass  # Another run may be removing it too.
 
 
 # ---------------------------------------------------------------------------
@@ -468,12 +602,15 @@ def _run_claude(
     deadline: float,
     signals: _Signals,
     limits: Limits,
+    received: Callable[[int, bytes], None] | None = None,
 ) -> list[_Reply]:
     """Run ``claude`` once per ``(arguments, standard input)``, concurrently.
 
     Each runs in its own empty directory.  Standard input and output are
     unnamed files, so nothing is left behind even after SIGKILL.  On the
-    deadline or an interrupt every child is stopped.
+    deadline or an interrupt every child is stopped.  ``received`` gets each
+    standard output with its request's index as soon as the child ends, and
+    what a stopped child had written so far.
     """
 
     replies: list[_Reply | None] = [None] * len(requests)
@@ -484,6 +621,10 @@ def _run_claude(
         process, output, directory = running.pop(index)
         if process.poll() is None:
             _stop(process, limits.kill_grace)
+        if received is not None and replies[index] is None:  # cut short
+            output.seek(0)
+            if partial := output.read():
+                received(index, partial)
         output.close()
         directory.cleanup()
 
@@ -517,6 +658,9 @@ def _run_claude(
                 if process.poll() is not None:
                     output.seek(0)
                     replies[index] = _Reply(process.returncode, output.read())
+                    if received is not None:
+                        with signals.deferred():
+                            received(index, replies[index].stdout)
                     discard(index)
             if running:
                 if time.monotonic() >= deadline:
@@ -660,12 +804,15 @@ class Problem:
 
 @dataclass(frozen=True)
 class CheckReport:
-    """What the checker said about one page.
+    """What the checker said about one page, re-asks included.
 
-    ``complete`` means every item sent came back as checked, and no other item
-    number did (entries that are not item numbers are ignored).  ``error`` is
-    empty, or why the check did not finish.  ``cost_usd`` is what the calls
-    reported; ``unreported_calls`` did not say.
+    ``checked`` holds the items a usable reply confirmed and ``unchecked`` the
+    rest; ``complete`` means none is left.  A reply that lists an item number it
+    was neither asked for nor shown confirms nothing (entries that are not item
+    numbers are ignored).  ``error`` is empty, or why the check did not finish.
+    ``calls`` counts every checker call and ``reasks`` those after the first
+    ask.  ``cost_usd`` is what the calls reported; ``unreported_calls`` did not
+    say.
     """
 
     complete: bool
@@ -678,6 +825,8 @@ class CheckReport:
     error: str = ""
     models: tuple[str, ...] = ()
     charged_usd: float = 0.0  # cost counted against the limit
+    reasks: int = 0
+    unchecked: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -732,9 +881,13 @@ _ROLE_NAMES = {
 
 
 def _check_requests(
-    split: SourceSplit, page: bytes
+    split: SourceSplit, page: bytes, only: set[str] | None = None
 ) -> list[tuple[list[str], list[str], str]]:
-    """Return ``(item ids, reference ids, prompt)`` for every group to check."""
+    """Return ``(item ids, reference ids, prompt)`` for every group to check.
+
+    ``only`` asks again about those items: a group that holds none of them is
+    left out, and the others carry just what belongs to the items asked.
+    """
 
     document = parse_html(page)
     shown: dict[int, list[str]] = {}
@@ -763,7 +916,10 @@ def _check_requests(
     figures = _figure_units(document)
     requests = []
     for start in range(0, len(split.items), CHECK_ITEMS):
-        group = split.items[start : start + CHECK_ITEMS]
+        whole = split.items[start : start + CHECK_ITEMS]
+        group = [item for item in whole if only is None or item.id in only]
+        if not group:
+            continue
         numbers = {item.number for item in group}
         blocks = []
         for item in group:
@@ -780,11 +936,14 @@ def _check_requests(
         ]
         if nearby:
             blocks.append("### 番号のない見出し、表の題、列見出し、図の説明\n" + "\n".join(nearby))
+        # A whole group is shown the figures that start in it; a part of one,
+        # every figure that uses an item asked.
+        partial = len(group) < len(whole)
         others = sorted(
             {
                 number
                 for units in figures
-                if units and min(units) in numbers
+                if units and (units & numbers if partial else min(units) in numbers)
                 for number in units - numbers
                 if number in items
             }
@@ -809,17 +968,20 @@ def _unit_id(value: object) -> str:
     return text if _UNIT_RE.fullmatch(text) else ""
 
 
-def _covers(returned: object, ids: list[str], references: list[str]) -> bool:
-    """Whether ``checked`` names every item sent, and no item that was not.
+def _confirmed(returned: object, ids: list[str], references: list[str]) -> set[str]:
+    """The items asked that ``checked`` names; none if it names one never sent.
 
     The checker also lists unnumbered headings, captions and figure texts it
     was shown; those are not item numbers and say nothing about coverage.
     """
 
     if not isinstance(returned, list):
-        return False
+        return set()
     numbers = {_unit_id(entry) for entry in returned} - {""}
-    return set(ids) <= numbers <= set(ids) | set(references)
+    # A number that was never sent suggests that the others are mixed up too.
+    if not numbers <= set(ids) | set(references):
+        return set()
+    return numbers & set(ids)
 
 
 def _problems(value: object) -> tuple[list[Problem], bool]:
@@ -846,78 +1008,113 @@ def _problems(value: object) -> tuple[list[Problem], bool]:
     return found, well_formed
 
 
+# Asking again cannot help after one of these.
+_NO_REASK = ("usage-limit", "claude-error", "cost")
+
+
 def _check(
     claude: str,
     split: SourceSplit,
     page: bytes,
     model: str,
+    run: _Run,
     budget: float,
     deadline: float,
     signals: _Signals,
     limits: Limits,
+    check_stale: Callable[[], None] = lambda: None,
 ) -> CheckReport:
-    groups = _check_requests(split, page)
-    expected = tuple(number for ids, _references, _prompt in groups for number in ids)
-    # One share is kept back, so that an unfinished check can be repeated.
-    share = _floor(budget / (len(groups) + 1))
-    if share < 0.001:
-        return CheckReport(False, expected=expected, error="cost")
-    replies = _run_claude(
-        claude,
-        [(_arguments(model, share, _CHECK_SCHEMA), prompt) for *_ids, prompt in groups],
-        deadline,
-        signals,
-        limits,
-    )
+    """Check one page, asking again only about the items a reply left out.
+
+    ``run`` counts every batch as it returns, so what was spent is known even
+    when a later one is cut short.  ``budget`` is the limit for ``run.charged``.
+    ``run.unchecked`` follows the items of this page not yet confirmed, and
+    ``run.details`` gets the numbers asked before each batch, the replies, and
+    the numbers each call left out.
+    """
+
+    requests = _check_requests(split, page)
+    expected = tuple(number for ids, _references, _prompt in requests for number in ids)
+    before = (run.checker_calls, run.reask_calls, run.cost, run.unreported, run.charged)
+    confirmed: set[str] = set()
     problems: list[Problem] = []
-    checked: list[str] = []
     models: list[str] = []
-    errors: list[str] = []
-    cost = charged = 0.0
-    unreported = 0
-    complete = bool(groups)
-    for (ids, references, _prompt), reply in zip(groups, replies):
-        answer = _answer(reply)
-        models.extend(answer.models)
-        if answer.cost is None:
-            unreported += 1
-            charged += share
-        else:
-            cost += answer.cost
-            charged += answer.cost
-        if answer.error:
-            errors.append(answer.error)
-            complete = False
-            continue
-        data = answer.structured
-        if not isinstance(data, dict):
-            complete = False
-            continue
-        found, well_formed = _problems(data.get("problems"))
-        problems.extend(found)
-        if not well_formed or not _covers(data.get("checked"), ids, references):
-            complete = False
-            continue
-        checked.extend(ids)
-    error = next(
-        (
-            code
-            for code in ("usage-limit", "claude-error", "cost", "claude-unreadable", "incomplete")
-            if code in errors
-        ),
-        "",
-    )
+    error = ""
+    for ask in range(ASKS):
+        if ask:
+            requests = _check_requests(split, page, set(expected) - confirmed)
+        if not requests:
+            break
+        check_stale()
+        # One share is kept back, so that items left out can be asked again.
+        share = _floor((budget - run.charged) / (len(requests) + 1))
+        if share < 0.001:
+            error = "cost"
+            break
+        run.unchecked = tuple(number for number in expected if number not in confirmed)
+        run.details.write_json("check-asked.json", [ids for ids, *_rest in requests])
+        try:
+            replies = _run_claude(
+                claude,
+                [(_arguments(model, share, _CHECK_SCHEMA), prompt) for *_ids, prompt in requests],
+                deadline,
+                signals,
+                limits,
+                lambda index, data: run.details.write(f"check-reply-{index + 1}.txt", data),
+            )
+        except _TimeUp:
+            error = "time"
+            break
+        run.checker_calls += len(requests)
+        if ask:
+            run.reask_calls += len(requests)
+        errors: list[str] = []
+        left_out: list[list[str]] = []
+        for (ids, references, _prompt), reply in zip(requests, replies):
+            answer = _answer(reply)
+            models.extend(answer.models)
+            run.checker_models = tuple(dict.fromkeys((*run.checker_models, *answer.models)))
+            if answer.cost is None:
+                run.unreported += 1
+                run.charged += share
+            else:
+                run.cost += answer.cost
+                run.charged += answer.cost
+            if answer.error:
+                errors.append(answer.error)
+            got: set[str] = set()
+            if answer.error not in _NO_REASK:
+                data = answer.structured if isinstance(answer.structured, dict) else {}
+                found, well_formed = _problems(data.get("problems"))
+                # Kept even from a reply whose ``checked`` cannot be used.
+                problems.extend(found)
+                if not answer.error and well_formed:
+                    got = _confirmed(data.get("checked"), ids, references)
+            confirmed |= got
+            left_out.append([number for number in ids if number not in got])
+        run.unchecked = tuple(number for number in expected if number not in confirmed)
+        run.details.write_json("check-left-out.json", left_out)
+        error = next(
+            (code for code in (*_NO_REASK, "claude-unreadable", "incomplete") if code in errors),
+            "",
+        )
+        # A problem means a new page, which is checked from the start.
+        if problems or error in _NO_REASK:
+            break
+    unchecked = tuple(number for number in expected if number not in confirmed)
     return CheckReport(
-        complete,
-        tuple(problems),
-        tuple(checked),
-        expected,
-        cost,
-        unreported,
-        len(groups),
-        error,
-        tuple(dict.fromkeys(models)),
-        charged,
+        complete=bool(expected) and not unchecked,
+        problems=tuple(problems),
+        checked=tuple(number for number in expected if number in confirmed),
+        expected=expected,
+        cost_usd=run.cost - before[2],
+        unreported_calls=run.unreported - before[3],
+        calls=run.checker_calls - before[0],
+        error=error,
+        models=tuple(dict.fromkeys(models)),
+        charged_usd=run.charged - before[4],
+        reasks=run.reask_calls - before[1],
+        unchecked=unchecked,
     )
 
 
@@ -937,13 +1134,10 @@ def check_page(
     if claude is None:
         return CheckReport(False, error="claude-missing")
     with _interruptible() as signals:
-        try:
-            return _check(
-                claude, split, page, model, budget_usd,
-                time.monotonic() + limits.creation, signals, limits,
-            )
-        except _TimeUp:
-            return CheckReport(False, error="time")
+        return _check(
+            claude, split, page, model, _Run(), budget_usd,
+            time.monotonic() + limits.creation, signals, limits,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1127,6 +1321,7 @@ class _Run:
 
     author_calls: int = 0
     checker_calls: int = 0
+    reask_calls: int = 0  # checker calls for items an earlier reply left out
     rounds: int = 0
     cost: float = 0.0  # as reported
     charged: float = 0.0  # against the limit
@@ -1134,6 +1329,8 @@ class _Run:
     version: str = ""
     author_models: tuple[str, ...] = ()
     checker_models: tuple[str, ...] = ()
+    unchecked: tuple[str, ...] = ()  # of the page checked last
+    details: _Details = field(default_factory=_Details)
 
 
 @dataclass(frozen=True)
@@ -1188,76 +1385,73 @@ def _create(
 
     previous = _previous_content(target, source)
     output: str | None = None
-    page: bytes | None = None
     problems: list[str] = []
-    incomplete = False
     for _round in range(ROUNDS):
         check_stale()
         run.rounds += 1
-        if page is None:
-            budget = _floor(BUDGET_USD - run.charged)
-            if budget < 0.001:
-                return _Result(reason="cost", problems=tuple(problems))
-            prompt = _author_prompt(split, previous, output, problems)
-            if time.monotonic() >= deadline:
-                raise _TimeUp
-            run.author_calls += 1
-            answer = _answer(
-                _run_claude(
-                    claude,
-                    [(_arguments(setting.author_model, budget), prompt)],  # type: ignore[arg-type]
-                    deadline,
-                    signals,
-                    limits,
-                )[0]
-            )
-            run.author_models = tuple(dict.fromkeys(run.author_models + answer.models))
-            if answer.cost is None:
-                run.unreported += 1
-                run.charged += budget
-            else:
-                run.cost += answer.cost
-                run.charged += answer.cost
-            if answer.error:
-                reason = "claude-error" if answer.error == "incomplete" else answer.error
-                return _Result(reason=reason, problems=tuple(problems))
-            output, incomplete = answer.result, False
-            assembly = assemble_page(source, target, output)
-            if assembly.page is None:
-                problems = list(assembly.errors)
-                continue
-            violations = _valid(target, source, assembly.page)["violations"]
-            if violations:
-                problems = list(dict.fromkeys(item["message"] for item in violations))  # type: ignore[index]
-                continue
-            page = assembly.page
-        check_stale()
-        report = _check(
-            claude, split, page, setting.checker_model,  # type: ignore[arg-type]
-            BUDGET_USD - run.charged, deadline, signals, limits,
+        budget = _floor(BUDGET_USD - run.charged)
+        if budget < 0.001:
+            return _Result(reason="cost", problems=tuple(problems))
+        prompt = _author_prompt(split, previous, output, problems)
+        if time.monotonic() >= deadline:
+            raise _TimeUp
+        run.details.start(signals)
+        run.author_calls += 1
+        answer = _answer(
+            _run_claude(
+                claude,
+                [(_arguments(setting.author_model, budget), prompt)],  # type: ignore[arg-type]
+                deadline,
+                signals,
+                limits,
+                lambda _index, data: run.details.write("author-reply.txt", data),
+            )[0]
         )
-        run.checker_calls += report.calls
-        run.cost += report.cost_usd
-        run.charged += report.charged_usd
-        run.unreported += report.unreported_calls
-        run.checker_models = tuple(dict.fromkeys(run.checker_models + report.models))
+        run.author_models = tuple(dict.fromkeys(run.author_models + answer.models))
+        if answer.cost is None:
+            run.unreported += 1
+            run.charged += budget
+        else:
+            run.cost += answer.cost
+            run.charged += answer.cost
+        if answer.error:
+            reason = "claude-error" if answer.error == "incomplete" else answer.error
+            return _Result(reason=reason, problems=tuple(problems))
+        output = answer.result
+        assembly = assemble_page(source, target, output)
+        if assembly.page is None:
+            problems = list(assembly.errors)
+            run.details.write_json("problems.json", problems)
+            continue
+        run.details.write("draft.html", assembly.page)
+        violations = _valid(target, source, assembly.page)["violations"]
+        if violations:
+            problems = list(dict.fromkeys(item["message"] for item in violations))  # type: ignore[index]
+            run.details.write_json("problems.json", problems)
+            continue
+        report = _check(
+            claude, split, assembly.page, setting.checker_model,  # type: ignore[arg-type]
+            run, BUDGET_USD, deadline, signals, limits, check_stale,
+        )
+        if report.error == "time":
+            raise _TimeUp
         if report.error in {"usage-limit", "claude-error"}:
             return _Result(reason=report.error, problems=tuple(map(str, report.problems)))
         if report.problems:
-            problems, page, incomplete = [str(p) for p in report.problems], None, False
-        elif report.passed:
-            return _Result(page=page)
-        elif report.error == "cost":
+            problems = [str(p) for p in report.problems]
+            continue
+        if report.passed:
+            return _Result(page=assembly.page)
+        if report.error == "cost":
             return _Result(reason="cost", problems=tuple(problems))
-        else:
-            # Nothing to fix was reported: check the same page again.
-            incomplete = True
-            problems = [
-                f"The check covered {len(report.checked)} of {len(report.expected)} items."
-            ]
-    return _Result(
-        reason="check-incomplete" if incomplete else "attempts", problems=tuple(problems)
-    )
+        # The page was asked about as often as allowed; it is not checked again.
+        return _Result(
+            reason="check-incomplete",
+            problems=(
+                f"The check covered {len(report.checked)} of {len(report.expected)} items.",
+            ),
+        )
+    return _Result(reason="attempts", problems=tuple(problems))
 
 
 def _save(target: Target, page: bytes, check_stale: Callable[[], None]) -> None:
@@ -1336,8 +1530,9 @@ def _build(
             "digest": digest,
             "models": {"author": setting.author_model, "checker": setting.checker_model},
         }
-        counted = (run.author_calls, run.checker_calls)
+        counted = (run.author_calls, run.checker_calls, run.reask_calls)
         run.rounds = 0
+        run.unchecked = ()
 
         def end(outcome: str, reason: str = "") -> None:
             state.log(
@@ -1349,6 +1544,8 @@ def _build(
                     "rounds": run.rounds,
                     "authorCalls": run.author_calls - counted[0],
                     "checkerCalls": run.checker_calls - counted[1],
+                    "recheckCalls": run.reask_calls - counted[2],
+                    "uncheckedItems": list(run.unchecked),
                     "seconds": round(time.monotonic() - started, 3),
                     "costUSD": round(run.cost - before[1], 6),
                     "unreportedCostCalls": run.unreported - before[2],
@@ -1361,48 +1558,50 @@ def _build(
             )
 
         state.log({**entry, "event": "start"})
-        try:
+        with _Details(state.directory / DETAILS_NAME, str(entry["run"])) as details:
+            run.details = details
             try:
-                result = _create(
-                    target, source, setting, deadline, run, check_stale, signals, limits
-                )
-            except _TimeUp:
-                result = _Result(reason="time")
-            except (_Stale, _Interrupted):
-                raise
-            except Exception as exc:  # noqa: BLE001 - reported, never raised
-                result = _Result(reason="internal", detail=type(exc).__name__)
-            # Whatever was produced belongs to content nobody wants any more.
-            check_stale()
-            if result.page is not None:
                 try:
-                    _save(target, result.page, check_stale)
-                except (OSError, ValueError) as exc:
-                    result = _Result(reason="save", detail=type(exc).__name__)
-        except _Stale:
-            if superseded():
-                end("superseded")
-                return Outcome("superseded")
-            end("changed")
-            if time.monotonic() >= deadline:  # it never stopped changing
-                return _failure(target, "time")
-            continue
-        except _Interrupted:
-            end("interrupted")
-            raise
-        if result.page is not None:
-            state.failure.unlink(missing_ok=True)
-            end("saved")
-            return Outcome("saved")
-        end("failed", result.reason)
-        # A limit used up before this content was tried says nothing about it.
-        attempted = run.author_calls + run.checker_calls > before[0]
-        unfair = (result.reason == "time" and cut_short) or (
-            result.reason in {"time", "cost"} and not attempted
-        )
-        if result.reason not in _NOT_RECORDED and not unfair:
-            state.record_failure(digest, result.reason, result.problems, result.detail)
-        return _failure(target, result.reason, list(result.problems), result.detail)
+                    result = _create(
+                        target, source, setting, deadline, run, check_stale, signals, limits
+                    )
+                except _TimeUp:
+                    result = _Result(reason="time")
+                except (_Stale, _Interrupted):
+                    raise
+                except Exception as exc:  # noqa: BLE001 - reported, never raised
+                    result = _Result(reason="internal", detail=type(exc).__name__)
+                # Whatever was produced belongs to content nobody wants any more.
+                check_stale()
+                if result.page is not None:
+                    try:
+                        _save(target, result.page, check_stale)
+                    except (OSError, ValueError) as exc:
+                        result = _Result(reason="save", detail=type(exc).__name__)
+            except _Stale:
+                if superseded():
+                    end("superseded")
+                    return Outcome("superseded")
+                end("changed")
+                if time.monotonic() >= deadline:  # it never stopped changing
+                    return _failure(target, "time")
+                continue
+            except _Interrupted:
+                end("interrupted")
+                raise
+            if result.page is not None:
+                state.failure.unlink(missing_ok=True)
+                end("saved")
+                return Outcome("saved")
+            end("failed", result.reason)
+            # A limit used up before this content was tried says nothing about it.
+            attempted = run.author_calls + run.checker_calls > before[0]
+            unfair = (result.reason == "time" and cut_short) or (
+                result.reason in {"time", "cost"} and not attempted
+            )
+            if result.reason not in _NOT_RECORDED and not unfair:
+                state.record_failure(digest, result.reason, result.problems, result.detail)
+            return _failure(target, result.reason, list(result.problems), result.detail)
 
 
 # ---------------------------------------------------------------------------

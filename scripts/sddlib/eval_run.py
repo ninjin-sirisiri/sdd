@@ -261,6 +261,16 @@ def _partial(data: dict) -> bool:
     return partial
 
 
+def _eval_env() -> dict[str, str]:
+    """This process's environment, as handed to `claude plugin eval`."""
+
+    # Partial messages would leave the recorded traces in fragments.
+    return {
+        name: value for name, value in os.environ.items()
+        if name != "CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES"
+    }
+
+
 def _claude_link_env(link_dir: Path, executable: str, version: str) -> dict[str, str]:
     """An environment whose first `claude` on PATH is the one that runs the eval."""
 
@@ -273,7 +283,7 @@ def _claude_link_env(link_dir: Path, executable: str, version: str) -> dict[str,
             f"`claude` on the eval's PATH reports {linked}, not {version}; "
             f"set SDD_EVAL_CLAUDE_BIN to an executable that works through a symlink: {executable}"
         )
-    return {**os.environ, "PATH": f"{link_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}"}
+    return {**_eval_env(), "PATH": f"{link_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}"}
 
 
 def _run(root: Path, args: argparse.Namespace) -> int:
@@ -314,7 +324,7 @@ def _run(root: Path, args: argparse.Namespace) -> int:
         _copy_pack(root, copy, revision, args.working_tree, case_names)
         if args.auto_html:
             _enable_auto_html(copy, case_names)
-        environment = None
+        environment = _eval_env()
         if args.auto_html:
             # A hook inside the eval finds `claude` on PATH only.
             link_dir = Path(tempfile.mkdtemp(prefix="sdd-eval-claude-")).resolve()
@@ -395,7 +405,9 @@ def _summarize(runs: list) -> tuple[int, Decimal]:
                 continue
             if type(charge) not in (int, Decimal) or not math.isfinite(charge) or charge < 0:
                 raise ValueError(f"invalid {field} in result")
-            cost += charge
+            # costUsd already includes the judge's charge.
+            if field == "costUsd":
+                cost += charge
     return passes, cost
 
 

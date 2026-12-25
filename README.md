@@ -463,6 +463,18 @@ The text of each Target document is sent to separate Claude calls: `sonnet` writ
 
 Each attempt costs money or, on a subscription, part of your usage allowance. Amounts are list-price estimates. Measured at design time, writing took about 0.16 USD and 56 s for an 18,250-byte document and 0.29 USD and 104 s for the longest one (39,800 bytes); the check added about 0.01 USD. One creation of a document makes at most three attempts, each with its check, and stops at 10 minutes or a hard limit of 2 USD. Each run is logged in `.sdd/html-worker/runs.jsonl`, which Git ignores.
 
+### Items the check leaves out
+
+Haiku sometimes answers without confirming every item of the source. When it reports no problem, only the items it left out are asked about again, for the same page; a reply that cannot be used has all the items of that call asked again. A page is asked about at most three times (the first check and at most two re-asks). If items are still unconfirmed then, creation fails with `check-incomplete` and no HTML is saved. A problem found by any ask makes the page be written again, and the new page is checked from the start. Re-asks count toward the 10 minutes and the 2 USD.
+
+### What is kept from each creation
+
+Each run's line in `runs.jsonl` has `recheckCalls`, the checker calls that were re-asks (`checkerCalls` includes them), and `uncheckedItems`, the item numbers of the last page checked that were never confirmed.
+
+`.sdd/html-worker/details/<run>/`, named like the `run` value in `runs.jsonl`, holds what that creation received and produced, in files numbered in the order they were written: the author's replies, the draft pages, the problems found by the script's own checks, and for every check the item numbers asked, the checker's replies, and the numbers left out. A failed or interrupted run keeps what it had. Command lines and environment variables are not recorded.
+
+These files contain text of your documents. They stay on your machine: Git ignores them and the worker sends them nowhere. Only the 20 most recent finished creations are kept per checkout; older ones are deleted, and a creation that is still running is neither counted nor deleted. If a record cannot be written, the creation goes on as usual.
+
 ### After an edit
 
 A `Write`, `Edit`, or `MultiEdit` of a Target Markdown file starts the creation. It waits 20 seconds first, so a series of edits is built once. In interactive and streaming sessions the main AI carries on meanwhile; in one-shot `claude -p` it waits in that edit until the HTML is finished. (The interactive screen was not measured; this comes from reading Claude Code's code.)

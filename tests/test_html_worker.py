@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -68,12 +69,20 @@ plan = json.loads((box / "plan.json").read_text())
 steps = plan.get(role, [])
 step = steps[number] if number < len(steps) else plan.get(role + "_default", {})
 
+def say(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
+    (box / f"{role}-{number}.tmp").write_text(text)
+    os.replace(box / f"{role}-{number}.tmp", box / f"{role}-{number}.out")
+
 if "write" in step:
     Path(step["write"][0]).write_text(step["write"][1])
+if "partial" in step:
+    say(step["partial"])
 time.sleep(step.get("sleep", 0))
 (box / f"{role}-{number}.end").write_text(str(time.time()))
 if "raw" in step:
-    sys.stdout.write(step["raw"])
+    say(step["raw"])
     raise SystemExit(step.get("exit", 0))
 
 def auto_body():
@@ -99,13 +108,22 @@ if role == "author":
     data["result"] = step.get("result", auto_body())
 else:
     ids = re.search(r"^確認する番号: (.*)$", prompt, re.M)[1].split(", ")
+    omit = set(step.get("omit", []))
+    for unit in step.get("omit_once", []):  # only the first time it is asked
+        if unit in ids:
+            try:
+                os.close(os.open(box / f"omitted-{unit}", os.O_CREAT | os.O_EXCL))
+                omit.add(unit)
+            except FileExistsError:
+                pass
+    kept = [unit for unit in ids[: len(ids) - step.get("drop", 0)] if unit not in omit]
     data["result"] = step.get("result", "")
     if not step.get("no_output"):
         data["structured_output"] = {
-            "checked": ids[: len(ids) - step.get("drop", 0)] + step.get("extra", []),
+            "checked": step.get("checked", kept + step.get("extra", [])),
             "problems": step.get("problems", []),
         }
-print(json.dumps(data))
+say(json.dumps(data) + "\n")
 raise SystemExit(1 if data["is_error"] else 0)
 '''
 
@@ -126,6 +144,12 @@ class Fake:
             call["end"] = float(end.read_text()) if end.exists() else None
         found.sort(key=lambda call: call["start"])
         return [call for call in found if role in {None, call["role"]}]
+
+    def output(self, call: dict) -> bytes | None:
+        """What that call printed, if it got so far."""
+
+        path = self.box / f"{call['role']}-{call['number']}.out"
+        return path.read_bytes() if path.exists() else None
 
 
 @pytest.fixture
@@ -353,17 +377,6 @@ def test_problems_go_into_the_next_input_and_the_fixed_output_is_saved(repo, fak
     assert saved_digest(repo) == digest(SOURCE)
 
 
-# AC-05
-def test_an_unfinished_check_is_repeated_on_the_same_page(repo, fake):
-    fake.plan(checker=[{"drop": 2}])
-
-    assert html_worker.author(target(repo)).status == "saved"
-
-    assert len(fake.calls("author")) == 1
-    first, second = fake.calls("checker")
-    assert first["stdin"] == second["stdin"]
-
-
 def test_the_previous_authored_page_is_given_to_the_author(repo, fake):
     flow = {"title": "保存の流れ", "boxes": [{"id": "a", "text": "受け取る", "src": ["u3"]},
             {"id": "b", "text": "保存する", "src": ["u4"]}],
@@ -461,11 +474,16 @@ def test_a_page_whose_checker_lists_headings_is_saved_at_the_first_round(repo, f
 )
 def test_a_missing_or_unsent_number_still_leaves_the_check_incomplete(repo, fake, step):
     page = _checked_page(repo)
-    fake.plan(checker=[step])
+    fake.plan(checker_default=step)
 
     report = html_worker.check_page(SOURCE.encode(), page)
 
     assert not report.complete and not report.passed
+    assert (report.calls, report.reasks) == (3, 2)
+    # A reply with a number never sent confirms nothing; otherwise only the
+    # number left out stays unchecked.
+    assert report.unchecked == (("u6",) if "drop" in step else report.expected)
+    assert report.checked == tuple(u for u in report.expected if u not in report.unchecked)
 
 
 @pytest.mark.parametrize("unit", ["見出し: 要点", "u99", ""])
@@ -540,6 +558,678 @@ def test_the_checker_sees_tables_headings_and_figures(repo, fake):
 
 
 # ---------------------------------------------------------------------------
+# Re-asking about the items a reply left out
+
+# 41 items, so u1-u35 and u36-u41 are checked by separate calls.
+TWO_GROUPS = "# 多い\n\n" + "".join(f"- 項目{n}。\n" for n in range(1, 41))
+ALL_SIX = ["u1", "u2", "u3", "u4", "u5", "u6"]
+
+
+def asked(call: dict) -> list[str]:
+    return call["stdin"].split("\n確認する番号: ")[1].split("\n")[0].split(", ")
+
+
+def share(call: dict) -> float:
+    return float(call["argv"][call["argv"].index("--max-budget-usd") + 1])
+
+
+# Spec 4a AC-01
+def test_only_the_items_left_out_are_asked_again(repo, fake):
+    (repo / SPEC).write_text(TWO_GROUPS)
+    fake.plan(checker_default={"omit_once": ["u40"]})
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    assert len(fake.calls("author")) == 1
+    first, second, third = sorted(fake.calls("checker"), key=lambda call: call["number"])
+    assert sorted(len(asked(call)) for call in (first, second)) == [6, 35]
+    assert asked(third) == ["u40"]
+    assert "### u40\n原文: 項目39。\nHTML: 項目39。" in third["stdin"]
+    assert third["stdin"].count("### u") == 1 and "項目38。" not in third["stdin"]
+    [record] = records(repo)
+    assert (record["checkerCalls"], record["costUSD"]) == (3, 0.04)
+    assert (record["recheckCalls"], record["uncheckedItems"]) == (1, [])
+
+
+def test_the_report_totals_the_re_asks(repo, fake):
+    page = _checked_page(repo)
+    fake.plan(checker=[{"drop": 2, "cost": 0.02}, {"drop": 1, "cost": 0.03}])
+
+    report = html_worker.check_page(SOURCE.encode(), page)
+
+    assert [asked(call) for call in fake.calls("checker")] == [ALL_SIX, ["u5", "u6"], ["u6"]]
+    assert report.passed and (report.checked, report.unchecked) == (tuple(ALL_SIX), ())
+    assert (report.calls, report.reasks, report.error) == (3, 2, "")
+    assert report.cost_usd == pytest.approx(0.06) and report.charged_usd == report.cost_usd
+
+
+@pytest.mark.parametrize(
+    "omitted, shown, hidden",
+    [
+        ("u2", ["- 見出し: 要点", "- 表の題: 上限の一覧", "u3: "], ["甲 → 乙", "### u3"]),
+        ("u3", ["甲 → 乙", "u2: "], ["- 見出し: 要点", "### u2"]),
+    ],
+    ids=["with-its-headings", "without-another-items-headings"],
+)
+def test_a_re_ask_carries_what_belongs_to_the_item(repo, fake, omitted, shown, hidden):
+    source = "# 表\n\n| 名前 | 上限 |\n| --- | --- |\n| 甲 | 3 |\n"
+    body = "\n".join([
+        '<h1 data-src="u1">表</h1>', "<h2>要点</h2>",
+        "<table><caption>上限の一覧</caption>",
+        '<thead><tr data-src="u2"><th scope="col">名前</th><th scope="col">上限</th></tr></thead>',
+        '<tbody><tr data-src="u3"><td>甲</td><td>3</td></tr></tbody></table>',
+        '<sdd-flow>{"title": "図の題", "boxes": [{"id": "a", "text": "甲", "src": ["u3"]},'
+        ' {"id": "b", "text": "乙", "src": ["u2"]}], "arrows": [{"from": "a", "to": "b"}]}</sdd-flow>',
+    ])
+    (repo / SPEC).write_text(source)
+    fake.plan(author=[{"result": body}], checker=[{"omit": [omitted]}])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    _first, again = (call["stdin"] for call in fake.calls("checker"))
+    assert f"確認する番号: {omitted}\n" in again and f"### {omitted}\n原文: " in again
+    assert "表の題: 上限の一覧 ／ 列見出し: 名前 | 上限" in again
+    assert "### 参考" in again
+    for text in shown:
+        assert text in again
+    for text in hidden:
+        assert text not in again
+
+
+# Spec 4a AC-02
+def test_a_page_is_asked_about_at_most_three_times_and_then_fails(repo, fake):
+    (repo / SPEC).write_text(TWO_GROUPS)
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker_default={"omit": ["u2", "u40"]})
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", "check-incomplete"), outcome.message
+    assert "The check covered 39 of 41 items." in outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("author")) == 1
+    calls = [asked(call) for call in fake.calls("checker")]
+    assert sorted(len(ids) for ids in calls) == [1, 1, 1, 1, 6, 35]
+    assert sorted(ids for ids in calls if len(ids) == 1) == [["u2"], ["u2"], ["u40"], ["u40"]]
+
+
+# Spec 4a AC-03
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"raw": "{broken"},
+        {"subtype": "error_max_turns", "is_error": True},
+        {"no_output": True},
+        {"extra": ["u99"]},
+        {"checked": "u1, u2, u3, u4, u5, u6"},
+        {"problems": "none"},
+    ],
+    ids=["broken-json", "ended-early", "no-structured-output", "unsent-number",
+         "checked-not-a-list", "problems-not-a-list"],
+)
+def test_an_unusable_reply_is_asked_again_in_full(repo, fake, step):
+    fake.plan(checker=[step])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    assert len(fake.calls("author")) == 1
+    first, second = fake.calls("checker")
+    assert asked(second) == ALL_SIX
+    assert second["stdin"] == first["stdin"]
+
+
+# Spec 4a AC-04
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [{"drop": 2, "problems": [PROBLEM]}],
+        [{"drop": 2}, {"problems": [PROBLEM]}],
+        [{"subtype": "error_max_turns", "is_error": True, "problems": [PROBLEM]}],
+        [{"extra": ["u99"], "problems": [PROBLEM]}],
+    ],
+    ids=["first-ask", "re-ask", "ended-early", "unsent-number"],
+)
+def test_a_problem_from_any_ask_rewrites_the_page_and_checks_all_of_it(repo, fake, steps):
+    fake.plan(checker=steps)
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    _first, second = fake.calls("author")
+    assert f"u2 (changed): {PROBLEM['detail']}" in second["stdin"]
+    checks = fake.calls("checker")
+    assert len(checks) == len(steps) + 1  # the problem is not asked about again
+    assert asked(checks[-1]) == ALL_SIX and checks[-1]["start"] > second["start"]
+
+
+# Spec 4a AC-05
+def test_re_asks_stop_at_the_cost_limit(repo, fake):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker_default={"drop": 1, "cost": 1.0})
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", "cost"), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("author")) == 1
+    assert [share(call) for call in fake.calls("checker")] == [0.995, 0.495]
+    [record] = records(repo)
+    assert (record["recheckCalls"], record["uncheckedItems"]) == (1, ["u6"])
+
+
+def test_unreported_re_asks_are_charged_their_share(repo, fake):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker_default={"raw": "{broken"})
+
+    assert html_worker.author(target(repo)).reason == "check-incomplete"
+
+    shares = [share(call) for call in fake.calls("checker")]
+    assert shares == [0.995, 0.4975, 0.2487]
+    assert sum(shares) <= 2 - 0.01
+    assert records(repo)[-1]["unreportedCostCalls"] == 3
+
+
+def test_a_re_ask_stops_at_the_time_limit(repo, fake, scratch, monkeypatch):
+    monkeypatch.setattr(html_worker, "LIMITS", html_worker.Limits(**{**FAST, "creation": 3.0}))
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker=[{"drop": 1}], checker_default={"sleep": 30})
+    began = time.monotonic()
+
+    outcome = html_worker.author(target(repo))
+
+    assert time.monotonic() - began < 8
+    assert (outcome.status, outcome.reason) == ("failed", "time"), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert [call["end"] is None for call in fake.calls("checker")] == [False, True]
+    until(lambda: not any(alive(call["pid"]) for call in fake.calls()), 5)
+    assert list(scratch.iterdir()) == []
+    [record] = records(repo)
+    # The ask that returned is still counted.
+    assert (record["checkerCalls"], record["costUSD"]) == (1, 0.02)
+    assert (record["recheckCalls"], record["uncheckedItems"]) == (0, ["u6"])
+    [first, again] = checks(kept(repo, record["run"]))
+    assert (first["asked"], again["asked"]) == ([ALL_SIX], [["u6"]])
+    assert (again["replies"], again["left_out"]) == ({}, None)
+
+
+@pytest.mark.parametrize(
+    "last, reason", [(None, "attempts"), ({"drop": 1}, "check-incomplete")],
+    ids=["problem-on-the-last-page", "left-out-on-the-last-page"],
+)
+def test_rewrites_and_re_asks_together_stay_within_three_attempts(repo, fake, last, reason):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    page = [{"drop": 1}, {"problems": [PROBLEM]}]
+    steps = page * 3 if last is None else page * 2 + [last] * 3
+    fake.plan(checker=steps, checker_default={"drop": 1})
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", reason), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("author")) == 3
+    assert len(fake.calls("checker")) == len(steps)
+
+
+@pytest.mark.parametrize(
+    "step, reason",
+    [
+        ({"is_error": True, "result": "You've hit your limit"}, "usage-limit"),
+        ({"is_error": True, "result": "broken"}, "claude-error"),
+        ({"subtype": "error_max_budget_usd", "is_error": True}, "cost"),
+    ],
+    ids=["usage-limit", "claude-error", "cli-budget"],
+)
+def test_some_errors_end_the_check_without_another_ask(repo, fake, step, reason):
+    (repo / PAGE).write_bytes(OLD_PAGE)
+    fake.plan(checker=[{"drop": 1}, step])
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.reason) == ("failed", reason), outcome.message
+    assert (repo / PAGE).read_bytes() == OLD_PAGE
+    assert len(fake.calls("checker")) == 2
+
+
+def test_a_page_of_a_changed_source_is_not_asked_about_again(repo, fake):
+    changed = SOURCE + "\n確認中に足した段落。\n"
+    fake.plan(checker=[{"drop": 1, "write": [str(repo / SPEC), changed]}])
+
+    assert finish(spawn("on_edit", repo))[0] == "saved"
+
+    assert saved_digest(repo) == digest(changed)
+    assert [asked(call) for call in fake.calls("checker")] == [ALL_SIX, [*ALL_SIX, "u7"]]
+    old, new = records(repo)
+    assert (old["outcome"], old["uncheckedItems"]) == ("changed", ["u6"])
+    assert (new["outcome"], new["uncheckedItems"]) == ("saved", [])
+    assert [check["asked"] for check in checks(kept(repo, old["run"]))] == [[ALL_SIX]]
+    assert [check["asked"] for check in checks(kept(repo, new["run"]))] == [[[*ALL_SIX, "u7"]]]
+
+
+# ---------------------------------------------------------------------------
+# Spec 4a AC-06: what is kept from a creation
+
+# The first fails to assemble; the second assembles and fails the validator.
+NOT_ASSEMBLED = {"result": "<script>x</script>"}
+
+
+def details(root: Path) -> Path:
+    return root / ".sdd/html-worker/details"
+
+
+def kept(root: Path, run: str) -> list[tuple[str, bytes]]:
+    """The files of one record, in order, without their numbers."""
+
+    found = sorted((details(root) / run).glob("[0-9]*"))
+    assert [path.name[:5] for path in found] == [f"{n:04d}-" for n in range(1, len(found) + 1)]
+    return [(path.name[5:], path.read_bytes()) for path in found]
+
+
+def checks(files: list[tuple[str, bytes]]) -> list[dict]:
+    """The numbers asked, the replies and the numbers left out of every check."""
+
+    found: list[dict] = []
+    for name, data in files:
+        if name == "check-asked.json":
+            found.append({"asked": json.loads(data), "replies": {}, "left_out": None})
+        elif name.startswith("check-reply-"):
+            found[-1]["replies"][int(name[len("check-reply-"):-len(".txt")]) - 1] = data
+        elif name == "check-left-out.json":
+            found[-1]["left_out"] = json.loads(data)
+    return found
+
+
+def assert_matches_calls(files: list[tuple[str, bytes]], fake: Fake) -> None:
+    """The record holds what the fake was asked and what it printed."""
+
+    authors = sorted(fake.calls("author"), key=lambda call: call["number"])
+    assert [data for name, data in files if name == "author-reply.txt"] == [
+        fake.output(call) for call in authors if fake.output(call) is not None
+    ]
+    recorded = [
+        (ids, check["replies"].get(index))
+        for check in checks(files)
+        for index, ids in enumerate(check["asked"])
+    ]
+    called = [(asked(call), fake.output(call)) for call in fake.calls("checker")]
+    assert sorted(recorded, key=repr) == sorted(called, key=repr)
+
+
+AUTHORED = ["author-reply.txt", "draft.html"]
+CHECKED = ["check-asked.json", "check-reply-1.txt", "check-left-out.json"]
+
+
+def test_a_record_follows_re_asks_and_the_rewrite(repo, fake):
+    fake.plan(checker=[{"drop": 2}, {"problems": [PROBLEM]}])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    [record] = records(repo)
+    assert [path.name for path in details(repo).iterdir()] == [record["run"]]
+    files = kept(repo, record["run"])
+    assert [name for name, _ in files] == AUTHORED + CHECKED * 2 + AUTHORED + CHECKED
+    assert_matches_calls(files, fake)
+    assert [(c["asked"], c["left_out"]) for c in checks(files)] == [
+        ([ALL_SIX], [["u5", "u6"]]),
+        ([["u5", "u6"]], [[]]),
+        ([ALL_SIX], [[]]),
+    ]
+    drafts = [data for name, data in files if name == "draft.html"]
+    assert drafts[-1] == (repo / PAGE).read_bytes()
+    assert (record["recheckCalls"], record["uncheckedItems"]) == (1, [])
+
+
+def test_a_record_keeps_what_the_static_checks_found(repo, fake):
+    fake.plan(author=[NOT_ASSEMBLED, BAD_STATIC])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    [record] = records(repo)
+    files = kept(repo, record["run"])
+    assert [name for name, _ in files] == [
+        "author-reply.txt", "problems.json",
+        "author-reply.txt", "draft.html", "problems.json",
+        *AUTHORED, *CHECKED,
+    ]
+    assert_matches_calls(files, fake)
+    assert "一部だけ".encode() in files[3][1]
+    # Each list of problems is what the next author call was told.
+    calls = fake.calls("author")
+    for data, call in zip((files[1][1], files[4][1]), calls[1:]):
+        problems = json.loads(data)
+        assert problems and all(f"- {problem}" in call["stdin"] for problem in problems)
+    assert (record["recheckCalls"], record["uncheckedItems"]) == (0, [])
+
+
+def test_a_record_of_a_check_that_stays_incomplete(repo, fake):
+    (repo / SPEC).write_text(TWO_GROUPS)
+    fake.plan(checker_default={"omit": ["u2", "u40"]})
+
+    assert html_worker.author(target(repo)).reason == "check-incomplete"
+
+    [record] = records(repo)
+    files = kept(repo, record["run"])
+    assert sorted(name for name, _ in files) == sorted(
+        AUTHORED + [*CHECKED, "check-reply-2.txt"] * 3
+    )
+    assert_matches_calls(files, fake)
+    assert [c["left_out"] for c in checks(files)] == [[["u2"], ["u40"]]] * 3
+    assert (record["checkerCalls"], record["recheckCalls"]) == (6, 4)
+    assert record["uncheckedItems"] == ["u2", "u40"]
+
+
+def test_unchecked_items_describe_the_page_checked_last(repo, fake):
+    fake.plan(
+        author=[{}, BAD_STATIC, BAD_STATIC],
+        checker=[{"drop": 1, "problems": [PROBLEM]}],
+    )
+
+    assert html_worker.author(target(repo)).reason == "attempts"
+
+    [record] = records(repo)
+    assert record["uncheckedItems"] == ["u6"]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [{"raw": "{broken"}, {"is_error": True, "result": "You've hit your limit"}, {"raw": ""}],
+    ids=["broken", "error", "empty"],
+)
+def test_an_unusable_author_reply_is_kept(repo, fake, step):
+    fake.plan(author=[step])
+
+    assert html_worker.author(target(repo)).status == "failed"
+
+    [record] = records(repo)
+    files = kept(repo, record["run"])
+    assert [name for name, _ in files] == ["author-reply.txt"]
+    assert_matches_calls(files, fake)
+    assert record["uncheckedItems"] == []
+
+
+def test_an_interrupted_check_keeps_what_was_asked_and_what_had_arrived(repo, fake):
+    fake.plan(checker=[{"drop": 1}], checker_default={"partial": '{"type": "res', "sleep": 30})
+    worker = spawn("on_edit", repo)
+    until(lambda: (fake.box / "checker-1.out").exists())
+
+    worker.send_signal(signal.SIGTERM)
+
+    assert finish(worker)[0] == "interrupted"
+    [record] = records(repo)
+    assert record["outcome"] == "interrupted"
+    files = kept(repo, record["run"])
+    assert [name for name, _ in files] == AUTHORED + CHECKED + CHECKED[:2]
+    assert_matches_calls(files, fake)
+    assert files[-1][1] == b'{"type": "res'
+    assert checks(files)[0]["left_out"] == [["u6"]]
+    assert (record["recheckCalls"], record["uncheckedItems"]) == (0, ["u6"])
+
+
+def test_an_interrupted_author_call_keeps_what_had_arrived(repo, fake):
+    fake.plan(author=[{"partial": "half a reply", "sleep": 30}])
+    worker = spawn("on_edit", repo)
+    until(lambda: (fake.box / "author-0.out").exists())
+
+    worker.send_signal(signal.SIGTERM)
+
+    assert finish(worker)[0] == "interrupted"
+    [record] = records(repo)
+    assert kept(repo, record["run"]) == [("author-reply.txt", b"half a reply")]
+
+
+def test_a_reply_is_on_disk_as_soon_as_it_arrives(repo, fake):
+    (repo / SPEC).write_text(TWO_GROUPS)
+    fake.plan(checker=[{}], checker_default={"sleep": 30})
+    worker = spawn("on_edit", repo)
+    try:
+        until(lambda: list(details(repo).glob("*/*-check-reply-*")))
+        worker.kill()  # nothing runs after this
+        worker.wait()
+        [start] = records(repo, "start")
+        files = kept(repo, start["run"])
+        assert [name[:11] for name, _ in files] == [
+            "author-repl", "draft.html", "check-asked", "check-reply"
+        ]
+        assert len(checks(files)[0]["asked"]) == 2
+    finally:
+        for call in fake.calls("checker"):
+            if call["end"] is None:
+                os.killpg(call["pid"], signal.SIGKILL)
+
+
+def test_a_creation_that_calls_no_model_leaves_no_record(repo, fake, tmp_path, monkeypatch):
+    (repo / SPEC).write_text("# 見出し\n\nTitle\n=====\n\n```\n```\n")
+    assert ensure(repo).reason == "source"
+    (repo / SPEC).write_text(SOURCE)
+    only_git = tmp_path / "only-git"
+    only_git.mkdir()
+    (only_git / "git").symlink_to(shutil.which("git"))
+    with monkeypatch.context() as patch:
+        patch.setenv("PATH", str(only_git))
+        assert html_worker.author(target(repo)).reason == "claude-missing"
+
+    assert len(records(repo)) == 2 and not details(repo).exists()
+
+    page = _checked_page(repo)
+    before = sorted(details(repo).rglob("*"))
+    assert ensure(repo).status == "fresh"
+    assert html_worker.check_page(SOURCE.encode(), page).passed
+    assert sorted(details(repo).rglob("*")) == before
+
+
+# ---------------------------------------------------------------------------
+# Spec 4a AC-07: how many records are kept, and that keeping them is harmless
+
+
+def old_record(root: Path, name: str, age: int) -> Path:
+    """A finished record that started ``age`` seconds before now."""
+
+    folder = details(root) / name
+    folder.mkdir(parents=True)
+    lock = folder / ".lock"
+    lock.touch()
+    when = time.time() - age
+    os.utime(lock, (when, when))
+    return folder
+
+
+def recorded(root: Path) -> set[str]:
+    return {path.name for path in details(root).iterdir()}
+
+
+def test_the_twenty_newest_finished_records_are_kept_beside_the_running_one(repo, fake):
+    (repo / OTHER).write_text(SOURCE)
+    fake.plan(author=[{"sleep": 60}])
+    worker = spawn("on_edit", repo, OTHER)
+    until(lambda: fake.calls("author"))
+    child = fake.calls("author")[0]["pid"]
+    try:
+        [running] = recorded(repo)
+        for _ in range(21):
+            assert html_worker.author(target(repo)).status == "saved"
+        finished = [record["run"] for record in records(repo)]
+        assert len(finished) == 21
+        assert recorded(repo) == {running, *finished[1:]}  # only the oldest went
+
+        worker.kill()  # its lock goes with it: finished, and the oldest
+        worker.wait()
+        assert html_worker.author(target(repo)).status == "saved"
+        assert recorded(repo) == {record["run"] for record in records(repo)[2:]}
+        assert len(recorded(repo)) == 20
+    finally:
+        worker.kill()
+        worker.wait()
+        os.killpg(child, signal.SIGKILL)
+    assert ".sdd" not in git(repo, "status", "--porcelain", "--untracked-files=all")
+
+
+def test_the_newest_records_are_chosen_by_time_and_not_by_name(repo, fake):
+    # The newest has the smallest name, the oldest the largest.
+    names = [f"{number:x}" * 32 for number in range(16)]
+    names += [f"{number:x}" * 31 + "0" for number in range(1, 5)]
+    for age, name in enumerate(names):
+        old_record(repo, name, 100 + age)
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    [record] = records(repo)
+    assert recorded(repo) == {record["run"], *names[:-1]}
+
+
+def test_only_real_record_directories_are_removed(repo, fake, tmp_path, monkeypatch):
+    monkeypatch.setattr(html_worker, "KEPT_DETAILS", 0)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    gone = old_record(repo, "a" * 32, 10)
+    (gone / "link").symlink_to(outside)
+    others = ["b" * 31, "c" * 33, "D" * 32, "notes", f".{'e' * 32}.new"]
+    for name in others:
+        (details(repo) / name).mkdir()
+    (details(repo) / ("f" * 32)).symlink_to(outside)
+    (details(repo) / ("1" * 32)).write_text("a file")
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    assert recorded(repo) == {*others, "f" * 32, "1" * 32}
+    assert (outside / "keep.txt").read_text() == "keep"
+
+
+@pytest.mark.parametrize("kind", ["file", "link", "dangling-link"])
+def test_an_unusable_details_path_changes_nothing(repo, fake, tmp_path, monkeypatch, kind):
+    monkeypatch.setattr(html_worker, "KEPT_DETAILS", 0)
+    outside = tmp_path / "outside"
+    (outside / ("a" * 32)).mkdir(parents=True)
+    (repo / ".sdd/html-worker").mkdir(parents=True)
+    if kind == "file":
+        details(repo).write_text("not a directory")
+    else:
+        details(repo).symlink_to(outside if kind == "link" else tmp_path / "nowhere")
+    fake.plan(checker=[{"drop": 1}])
+
+    outcome = html_worker.author(target(repo))
+
+    assert (outcome.status, outcome.message) == ("saved", "")
+    assert saved_digest(repo) == digest(SOURCE)
+    assert records(repo)[-1]["recheckCalls"] == 1
+    assert [path.name for path in outside.rglob("*")] == ["a" * 32]
+    assert not (tmp_path / "nowhere").exists()
+    if kind == "file":
+        assert details(repo).read_text() == "not a directory"
+    else:
+        assert details(repo).is_symlink()
+
+
+@pytest.mark.parametrize("broken", ["mkdir", "lock", "write", "list", "remove"])
+@pytest.mark.parametrize(
+    "plan, status, reason",
+    [({}, "saved", ""), ({"checker_default": {"drop": 1}}, "failed", "check-incomplete")],
+    ids=["saved", "failed"],
+)
+def test_a_record_that_cannot_be_kept_changes_nothing(
+    repo, fake, monkeypatch, broken, plan, status, reason
+):
+    """A full disk and the like, made by hand: these tests run as root."""
+
+    monkeypatch.setattr(html_worker, "KEPT_DETAILS", 0)
+    old_record(repo, "a" * 32, 10)
+    fake.plan(**plan)
+    hits = []
+
+    def failing(real, matches):
+        def call(*args, **kwargs):
+            if matches(*args):
+                hits.append(args)
+                raise PermissionError("made by the test")
+            return real(*args, **kwargs)
+
+        return call
+
+    if broken == "mkdir":
+        monkeypatch.setattr(os, "mkdir", failing(os.mkdir, lambda path, *_: str(path).endswith(".new")))
+    elif broken == "lock":
+        monkeypatch.setattr(
+            fcntl, "flock",
+            failing(fcntl.flock, lambda _fd, how: how == fcntl.LOCK_EX | fcntl.LOCK_NB and not hits
+                    and any(details(repo).glob(".*.new"))),
+        )
+    elif broken == "write":
+        monkeypatch.setattr(
+            os, "open",
+            failing(os.open, lambda path, *_: "/details/" in str(path) and Path(path).name[0].isdigit()),
+        )
+    elif broken == "list":
+        monkeypatch.setattr(os, "scandir", failing(os.scandir, lambda path=".": str(path).endswith("/details")))
+    else:
+        monkeypatch.setattr(
+            shutil, "rmtree",
+            failing(shutil.rmtree, lambda path, *_: Path(path).parent == details(repo)),
+        )
+
+    outcome = html_worker.author(target(repo))
+
+    assert hits, "nothing was broken"
+    assert (outcome.status, outcome.reason) == (status, reason), outcome.message
+    assert records(repo)[-1]["outcome"] == status
+    assert (repo / PAGE).exists() == (status == "saved")
+    assert not list(details(repo).glob(".*.new"))
+
+
+def test_a_record_is_private_and_holds_no_environment(repo, fake, monkeypatch):
+    marks = {"SDD_TEST_MARK": "mark-5f1c9e", "ANTHROPIC_API_KEY": "sk-test-mark-8d2a"}
+    for name, value in marks.items():
+        monkeypatch.setenv(name, value)
+    fake.plan(author=[BAD_STATIC], checker=[{"drop": 1}])
+
+    assert html_worker.author(target(repo)).status == "saved"
+
+    folders = [details(repo), *(path for path in details(repo).rglob("*") if path.is_dir())]
+    files = [path for path in details(repo).rglob("*") if path.is_file()]
+    assert len(folders) == 2 and len(files) > 8
+    assert {path.stat().st_mode & 0o777 for path in folders} == {0o700}
+    assert {path.stat().st_mode & 0o777 for path in files} == {0o600}
+    for path in [*files, repo / ".sdd/html-worker/runs.jsonl"]:
+        text = path.read_text()
+        for unwanted in (*marks.values(), *marks, "FAKE_CLAUDE_BOX", "--max-budget-usd"):
+            assert unwanted not in text, path
+    assert ".sdd" not in git(repo, "status", "--porcelain", "--untracked-files=all")
+
+
+def test_a_record_being_opened_is_never_pruned(tmp_path, monkeypatch):
+    """Another creation prunes between making the directory and locking it."""
+
+    monkeypatch.setattr(html_worker, "KEPT_DETAILS", 0)
+    root = tmp_path / "details"
+    open_lock, flock = html_worker._open_lock, fcntl.flock
+    pruned = []
+
+    def prune() -> None:
+        pruned.append(sorted(path.name for path in root.iterdir()))
+        html_worker._prune(root)
+
+    def opening(*args):
+        prune()  # the directory exists, its lock file does not
+        descriptor = open_lock(*args)
+        prune()  # the lock file exists and nobody holds it
+        return descriptor
+
+    def locking(descriptor, how):
+        flock(descriptor, how)
+        if how == fcntl.LOCK_EX | fcntl.LOCK_NB and len(pruned) == 2:
+            prune()  # held, not yet under the run's name
+
+    monkeypatch.setattr(html_worker, "_open_lock", opening)
+    monkeypatch.setattr(fcntl, "flock", locking)
+    run = "a" * 32
+    with html_worker._Details(root, run) as record:
+        record.start(html_worker._Signals())
+        record.write("author-reply.txt", b"reply")
+        assert len(pruned) == 3 and all(names == [f".{run}.new"] for names in pruned)
+        html_worker._prune(root)  # running: it stays
+        assert (root / run / "0001-author-reply.txt").read_bytes() == b"reply"
+
+    assert list(root.iterdir()) == []  # finished, and none is kept here
+
+
+# ---------------------------------------------------------------------------
 # AC-03: edits, races, locks
 
 
@@ -608,6 +1298,8 @@ def test_different_documents_are_created_at_the_same_time(repo, fake):
 
     one, two = fake.calls("author")
     assert two["start"] < one["end"]
+    files = [kept(repo, record["run"]) for record in records(repo)]
+    assert [[name for name, _ in found] for found in files] == [AUTHORED + CHECKED] * 2
 
 
 def test_two_worktrees_work_independently(repo, fake, tmp_path):
@@ -793,6 +1485,7 @@ def test_sigterm_stops_the_child_and_records_no_failure(repo, fake, scratch):
     assert (repo / PAGE).read_bytes() == OLD_PAGE
     assert failures(repo) == []
     assert records(repo)[-1]["outcome"] == "interrupted"
+    assert kept(repo, records(repo)[-1]["run"]) == []  # nothing had arrived yet
     fake.plan()
     assert ensure(repo).status == "saved"
 

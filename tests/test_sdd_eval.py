@@ -109,6 +109,10 @@ if args[:2] == ["plugin", "eval"]:
     copy = Path(args[2])
     record["cwd"] = str(Path.cwd())
     record["path"] = os.environ["PATH"]
+    record["env"] = {
+        name: os.environ.get(name)
+        for name in ("CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES", "SDD_EVAL_TEST_MARKER")
+    }
     found = shutil.which("claude")
     record["claude"] = found and {
         "which": found,
@@ -408,7 +412,7 @@ def test_compare_displays_pass_counts_costs_and_regressions(pack, fake_claude, b
     outcome = _run(pack, "compare", "before", "after")
     _show(outcome)
     assert outcome.returncode == expected
-    assert f"approval-before-save: {before}/3 ($0.37845) -> {after}/3 ($0.37845)" in outcome.stdout
+    assert f"approval-before-save: {before}/3 ($0.378) -> {after}/3 ($0.378)" in outcome.stdout
     for detail in ("before-sha", "after-sha", MODEL, "2.1.330"):
         assert detail in outcome.stdout
     assert ("悪化の疑い" in outcome.stdout) is (expected == 1)
@@ -877,3 +881,23 @@ def test_auto_html_dry_run_creates_nothing(auto_pack, fake_claude, private_tmp):
     assert outcome.returncode == 0, outcome.stderr
     assert list(private_tmp.iterdir()) == []
     assert not (auto_pack / ".sdd").exists()
+
+
+# Partial messages would leave the eval's recorded traces in fragments (AC-12).
+@pytest.mark.parametrize("auto_html", [(), ("--auto-html",)], ids=["plain", "auto-html"])
+def test_run_drops_partial_messages_from_the_eval_environment(
+    auto_pack, fake_claude, monkeypatch, auto_html
+):
+    monkeypatch.setenv("CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES", "true")
+    monkeypatch.setenv("SDD_EVAL_TEST_MARKER", "kept")
+    outcome = _run(
+        auto_pack, "run", "--label", "env", "--max-cost-usd", "1", "--case-name", "a-one", *auto_html
+    )
+    _show(outcome)
+    assert outcome.returncode == 0, outcome.stderr
+    (call,) = _eval_calls(fake_claude[0])
+    print(f"environment of the eval: {call['env']}")
+    assert call["env"] == {
+        "CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES": None,
+        "SDD_EVAL_TEST_MARKER": "kept",
+    }

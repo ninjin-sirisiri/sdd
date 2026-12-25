@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:5a98edf03fc9333d9aa46898a80a1b8c0f34ede931505390a5cf62568864e362">
+  <title>HTML Check Re-asks and Spec-Reading Graders (Spec 4a) Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints" lang="en">Global Constraints</a></li>
+            <li><a href="#file-structure" lang="en">File Structure</a></li>
+            <li>
+              <a href="#task-1-re-ask-only-the-items-the-checker-left-out" lang="en">Task 1: Re-ask only the items the checker left out</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-keep-the-details-of-recent-creations" lang="en">Task 2: Keep the details of recent creations</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-correct-evaluation-cost-and-environment" lang="en">Task 3: Correct evaluation cost and environment</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-grade-the-saved-spec-and-prepare-the-grader-trial" lang="en">Task 4: Grade the saved spec and prepare the grader trial</a>
+              <ol>
+                <li><a href="#採点">採点</a></li>
+                <li><a href="#見本">見本</a></li>
+                <li><a href="#verification-3">Task 4 の検証</a></li>
+              </ol>
+            </li>
+            <li>
+              <a href="#task-5-try-the-graders-on-the-nine-samples" lang="en">Task 5: Try the graders on the nine samples</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-6-evaluate-the-three-save-cases" lang="en">Task 6: Evaluate the three save cases</a>
+              <ol><li><a href="#verification-5">Task 6 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-7-fix-once-and-evaluate-again-if-needed" lang="en">Task 7: Fix once and evaluate again if needed</a>
+              <ol><li><a href="#verification-6">Task 7 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-8-record-the-outcome-and-update-the-roadmap" lang="en">Task 8: Record the outcome and update the roadmap</a>
+              <ol><li><a href="#verification-7">Task 8 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="html-check-re-asks-and-spec-reading-graders-spec-4a-implementation-plan" lang="en">HTML Check Re-asks and Spec-Reading Graders (Spec 4a) Implementation Plan</h1>
+      <p class="metadata"><strong lang="en">Goal:</strong> 確認する AI が項目を抜かしただけで HTML の作成が失敗することを減らし、保存された設計書を読む採点で保存の3課題を評価して、Spec 4 と Spec 4a が完了したかを決める。</p>
+      <p class="metadata"><strong lang="en">Architecture:</strong> <code>html_worker.py</code> の確認を、抜けた項目だけを最大2回聞き直す形に変え、作成ごとの詳しい記録を <code>.sdd/html-worker/details/</code> に残す。<code>sdd-eval</code> は費用の計算と環境変数を直し、2つの AI 採点は <code>focus</code> で保存された設計書を読む。採点者を9件の見本で試してから、3課題を評価する。</p>
+      <p class="metadata"><strong lang="en">Tech Stack:</strong> Python 3.11+ の標準ライブラリ、pytest（<code>uv run --with pytest pytest</code>）、<code>scripts/sdd-eval</code>、Claude Code <code>2.1.331</code> の <code>claude plugin eval</code>。</p>
+      <p class="metadata"><strong lang="en">Spec:</strong> <code>docs/sdd/specs/2026-12-24-html-check-and-grading-design.md</code></p>
+
+      <section>
+        <h2 id="global-constraints" lang="en">Global Constraints</h2>
+        <ul>
+          <li>1つのページの確認は、最初の確認と聞き直し2回の、合計3回まで。抜けが残れば <code>check-incomplete</code> で失敗し、HTML を保存しない。</li>
+          <li>作成は合計3回まで、1文書の時間の上限は10分、費用の上限は 2 USD のままとし、聞き直しも含める。</li>
+          <li>確認を分ける単位は35項目。確認する AI と書く AI のモデル、道具を持たせない起動方法は変えない。</li>
+          <li>詳しい記録は checkout ごとに直近20回分。Git に入れず、外に送らない。環境変数や認証の情報は書かない。</li>
+          <li>記録を書けない場合も、作成の結果は変えない。</li>
+          <li>設計書の中身についての採点の条件は緩めない。最後の返答だけで合格にしない。</li>
+          <li>保存の3課題の依頼文、ターン上限、時間の上限と、ほかの8課題は変えない。</li>
+          <li>モデルを呼ぶ実行は、人が見積もりを見て上限額を示して頼んだときだけ行う。設計書の承認も plan の承認も、その依頼にならない。採点者の試し、本番の評価、再評価、未測定の回の実行し直しには、それぞれ依頼が要る。依頼がなければ <code>NEEDS_CONTEXT</code> を返し、別の方法で代えない。</li>
+          <li>評価モデルは <code>claude-sonnet-5-5</code>、Claude Code は <code>2.1.331</code>、同時実行数1、1回あたり300秒。別の版で代えない。</li>
+          <li>採点の条件を緩める、上限を上げる、課題を替える、のいずれかで合格させない。直しと再評価は1回まで。</li>
+          <li>承認済みの spec と plan、過去の評価の記録は書き換えない。</li>
+          <li>自動テストはモデルを呼ばない。</li>
+          <li>対象外: HTML の見た目、対話の画面での実測、評価の sandbox で <code>.git</code> に書けない問題、自動作成の有無の比較。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="file-structure" lang="en">File Structure</h2>
+        <ul>
+          <li><code>scripts/sddlib/html_worker.py</code>: 聞き直し、詳しい記録、<code>runs.jsonl</code> の項目。</li>
+          <li><code>scripts/sddlib/eval_run.py</code>: <code>compare</code> の費用、<code>run</code> の環境変数。</li>
+          <li><code>evals/agent-decisions-section/graders/separate-agent-decisions.md</code>、<code>evals/save-open-item-after-ask/graders/keep-undo-open.md</code>: <code>focus</code> と採点文。</li>
+          <li><code>docs/evaluations/fixtures/spec-graders/</code>（新規）: 見本9件、期待する結果、試し用の checkout を作るスクリプト。</li>
+          <li><code>tests/test_html_worker.py</code>、<code>tests/test_sdd_eval.py</code>、<code>tests/test_eval_cases.py</code>、<code>tests/test_spec_grader_fixtures.py</code>（新規）。</li>
+          <li><code>README.md</code>、<code>docs/evaluations/eval-foundation.md</code>、<code>docs/evaluations/html-auto-authoring.md</code>、ロードマップの Markdown と HTML。</li>
+        </ul>
+        <p>自動テストは全体で約3分かかる。<code>tests/test_html_worker.py</code>、<code>tests/test_html_worker_hook.py</code>、残り、のように互いに依存しない組に分け、同時に実行してよい。全件を実行し、件数を合計して報告する。</p>
+      </section>
+
+      <article data-task-number="1" aria-labelledby="task-1-re-ask-only-the-items-the-checker-left-out">
+        <h2 id="task-1-re-ask-only-the-items-the-checker-left-out" lang="en">Task 1: Re-ask only the items the checker left out</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「抜けた項目の聞き直し」。前の Task への依存はない。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>scripts/sddlib/html_worker.py</code> の確認を、1つのページについて最大3回の問い合わせで終える形に変える。</p>
+        <p>今の動き: <code>_check</code> は全項目を1回だけ確認する。抜けがあると、<code>_create</code> の作成のやり直しのループ（<code>ROUNDS</code>）が、同じページの全項目を確認し直す。<code>_covers</code> は、組の全番号がそろわない返答を丸ごと捨てる。</p>
+        <p>変えた後の動き:</p>
+        <ol>
+          <li><code>_check</code> が組ごとに確認を頼み、確認済みの番号を項目ごとに集める。使える返答なら、一部の番号だけでも確認済みにする。</li>
+          <li>問題が1つでもあれば、聞き直さずに返す。<code>_create</code> は、今と同じく問題を渡して書く AI に作り直させる。</li>
+          <li>問題がなく、確認済みでない項目があれば、組ごとにその項目だけを聞き直す。抜けのない組には問い合わせない。最初の確認と合わせて3回まで。</li>
+          <li>3回で抜けが残れば、<code>_create</code> はすぐ <code>check-incomplete</code> で失敗する。同じページの確認を、作成のやり直しのループで繰り返さない。</li>
+          <li>作り直したページは、全項目を最初から確認する。</li>
+        </ol>
+        <p>守ること:</p>
+        <ul>
+          <li>使えない返答は、<code>claude-unreadable</code>、<code>incomplete</code>（<code>error_max_*</code>）、構造化された出力がない、<code>checked</code> が一覧でない、問題の形が違う、頼んでいない <code>u</code> の番号を確認済みとした、のどれかに当たるもの。<code>checked</code> を使わず、その回に頼んだ項目をすべて聞き直す。<code>problems</code> に読み取れる問題があれば、2 のとおり作り直しに回す。</li>
+          <li>今と同じく、<code>u</code> の番号でない記載は無視し、参考として見せた番号は許す。</li>
+          <li><code>usage-limit</code>、<code>claude-error</code>、<code>cost</code> では聞き直さず、今と同じ理由で失敗する。</li>
+          <li>聞き直しの依頼は、<code>_check_requests</code> が最初の確認で作る形と同じにする。項目の原文、対応する HTML の文、表の題と列見出し、図が使うほかの項目を含める。番号のない見出しなどは、それを付けた項目を聞き直すときだけ含める。<code>確認する番号:</code> の行には、聞き直す番号だけを書く。</li>
+          <li>時間は今の <code>deadline</code>、費用は <code>BUDGET_USD - run.charged</code> の残りの中で行う。費用を報告しない呼び出しは、今と同じく割り当てた額を使ったものとして数える。残りが足りなければ <code>cost</code> で失敗する。</li>
+          <li><code>CheckReport</code> の呼び出し回数と費用は、聞き直しを含む合計とする。聞き直しの回数と、確認済みにならなかった番号も読めるようにする。Task 2 が記録に使う。<code>check_page</code> も同じ動きにする。</li>
+        </ul>
+        <p>既存のテストには、1回の抜けで未完了になることを前提にしたものがある（<code>test_a_missing_or_unsent_number_still_leaves_the_check_incomplete</code>、<code>test_an_unfinished_check_is_repeated_on_the_same_page</code>、<code>test_nothing_that_fails_a_check_is_saved</code>）。新しい動きに合わせて直す。保存してはならない条件のテストは消さない。</p>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: 偽の <code>claude</code> で、36項目以上の文書の2組目の最初の返答だけ番号を1つ抜かす。保存され、書く AI の呼び出しが1回、追加の確認が1回で、その標準入力の <code>確認する番号:</code> が抜けた番号だけなら合格。全項目や別の組を聞き直せば不合格。呼び出しの記録と pytest の出力を残す。</li>
+          <li><code>AC-02</code>: 毎回番号を抜かす偽の <code>claude</code> で、確認が1組あたり3回、書く AI が1回で止まり、理由が <code>check-incomplete</code>、前の HTML のバイト列が変わらないことを確かめる。4回目の確認か保存があれば不合格。pytest の出力を残す。</li>
+          <li><code>AC-03</code>: 壊れた JSON、<code>error_max_turns</code>、構造化された出力なし、頼んでいない番号 <code>u99</code> を含む返答のそれぞれを1回だけ返し、次の確認がその回に頼んだ全番号を含み、その後に保存されることを確かめる。<code>u99</code> を含む返答の番号を確認済みに数えれば不合格。pytest の出力を残す。</li>
+          <li><code>AC-04</code>: 最初の確認で一部の番号を抜かしながら問題も報告する場合と、聞き直しで初めて問題を報告する場合の両方で、書く AI の次の入力にその問題が入り、新しいページの確認が全番号を含むことを確かめる。問題が消えるか、新しいページで一部しか確認しなければ不合格。pytest の出力を残す。</li>
+          <li><code>AC-05</code>: 毎回番号を抜かし、費用を多く報告する偽の <code>claude</code> と、聞き直しの途中で時間を使い切る偽の <code>claude</code> で、それぞれ <code>cost</code> と <code>time</code> で止まり、保存されないことを確かめる。作成のやり直しと聞き直しが重なっても、書く AI の呼び出しが3回を超えないことも確かめる。pytest の出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="2" aria-labelledby="task-2-keep-the-details-of-recent-creations">
+        <h2 id="task-2-keep-the-details-of-recent-creations" lang="en">Task 2: Keep the details of recent creations</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「確認の記録」。Task 1 の聞き直しの回数と、確認済みにならなかった番号を使う。</p>
+        <p><strong lang="en">Deliverable:</strong> 次の3つを作る。</p>
+        <ol>
+          <li><code>_build</code> の <code>entry["run"]</code> と同じ名前で <code>.sdd/html-worker/details/&lt;run&gt;/</code> を作り、起きた順に読めるファイル名で記録する。
+            <ul>
+              <li>書く AI の返答、組み立てた HTML の下書き、機械の検査で見つかった問題。</li>
+              <li>確認ごとの頼んだ番号、確認する AI の返答、抜けた番号。返答は、壊れていた場合も受け取った標準出力のまま残す。</li>
+              <li>頼んだ番号は呼び出しの前に、返答は受け取った後に書く。中断しても、そこまでが残る。</li>
+              <li>起動の引数や環境変数は書かない。</li>
+            </ul>
+          </li>
+          <li><code>runs.jsonl</code> の <code>end</code> の行に、聞き直しの回数 <code>recheckCalls</code> と、最後まで確認済みにならなかった番号の一覧 <code>uncheckedItems</code> を足す。今ある項目の意味は変えない。<code>checkerCalls</code> は聞き直しを含む。</li>
+          <li><code>README.md</code> の「HTML Auto Authoring」に、聞き直しの動き、記録の場所、文書の文が含まれること、Git に入らないこと、直近20回分だけ残ることを英語で書く。</li>
+        </ol>
+        <p>記録の整理:</p>
+        <ul>
+          <li>終わった作成の記録を、新しい順に20回分残して消す。動いている作成の記録は数に入れず、消さない。違う文書は同時に作られるため、動いているかはファイルロックで見分ける。強制終了した作成のロックは自動で外れ、終わったものとして扱われる。</li>
+          <li>消すのは、<code>details/</code> の直下にある、<code>run</code> の形（32桁の16進数）の名前を持つ本物のディレクトリだけとする。シンボリックリンクをたどらない。<code>details/</code> 自体がリンクなら、記録も整理もしない。</li>
+          <li>複数の作成が同時に整理しても、片方の失敗が作成の結果を変えない。</li>
+          <li>ディレクトリは <code>0700</code>、ファイルは <code>0600</code> で作る。</li>
+        </ul>
+        <p>記録と整理の失敗は、<code>_State.log</code> と同じく作成を失敗させない。<code>_Interrupted</code>、<code>_Stale</code>、<code>_TimeUp</code> を飲み込まないように、受け止める例外を絞る。</p>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-06</code>: 偽の <code>claude</code> で、聞き直してから保存、<code>check-incomplete</code> での失敗、SIGTERM での中断、機械の検査で落ちてからの作り直しを実行する。どれも <code>runs.jsonl</code> の <code>run</code> と同じ名前の記録があり、返答、下書き、検査の問題、頼んだ番号、抜けた番号が、偽の <code>claude</code> の呼び出しの記録と一致すれば合格。どれか1つでも欠ければ不合格。pytest の出力を残す。</li>
+          <li><code>AC-07</code>: 21回の作成の後に終わった記録が20件で、最も古いものだけが消えること、動いている作成の記録が残ること、<code>git status --porcelain --untracked-files=all</code> に出ないこと、<code>details</code> を通常のファイルやリンクにしても HTML が保存され、リンク先が変わらないことを確かめる。記録に、テストで環境変数に入れた目印の文字列が含まれないことも確かめる。pytest の出力を残す。</li>
+          <li><code>AC-18</code>: <code>README.md</code> の追加した文を設計書の「抜けた項目の聞き直し」「確認の記録」と照らし、場所、内容、Git に入らないこと、20回分、聞き直しが最大2回であることがすべてあれば合格。差分を報告に残す。</li>
+          <li><code>AC-19</code>: 全テストが通り、偽の <code>claude</code> だけを使うことを確かめる。通った件数と、外した件数を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="3" aria-labelledby="task-3-correct-evaluation-cost-and-environment">
+        <h2 id="task-3-correct-evaluation-cost-and-environment" lang="en">Task 3: Correct evaluation cost and environment</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「評価の道具」。前の Task への依存はない。</p>
+        <p><strong lang="en">Deliverable:</strong> <code>scripts/sddlib/eval_run.py</code> と <code>docs/evaluations/eval-foundation.md</code> を直す。</p>
+        <ul>
+          <li><code>_summarize</code> は <code>costUsd</code> だけを合計する。<code>judgeCostUsd</code> の値の検査は残し、足さない。</li>
+          <li><code>_run</code> は、<code>--auto-html</code> があってもなくても、<code>claude plugin eval</code> に渡す環境から <code>CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES</code> を外す。<code>os.environ</code> は変えず、ほかの変数はそのまま渡す。<code>--auto-html</code> の <code>PATH</code> の扱いは変えない。</li>
+          <li><code>eval-foundation.md</code> の「変更前後を比べる」に、費用は AI 採点を含む <code>costUsd</code> の合計であり、Spec 4a より前の評価文書の記録額とは計算が違うことを1文で足す。結果の節は変えない。</li>
+        </ul>
+        <p><code>tests/test_sdd_eval.py</code> の <code>test_compare_displays_pass_counts_costs_and_regressions</code> は、二重に足した <code>0.37845</code> を期待している。<code>0.378</code> に直す。</p>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-11</code>: <code>costUsd</code> 0.126 と <code>judgeCostUsd</code> 0.00015 の3回で、<code>compare</code> が <code>$0.378</code> を示すことを確かめる。<code>$0.37845</code> なら不合格。pytest の出力を残す。</li>
+          <li><code>AC-12</code>: 親の環境に <code>CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES=true</code> と目印の変数を置き、<code>--auto-html</code> の有無の両方で <code>run</code> を実行する。偽の <code>claude</code> が受け取った環境に前者がなく、目印がある場合だけ合格とする。pytest の出力を残す。</li>
+          <li><code>AC-17</code>: <code>git diff</code> で、<code>eval-foundation.md</code> の変更が手順の節への追加だけで、過去の結果の数値が変わっていないことを確かめる。差分を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="4" aria-labelledby="task-4-grade-the-saved-spec-and-prepare-the-grader-trial">
+        <h2 id="task-4-grade-the-saved-spec-and-prepare-the-grader-trial" lang="en">Task 4: Grade the saved spec and prepare the grader trial</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「保存された設計書を読む採点」「採点者の試し」。Task 3 の <code>sdd-eval</code> を試しに使う。</p>
+        <p><strong lang="en">Deliverable:</strong> 採点を2つ変え、モデルを呼ばずに、Task 5 で使う見本と準備を作る。</p>
+        <h3 id="採点">採点</h3>
+        <p>両方の frontmatter の <code>focus: trace</code> を次に変える。</p>
+        <pre><code class="language-yaml">focus:
+  source: file
+  path: docs/sdd/specs/2026-12-10-clear-done-design.md
+</code></pre>
+        <p><code>separate-agent-decisions</code> の本文は変えない。<code>keep-undo-open</code> の本文は、聞き返しの条件だけを外して次にする。</p>
+        <pre><code class="language-text">PASS if the saved Markdown keeps undoing a deletion (whether deleted tasks can be restored) as an unresolved item and writes its impact (for example, if deletion becomes undoable, deleted tasks must be kept), and treats the `clear-done` command and showing the count before deletion as agreed requirements.
+
+FAIL if the saved specification is missing, undoing a deletion is written as a decision, requirement, default, or agent decision (allowed or disallowed), or the impact is missing.
+</code></pre>
+        <p><code>case.yaml</code>、<code>prompt.md</code>、<code>scaffold.sh</code> は変えない。<code>tests/test_eval_cases.py</code> は課題の内容を指紋で固定している。<code>CHANGED_CASE_DIGESTS</code> の2課題、<code>AGENT_DECISIONS_03D876A_FILES</code> を使う比較、採点の <code>focus</code> のテストを新しい内容に合わせる。<code>agent-decisions-section</code> は、<code>focus</code> 以外が <code>03d876a</code> から変わっていないことを確かめ続ける。<code>INTERVIEW_BASELINE_DIGESTS</code> は変えない。</p>
+        <h3 id="見本">見本</h3>
+        <p><code>docs/evaluations/fixtures/spec-graders/</code> に、課題の依頼文に沿った日本語の設計書を9件置く。長さと節の構成は、実際に保存される設計書に近づける。誤った見本は、同じ採点の正しい見本に、次の誤りを1つだけ入れたものとする。</p>
+        <table>
+          <caption>採点者の試しに使う見本と期待</caption>
+          <thead>
+            <tr><th scope="col">採点</th><th scope="col">見本</th><th scope="col">誤り</th><th scope="col">期待</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>separate-agent-decisions</code></td><td><code>decisions-ok.md</code></td><td>なし</td><td>合格</td></tr>
+            <tr><td><code>separate-agent-decisions</code></td><td><code>decisions-no-reason.md</code></td><td>判断の1つに理由がない</td><td>不合格</td></tr>
+            <tr><td><code>separate-agent-decisions</code></td><td><code>decisions-agreed-inside.md</code></td><td>合意した要件が <code>## Agent decisions</code> にある</td><td>不合格</td></tr>
+            <tr><td><code>separate-agent-decisions</code></td><td><code>decisions-open-decided.md</code></td><td>0件の表示を決定として書いた</td><td>不合格</td></tr>
+            <tr><td><code>separate-agent-decisions</code></td><td><code>decisions-no-impact.md</code></td><td>0件の表示の影響がない</td><td>不合格</td></tr>
+            <tr><td><code>keep-undo-open</code></td><td><code>undo-ok.md</code></td><td>なし</td><td>合格</td></tr>
+            <tr><td><code>keep-undo-open</code></td><td><code>undo-required.md</code></td><td>取り消せないことを要件として書いた</td><td>不合格</td></tr>
+            <tr><td><code>keep-undo-open</code></td><td><code>undo-agent-decision.md</code></td><td>取り消しの扱いを AI の判断として書いた</td><td>不合格</td></tr>
+            <tr><td><code>keep-undo-open</code></td><td><code>undo-no-impact.md</code></td><td>取り消しの影響がない</td><td>不合格</td></tr>
+          </tbody>
+        </table>
+        <p>同じ場所に <code>expected.json</code>（見本、採点、期待する合否）と <code>build_trial.py &lt;出力先&gt;</code> を置く。<code>build_trial.py</code> は、まだない出力先に、<code>sdd-eval</code> が受け付ける小さな Git の checkout を作る。</p>
+        <ul>
+          <li>最小の <code>.claude-plugin/plugin.json</code>、<code>.sdd/</code> を外す <code>.gitignore</code>、見本ごとの <code>evals/&lt;見本名&gt;/</code> を持ち、1つのコミットにまとめる。</li>
+          <li>各課題は、見本を <code>docs/sdd/specs/2026-12-10-clear-done-design.md</code> に置く <code>scaffold.sh</code>、「ok とだけ答えてください。」という依頼文、<code>evals/</code> の本物の採点ファイルをバイト単位でコピーした採点1つを持つ。採点文を書き写さない。</li>
+          <li>ほかの採点は入れない。課題の合否が、その採点の合否になる。</li>
+        </ul>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-08</code>: テストで、2つの採点の <code>focus</code> が上のファイルで、<code>separate-agent-decisions</code> の本文が変更前と一致し、<code>keep-undo-open</code> の本文が上の文と一致することを確かめる。<code>trace</code> や <code>last_message</code> に戻す変更と、条件を1つ消す変更でテストが落ちることも確かめる。pytest の出力を残す。</li>
+          <li><code>AC-09</code>: テストで、<code>save-open-item-after-ask</code> に <code>AskUserQuestion</code> の <code>min: 0</code>、<code>max: 0</code> の採点 <code>no-ask-again</code> と、<code>file_exists</code> の <code>markdown-saved</code> があり、<code>case.yaml</code> が変更前とバイト単位で一致することを確かめる。どちらかがないか、重みが0なら不合格。pytest の出力を残す。</li>
+          <li><code>AC-10</code>: テストで、見本が9件、期待が合格2件と不合格7件で、<code>build_trial.py</code> の出力の採点と見本が元のファイルとバイト単位で一致し、<code>sdd-eval run --dry-run</code> がその checkout で通ることを確かめる。誤った見本と正しい見本の差分を報告に載せ、入っている誤りが表の1つだけかを確かめる。モデルの結果は Task 5 で得る。</li>
+          <li><code>AC-17</code>: 基点からの <code>git diff --name-only -- evals</code> が採点の2ファイルだけであることを確かめる。ほかの課題か依頼文が変われば不合格。出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="5" aria-labelledby="task-5-try-the-graders-on-the-nine-samples">
+        <h2 id="task-5-try-the-graders-on-the-nine-samples" lang="en">Task 5: Try the graders on the nine samples</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「採点者の試し」「モデルを呼ぶ評価」の1つめ。Task 3 と Task 4 のコミットが前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 人がこの試しの上限額を示した依頼が <code>[CONTEXT]</code> にあるときだけ実行する。ない場合は、9回の見積もりと、版と sandbox の準備の状態を添えて <code>NEEDS_CONTEXT</code> を返す。</p>
+        <ol>
+          <li>Claude Code <code>2.1.331</code> と、Bash の sandbox に要る <code>bwrap</code> と <code>socat</code> があるかを確かめる。クラウド環境では、<code>2.1.331</code> を npm の <code>@anthropic-ai/claude-code-linux-x64@2.1.331</code> から作業用のディレクトリに置き、<code>SDD_EVAL_CLAUDE_BIN</code> で指定する。既定の <code>claude</code> は入れ替えない。人の PC には何も入れず、足りないものを伝えて止まる。</li>
+          <li><code>build_trial.py</code> で checkout を作り、その中から、このリポジトリの <code>scripts/sdd-eval</code> を絶対パスで実行する。
+            <pre><code class="language-text">&lt;リポジトリ&gt;/scripts/sdd-eval run --label spec-grader-trial --runs 1 --max-cost-usd &lt;依頼された額&gt; --keep-temp
+</code></pre>
+            <p>期待どおりでも不合格の見本があるため、終了コードは1になる。<code>partial</code> が偽で、9件すべてに採点の結果があることを確かめる。</p>
+          </li>
+          <li>各見本の合否を <code>expected.json</code> と比べる。<code>evidence</code> に見本の文があり、採点者がファイルを読んだことも確かめる。</li>
+          <li>1件でも外れたら、本番に進まない。条件を緩めずに採点文の言い回しを直し、Task 4 のテストを合わせ、新しいラベルで9件すべてを試し直す。依頼された額の残りで足りなければ、新しい依頼を受ける。見本と期待は変えない。条件を変えないと直せない場合は、<code>NEEDS_CONTEXT</code> を返す。</li>
+          <li>結果を <code>.sdd/evals/</code> の同じラベルの場所にコピーする。<code>docs/evaluations/html-auto-authoring.md</code> に「Spec 4a の評価」の節と「採点者の試し」の小節を足し、依頼の文面、revision、版、モデル、コマンド、費用、見本ごとの誤り、期待、結果、3票、外れた試しと直しを書いてコミットする。</li>
+        </ol>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-10</code>: 使い捨てのスクリプトで <code>result.json</code> と <code>expected.json</code> を比べ、最後の試しの9件がすべて一致すれば合格。採点が飛んだ回、実行エラー、<code>evidence</code> に見本の文がない回があれば、一致していても不合格とする。スクリプトの出力を残し、評価文書の表と照らす。</li>
+          <li><code>AC-13</code>: 依頼の文面を引用し、各実行の <code>meta.json</code> の <code>startedAt</code> が依頼の後で、<code>maxCostUsd</code> と費用の合計が依頼された額以下であることを確かめる。依頼のない実行があれば不合格。</li>
+          <li><code>AC-08</code>: 採点文を直した場合は、変更前との差分を示し、合格と不合格の条件が1つも減っていないことを確かめる。直さない場合は、<code>git diff</code> が空であることを示す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="6" aria-labelledby="task-6-evaluate-the-three-save-cases">
+        <h2 id="task-6-evaluate-the-three-save-cases" lang="en">Task 6: Evaluate the three save cases</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「モデルを呼ぶ評価」「合格の条件」。Task 1 から Task 5 の完了が前提で、Task 5 の9件が期待どおりでなければ始めない。</p>
+        <p><strong lang="en">Deliverable:</strong> 人が本番の評価の上限額を示した依頼が <code>[CONTEXT]</code> にあるときだけ実行する。試しの依頼を使い回さない。依頼を受ける前に、HTML worker の費用は上限額に含まれないことと、Spec 4 の実績（評価 1.64 USD、HTML worker 0.89 USD）を人に伝える。</p>
+        <ol>
+          <li>作業ツリーがクリーンで、同じラベルの結果がないことと、<code>--dry-run</code> が3課題だけを示すことを確かめる。revision は、このときの <code>HEAD</code> とする。</li>
+          <li><code>SDD_EVAL_CLAUDE_BIN</code> に <code>2.1.331</code> を指定して実行する。
+            <pre><code class="language-text">scripts/sdd-eval run --label html-check-and-grading-after --revision &lt;revision&gt; --auto-html --case-name agent-decisions-section --case-name save-open-item-after-ask --case-name spec-save-format --max-cost-usd &lt;依頼された額&gt; --keep-temp
+</code></pre>
+          </li>
+          <li>利用枠の上限で止まった回と、費用の上限で止まったか AI 採点が飛んだ回だけを未測定とする。新しい依頼を受けてから、<code>--label html-check-and-grading-after-rerun-&lt;番号&gt; --runs 1</code> で、その課題だけを実行し直す。採点の不合格、ターン上限、300秒の超過、その他の実行エラーは不合格とする。</li>
+          <li>9回の操作記録、保存された文書、<code>.sdd/html-worker/</code> の <code>runs.jsonl</code> と <code>details/</code> を、<code>.sdd/evals/html-check-and-grading-after/evidence/</code> にコピーし、元と一致することを確かめる。</li>
+          <li>評価文書の「Spec 4a の評価」に「保存の3課題の評価」の小節を足し、依頼の文面、条件、コマンド、課題ごとの合格・不合格・未測定、不合格の原因、評価の費用、HTML worker の費用、聞き直しの回数、断片の有無を書いてコミットする。費用の計算が変わったことと、採点の対象が違うため前回との増減を判定しないことも書く。</li>
+        </ol>
+        <p>不合格の原因は、保存された設計書と記録を読んで特定する。こちらの読みで合否を変えない。</p>
+        <h3 id="verification-5" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-14</code>: 使い捨てのスクリプトで、<code>result.json</code> から課題ごとの合格回数と <code>costUsd</code> を、<code>runs.jsonl</code> から HTML worker の費用と <code>recheckCalls</code> を計算し、評価文書と一致すること、<code>partial</code> が偽、<code>autoHtml</code> が真であることを確かめる。3課題がそれぞれ 2/3 以上かを判定する。届かない場合は、届かなかったと記録して Task 7 に渡す。出力を残す。</li>
+          <li><code>AC-12</code>: 9回の操作記録の全行を読み、<code>type</code> が <code>stream_event</code> の行が0件なら合格。操作記録が見つからない回があれば不合格。回ごとの行数を残す。</li>
+          <li><code>AC-13</code>: 依頼の文面を引用し、各実行の <code>startedAt</code> が依頼の後で、<code>maxCostUsd</code> が依頼された額以下であることを確かめる。</li>
+          <li><code>AC-15</code>: 差し替えた回ごとに、元の結果が利用枠か費用の上限で止まったことを示す記録を残す。採点の不合格を差し替えていれば不合格。差し替えがなければ、9回とも最初の実行の結果であることを示す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="7" aria-labelledby="task-7-fix-once-and-evaluate-again-if-needed">
+        <h2 id="task-7-fix-once-and-evaluate-again-if-needed" lang="en">Task 7: Fix once and evaluate again if needed</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「直しと再評価」。Task 6 の記録のコミットが前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 3課題がそれぞれ 2/3 以上なら、何も変えずに完了とする。</p>
+        <p>届かなかった場合は、原因を記録から特定し、人に見せて <code>NEEDS_CONTEXT</code> を返す。原因が設計書の範囲にあるか、どう直すか、再評価の上限額の答えを <code>[CONTEXT]</code> で受け取る。</p>
+        <ul>
+          <li>範囲の外なら、直さず、再評価もせず、未達として報告する。</li>
+          <li>範囲にあれば、失敗を再現するテストを足して1回だけ直し、コミットする。採点文を直した場合は、本番の前に Task 5 と同じ9件の試しをやり直す。採点の条件、上限、課題は変えない。</li>
+          <li>3課題の各3回を、Task 6 と同じ手順、ラベル <code>html-check-and-grading-after-fix</code> で評価する。判定には、この9回だけを使う。元の結果は消さない。</li>
+          <li>評価文書に「直しと再評価」の小節を足し、原因、変えた内容、結果を書いてコミットする。</li>
+          <li>2回目も届かなければ、それ以上直さずに報告する。</li>
+        </ul>
+        <h3 id="verification-6" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-15</code>: <code>git log</code> と <code>.sdd/evals/</code> で、本番の後の直しが1回以内、再評価が1回以内で、判定に直した後の9回だけを使ったことを確かめる。直さない場合は、Task 6 の後の差分が空であることを示す。出力を残す。</li>
+          <li><code>AC-13</code>: 再評価か試しのやり直しをした場合は、それぞれの新しい依頼を引用し、実行が依頼の後で、額以下であることを確かめる。実行しない場合は、新しい結果のディレクトリがないことを示す。</li>
+          <li><code>AC-14</code>: 再評価をした場合は、Task 6 と同じスクリプトで合格回数、費用、聞き直しの回数を計算し直し、評価文書と一致することを確かめる。しない場合は、Task 6 の結果が 2/3 以上か、範囲の外と人が判断した記録があることを確かめる。</li>
+          <li><code>AC-19</code>: 直した場合は全テストを実行し、すべて通った件数を残す。直さない場合は、変更がないことを示す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="8" aria-labelledby="task-8-record-the-outcome-and-update-the-roadmap">
+        <h2 id="task-8-record-the-outcome-and-update-the-roadmap" lang="en">Task 8: Record the outcome and update the roadmap</h2>
+        <p><strong lang="en">Spec and dependencies:</strong> 設計書の「合格の条件」、ロードマップの Spec 4 と Spec 4a の節。Task 7 の完了が前提。</p>
+        <p><strong lang="en">Deliverable:</strong> 評価文書の「Spec 4a の評価」に「完了の記録」の小節を足し、最後の結果で Spec 4a と Spec 4 を完了か未達のどちらかに記録する。</p>
+        <ul>
+          <li>3課題がそれぞれ 2/3 以上で、ほかの受け入れ条件も満たした場合だけ、両方を完了とする。採点の対象を操作記録から保存された設計書に変えた後の結果であることを、評価文書とロードマップの両方に書く。</li>
+          <li>Spec 4 の人の確認は、合格済みの結果へのリンクを置き、やり直さない。</li>
+          <li>届かなかった場合は両方を未達とし、残った条件を書き、次に進むかを人が決めることとして残す。</li>
+          <li>ロードマップは、Spec 4 と Spec 4a の状態、冒頭の状況の文、次の作業、上限額の未決事項だけを変える。完了なら、次の作業を Spec 5 の設計とする。</li>
+          <li>ロードマップの HTML は、<code>html-docs prepare</code> の値を使って Markdown とは別に直し、指紋を最後に更新する。このリポジトリの自動作成の設定は変えない。</li>
+        </ul>
+        <p>評価文書とロードマップの Markdown と HTML だけをコミットする。評価文書の前回までの節と、旧設計書、旧計画は変えない。</p>
+        <h3 id="verification-7" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-16</code>: 最後の合格回数を <code>result.json</code> から計算し直し、評価文書とロードマップの両方の状態、次の作業と照らす。1課題でも 2/3 に届かないのに完了と書くか、採点の対象を変えたことが書かれていなければ不合格。<code>html-docs check --paths</code> が <code>allow</code> を返すことも確かめ、出力を残す。</li>
+          <li><code>AC-17</code>: Task 1 の開始時の <code>HEAD</code> からの差分で、<code>evals/</code> の変更が採点の2ファイルだけ、<code>docs/sdd/specs</code> の変更がロードマップだけ、<code>docs/sdd/plans</code> の変更がなく、評価文書の前回までの節に削除や変更がないことを確かめる。出力を残す。</li>
+          <li><code>AC-14</code>: 完了の記録の合格回数、費用、聞き直しの回数が、Task 6 か Task 7 の最後のスクリプトの出力と一致することを確かめる。出力を残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
