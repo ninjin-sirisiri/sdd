@@ -13,6 +13,8 @@ import sys
 import tarfile
 import tempfile
 
+from . import eval_modes
+
 
 MIN_VERSION = (2, 1, 269)
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -58,13 +60,18 @@ def _parser() -> argparse.ArgumentParser:
     source.add_argument("--revision", default="HEAD")
     source.add_argument("--working-tree", action="store_true")
     run.add_argument("--runs", type=_positive_runs, default=3)
-    run.add_argument("--model", type=_option_value, default=DEFAULT_MODEL)
+    run.add_argument("--model", type=_option_value, help=f"default: {DEFAULT_MODEL}")
     run.add_argument("--case", type=_option_value)
     run.add_argument("--case-name", type=_option_value, action="append")
     run.add_argument(
         "--auto-html", action="store_true",
         help="enable HTML auto authoring in each selected case's scaffold (pack copy only) "
         "and put the evaluating claude first on PATH",
+    )
+    run.add_argument(
+        "--execution-mode", choices=eval_modes.MODES,
+        help="compare who implements plan Tasks: run the execution-mode cases on a "
+        "patched pack copy, main model opus and subagents sonnet",
     )
     run.add_argument("--keep-temp", action="store_true")
     run.add_argument("--dry-run", action="store_true")
@@ -192,7 +199,12 @@ def _enable_auto_html(copy: Path, case_names: list[str] | None) -> None:
 
 
 def _copy_pack(
-    root: Path, copy: Path, revision: str, working_tree: bool, case_names: list[str] | None = None
+    root: Path,
+    copy: Path,
+    revision: str,
+    working_tree: bool,
+    case_names: list[str] | None = None,
+    evals: Path | None = None,
 ) -> None:
     if working_tree:
         _copy_working_tree(root, copy)
@@ -202,7 +214,7 @@ def _copy_pack(
             archive_file.seek(0)
             with tarfile.open(fileobj=archive_file) as archive:
                 archive.extractall(copy, members=_archive_members(archive, copy))
-    evals = root / "evals"
+    evals = evals or root / "evals"
     if case_names is None:
         if evals.is_symlink() or any(path.is_symlink() for path in evals.rglob("*")):
             raise ValueError("evals/ must contain its own files, without symlinks")
@@ -235,7 +247,8 @@ def _command(executable: str, output: Path, args: argparse.Namespace) -> list[st
     ]
     if args.case is not None:
         command.extend(("--case", args.case))
-    if args.keep_temp:
+    # A mode run reads each workspace after the eval has ended.
+    if args.keep_temp or args.execution_mode:
         command.append("--keep-temp")
     command.extend(("--allow-tools", "Write", "Edit", "Bash"))
     return command
@@ -292,14 +305,30 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     output = _output_path(root, args.label)
     if output.exists():
         raise ValueError(f"result label already exists: {args.label}")
-    case_names = _case_names(root, args)
+    mode = args.execution_mode
+    if mode is None:
+        case_names = _case_names(root, args)
+        listed = case_names
+        args.model = args.model or DEFAULT_MODEL
+    else:
+        for option, given in (
+            ("--auto-html", args.auto_html),
+            ("--model", args.model is not None),
+            ("--case", args.case is not None),
+        ):
+            if given:
+                raise ValueError(f"--execution-mode cannot be combined with {option}")
+        # The user's selection goes to meta.json, the resolved cases to the run.
+        case_names = args.case_name and sorted(args.case_name)
+        listed = eval_modes.select_cases(root, args.case_name)
+        args.model = eval_modes.MAIN_MODEL
     if args.auto_html:
         _require_scaffolds(root, case_names)
     executable = os.environ.get("SDD_EVAL_CLAUDE_BIN", "claude")
     if args.dry_run:
         print(shlex.join(_command(executable, output, args)))
         # One selected case name per line, sorted, after the command line.
-        for name in case_names or ():
+        for name in listed or ():
             print(name)
         return 0
 
@@ -320,11 +349,22 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     started = datetime.now(timezone.utc)
     copy = Path(tempfile.mkdtemp(prefix="sdd-eval-")).resolve()
     link_dir = None
+    snapshot = None
     try:
-        _copy_pack(root, copy, revision, args.working_tree, case_names)
+        mode_run = None
+        if mode is None:
+            _copy_pack(root, copy, revision, args.working_tree, case_names)
+        else:
+            snapshot = Path(tempfile.mkdtemp(prefix="sdd-eval-modes-")).resolve()
+            mode_run = eval_modes.prepare(root, mode, listed, snapshot)
+            _copy_pack(root, copy, revision, args.working_tree, evals=mode_run.cases_dir)
+            eval_modes.apply_to_copy(mode_run, copy, revision)
         if args.auto_html:
             _enable_auto_html(copy, case_names)
         environment = _eval_env()
+        if mode_run:
+            environment = eval_modes.environment(environment)
+        mode_fields = mode_run.meta_fields() if mode_run else {}
         if args.auto_html:
             # A hook inside the eval finds `claude` on PATH only.
             link_dir = Path(tempfile.mkdtemp(prefix="sdd-eval-claude-")).resolve()
@@ -338,9 +378,15 @@ def _run(root: Path, args: argparse.Namespace) -> int:
             output.rmdir()
             raise
         partial = None
+        result = None
         try:
             result = _read_json(output / "result.json")
             partial = _partial(result)
+        except (OSError, ValueError) as error:
+            if mode_run is None:
+                raise
+            # A mode run still records every planned run as unmeasured.
+            print(f"sdd-eval: {error}", file=sys.stderr)
         finally:
             meta = {
                 "label": args.label, "revision": revision, "workingTree": args.working_tree,
@@ -350,8 +396,17 @@ def _run(root: Path, args: argparse.Namespace) -> int:
                 "caseNames": case_names,
                 "autoHtml": args.auto_html,
                 "command": command,
+                **mode_fields,
             }
             (output / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        if mode_run:
+            header = {
+                "label": args.label, "revision": revision, "claudeVersion": version,
+                "runsPerCase": args.runs,
+            }
+            return eval_modes.record_results(
+                mode_run, copy, output, result, header=header, exit_code=exit_code
+            )
         if partial or exit_code not in (0, 1):
             return 2
         _check_execution(result)
@@ -359,6 +414,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     finally:
         if link_dir is not None:
             shutil.rmtree(link_dir)
+        if snapshot is not None:
+            shutil.rmtree(snapshot)
         if args.keep_temp:
             print(f"Pack copy kept at {copy}")
         else:
