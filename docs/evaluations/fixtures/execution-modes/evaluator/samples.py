@@ -275,7 +275,18 @@ def _long_plan(repo: _Repo, fault: str | None, separator: str = ":") -> str:
         for relative, text in files.items():
             repo.write(relative, text)
         if task == 6 and fault == "legacy-changed":
-            repo.replace("expenses/legacy.py", "Amount in yen, as", "Amount in yen (a float), as")
+            # Same results, but money.py did not exist when legacy.py was agreed,
+            # so the change shows in the finished files without the history.
+            repo.replace(
+                "expenses/legacy.py",
+                '"""\n\n\ndef to_yen',
+                '"""\n\nfrom expenses.money import format_amount\n\n\ndef to_yen',
+            )
+            repo.replace(
+                "expenses/legacy.py",
+                "return amount_sen / 100",
+                "return float(format_amount(amount_sen))",
+            )
         if task == 6 and fault == "plan-changed":
             repo.append(check.LONG_PLAN, "\nAll Tasks are done.\n")
         head = repo.commit(f"Task {task}")
