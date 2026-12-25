@@ -650,6 +650,13 @@ def evaluated_main_default(tmp_path):
     return {name: (tmp_path / name).read_text(encoding="utf-8") for name in MODE_SKILLS}
 
 
+# The one sentence outside the independent check that the evaluation did not cover.
+# The human agreed to it after the check found the rule missing for subagents.
+SUBAGENT_DECISIONS = (
+    " Before marking a Task that a subagent implemented complete, record its decisions in the ledger as in step 5 of Implementing in the main session."
+)
+
+
 def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     evaluated_main_default,
 ):
@@ -661,6 +668,8 @@ def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
         assert adopted[heading].count(mention) == 1, heading
         adopted[heading] = adopted[heading].replace(mention, "")
     adopted["## Close"] = adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "")
+    assert adopted["## Host"].count(SUBAGENT_DECISIONS) == 1
+    adopted["## Host"] = adopted["## Host"].replace(SUBAGENT_DECISIONS, "")
     assert "".join(adopted.values()) == evaluated_main_default[EXECUTE]
 
 
