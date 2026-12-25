@@ -692,7 +692,7 @@ A UI-only change does not need a fictional backend spec or a new dependency. Whe
 
 ## Supporting Superpowers skills
 
-This pack vendors Superpowers 6.3.0 skills used during implementation. You do not need the Superpowers plugin. Pipeline work still uses sdd-* (not brainstorming / writing-plans / executing-plans / subagent-driven-development / finishing-a-development-branch).
+This pack vendors skills used during implementation, adopted from Superpowers 6.3.0 and changed for this pack. Upstream changes up to 7.1.0 were reviewed and only selected fixes were applied; the pack does not ship Superpowers 7.1.0 ([what was adopted and why](docs/evaluations/superpowers-skills-update.md)). You do not need the Superpowers plugin. Pipeline work still uses sdd-* (not brainstorming / writing-plans / executing-plans / subagent-driven-development / finishing-a-development-branch).
 
 | Skill | When |
 |---|---|

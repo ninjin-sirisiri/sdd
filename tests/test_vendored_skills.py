@@ -783,3 +783,16 @@ def test_cleanup_commit_commands_commit_only_the_chosen_file(repo):
     changed = git(worktree, "show", "--name-only", "--format=", "HEAD").split()
     assert changed == ["memo.txt"]
     assert "M  tracked.txt" in git(worktree, "status", "--porcelain").splitlines()
+
+
+# The notes on origin and reviewed version
+
+
+@pytest.mark.parametrize("path, heading", [
+    ("README.md", "## Supporting Superpowers skills"),
+    ("LICENSE-superpowers.txt", None),
+])
+def test_origin_note_names_the_source_and_the_reviewed_version(path, heading):
+    text = (ROOT / path).read_text(encoding="utf-8")
+    note = section(text, heading) if heading else text
+    assert "6.3.0" in note and "7.1.0" in note
