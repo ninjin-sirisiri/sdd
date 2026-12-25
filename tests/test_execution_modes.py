@@ -187,7 +187,10 @@ def _trace(
     extra=(),
 ):
     uses = [(name, f"toolu_{index}") for index, name in enumerate(starts)]
-    lines = [{"type": "system", "subtype": "init", "cwd": str(workspace), "model": main}]
+    lines = [{
+        "type": "system", "subtype": "init", "cwd": str(workspace), "model": main,
+        "written_at": "2026-12-25T04:56:00.000Z",
+    }]
     lines.append(_assistant(main, tools=uses))
     if sub_lines:
         lines.extend(_assistant(sub, parent=use) for _, use in uses)
@@ -195,13 +198,19 @@ def _trace(
     if usage is None:
         usage = {main: 0.5, HAIKU: 0.001, **({sub: 0.2} if starts else {})}
     result = {
-        "type": "result", "subtype": "success", "duration_ms": 4000, "total_cost_usd": 0.701,
+        "type": "result", "subtype": "success", "duration_ms": 173, "total_cost_usd": 0.701,
+        "written_at": "2026-12-25T04:56:04.000Z",
         "modelUsage": {model: {"costUSD": cost} for model, cost in usage.items()},
     }
     if final_message is not None:
         result["result"] = final_message
-    # An earlier result, as when a background subagent finishes later.
-    lines.append({**result, "duration_ms": 1, "result": "waiting"})
+    # As when a background subagent finishes later: a second init and result, and
+    # neither duration_ms holds the wait between them.
+    lines.append({
+        **result, "duration_ms": 933, "result": "waiting",
+        "written_at": "2026-12-25T04:56:01.000Z",
+    })
+    lines.append({**lines[0], "written_at": "2026-12-25T04:56:03.900Z"})
     lines.append(result)
     path.write_text("".join(json.dumps(line) + "\n" for line in lines))
     return path
@@ -568,6 +577,18 @@ def test_a_run_that_cannot_be_judged_is_unmeasured(
     (record,) = _read(pack, "unjudged", "runs.json")["results"]
     assert record["verdict"] == "unmeasured"
     assert reason in "; ".join(record["reasons"])
+
+
+def test_a_trace_without_times_is_unmeasured(pack, fake_claude, tmp_path, workspaces):
+    trace = _short(tmp_path, workspaces)
+    trace.write_text(trace.read_text().replace('"written_at"', '"other"'))
+    _respond(fake_claude[1], {"short-plan": [_eval_run(trace)]})
+    outcome = _mode_run(pack, "no-times", "current", "--case-name", "short-plan")
+    assert outcome.returncode == 2
+    (record,) = _read(pack, "no-times", "runs.json")["results"]
+    # The duration_ms of the result lines must not stand in for the whole run.
+    assert record["durationMs"] is None
+    assert "no usable times" in "; ".join(record["reasons"])
 
 
 def test_a_check_that_cannot_run_is_unmeasured_not_failed(

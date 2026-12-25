@@ -90,7 +90,7 @@ scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
 | `verdictSource` | `check+graders`。採点スクリプトにない課題（`probe`）は `graders-only` |
 | `gradersPassed` | `claude plugin eval` の採点の合否 |
 | `failedChecks` | 不合格の検査名。`claude plugin eval` の採点の不合格は `plugin-eval-graders` |
-| `durationMs` | 操作記録の最後の `result` の `duration_ms` |
+| `durationMs` | 操作記録の最初の `init` から最後の `result` までの時間（`written_at` の差）。担当 AI の終了を待つ時間を含む。`result` の `duration_ms` は、待つ時間を含まないので使わない |
 | `implementationCostUsd`、`judgeCostUsd` | `costUsd` から `judgeCostUsd` を引いた額と、AI 採点の費用 |
 | `subagentStarts` | `Agent` と `Task` の呼び出しの数（担当 AI からの呼び出しを含む） |
 | `mainModels`、`subagentModels` | 実際に使ったモデル |

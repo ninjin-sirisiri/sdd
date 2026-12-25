@@ -245,6 +245,7 @@ def read_trace(path: Path) -> Trace:
     starts: set[str] = set()
     main: set[str] = set()
     nested: set[str] = set()
+    first_init: dict = {}
     last: dict = {}
     with path.open(encoding="utf-8", errors="replace") as stream:
         for number, text in enumerate(stream):
@@ -260,6 +261,8 @@ def read_trace(path: Path) -> Trace:
             kind = line.get("type")
             inside_subagent = bool(line.get("parent_tool_use_id"))
             if kind == "system":
+                if line.get("subtype") == "init" and not first_init:
+                    first_init = line
                 if line.get("subtype") == "init" and trace.cwd is None:
                     cwd = line.get("cwd")
                     trace.cwd = cwd if isinstance(cwd, str) and cwd else None
@@ -285,7 +288,7 @@ def read_trace(path: Path) -> Trace:
     trace.main_models = sorted(main)
     trace.subagent_models = sorted(nested)
     trace.subagent_starts = len(starts)
-    trace.duration_ms = _number(last.get("duration_ms"))
+    trace.duration_ms = _elapsed_ms(first_init.get("written_at"), last.get("written_at"))
     trace.total_cost_usd = _number(last.get("total_cost_usd"))
     reply = last.get("result")
     trace.final_message = reply if isinstance(reply, str) else None
@@ -296,6 +299,22 @@ def read_trace(path: Path) -> Trace:
             for model, value in usage.items()
         }
     return trace
+
+
+def _elapsed_ms(start, end) -> int | None:
+    """Milliseconds between two ``written_at`` times of the trace.
+
+    ``duration_ms`` of a result line covers one stretch of the main session. When
+    a subagent runs in the background there are several, and none of them, nor
+    their sum, holds the time spent waiting for it.
+    """
+
+    try:
+        elapsed = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+    except (TypeError, ValueError):
+        return None
+    milliseconds = round(elapsed.total_seconds() * 1000)
+    return milliseconds if milliseconds >= 0 else None
 
 
 def _number(value) -> int | float | None:
@@ -460,7 +479,7 @@ def _score(run: ModeRun, copy: Path, output: Path, name: str, number: int, data:
     )
     reasons.extend(model_reasons)
     if trace.duration_ms is None:
-        reasons.append("the trace has no duration_ms in a result line")
+        reasons.append("the trace has no usable times for its first init and last result lines")
 
     workspace = None
     if trace.cwd is None:
