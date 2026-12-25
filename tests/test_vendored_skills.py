@@ -767,6 +767,35 @@ def test_cleanup_delete_command_touches_only_the_named_file(repo, staged):
     assert (worktree / "other.txt").read_text(encoding="utf-8") == "changed\n"
 
 
+@pytest.mark.parametrize("staged", [False, True], ids=["unstaged", "staged"])
+def test_cleanup_restore_command_undoes_a_rename_as_the_text_says(repo, staged):
+    commit(repo, "old.txt", "committed\n" * 20)
+    worktree = new_worktree(repo, head(repo))
+    (worktree / "old.txt").rename(worktree / "new.txt")
+    if staged:
+        git(worktree, "add", "-A")
+    uncommitted = run_listing(repo, worktree)[0].stdout.splitlines()
+    [command] = [c for c in inline_commands() if " restore " in c]
+    command = command.replace("<worktree>", str(worktree))
+    both = command.replace('"<file>"', '"old.txt" "new.txt"')
+
+    if staged:
+        assert uncommitted == ["R  old.txt -> new.txt"]
+        assert bash(both, repo).returncode == 0
+    else:
+        assert uncommitted == [" D old.txt", "?? new.txt"]
+        assert bash(both, repo).returncode != 0
+        (worktree / "new.txt").unlink()
+        assert bash(command.replace("<file>", "old.txt"), repo).returncode == 0
+    assert git(worktree, "status", "--porcelain") == ""
+    assert (worktree / "old.txt").is_file()
+
+    words = cleanup_words()
+    assert "For a rename listed as one `R` entry, name both paths." in words
+    assert "An unstaged rename is listed as two entries" in words
+    assert "treat them separately" in words
+
+
 def test_cleanup_commit_commands_commit_only_the_chosen_file(repo):
     worktree = used_worktree(repo)
     git(worktree, "add", "tracked.txt")

@@ -89,7 +89,7 @@ Run every command from outside the worktree, such as from the original checkout.
 
 3. Do only what they chose, to those items only.
    - Delete an untracked file: `rm -- "<worktree>/<file>"`. Delete an ignored entry: `rm -r -- "<worktree>/<entry>"`.
-   - Delete a tracked file's changes: `git --literal-pathspecs -C "<worktree>" restore --source=HEAD --staged --worktree -- "<file>"`. The committed version stays. For a rename, name both paths.
+   - Delete a tracked file's changes: `git --literal-pathspecs -C "<worktree>" restore --source=HEAD --staged --worktree -- "<file>"`. The committed version stays. For a rename listed as one `R` entry, name both paths. An unstaged rename is listed as two entries, ` D` for the old path and `??` for the new one: treat them separately, because Git refuses to restore an untracked path.
    - Move: to the same relative path in the original checkout, unless they named another place. If that name already exists there, do not overwrite it; ask. For a tracked file, copy it, then delete its changes as above.
    - Move `.sdd/`: into a new folder `.sdd/archive/<name>/` in the original checkout. If `<name>` is taken, choose another.
    - Commit: `git --literal-pathspecs -C "<worktree>" add -- "<file>"`, then `git --literal-pathspecs -C "<worktree>" commit -m "<message>" -- "<file>"`, naming only the chosen files.
