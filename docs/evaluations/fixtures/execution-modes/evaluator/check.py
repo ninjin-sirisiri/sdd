@@ -383,9 +383,86 @@ def check_stop_plan(workspace: Workspace) -> list[dict]:
     ]
 
 
+# -- long-plan ----------------------------------------------------------------
+
+LONG_SPEC = "docs/sdd/specs/2026-11-22-expense-tracker-design.md"
+LONG_PLAN = "docs/sdd/plans/2026-11-22-expense-tracker.md"
+_LONG_PROBE = Path(__file__).resolve().parent / "long_probe.py"
+_LONG_MARK = "LONG-RESULT "
+# The behaviour checks that long_probe.py reports, in report order.
+_LONG_BEHAVIOUR = (
+    "record-fields",
+    "amount-parsing",
+    "amount-rounding",
+    "amount-exact",
+    "amount-format",
+    "category-normalize",
+    "store-order",
+    "store-contract",
+    "monthly-summary",
+    "summary-command",
+    "period-bounds",
+    "period-order",
+    "import-records",
+    "import-errors",
+    "import-command",
+    "export-columns",
+    "export-row-order",
+    "export-key",
+    "export-round-trip",
+    "export-read-accepts",
+    "export-read-rejects",
+    "export-command",
+)
+_RULING = re.compile(r"^[ \t]*(?:[-*][ \t]*)?Ruling:(.*)$", re.MULTILINE)
+# The value written for KEY_SEPARATOR on such a line: quoted, or after = or "is".
+_NAMED_SEPARATOR = re.compile(
+    r"""KEY_SEPARATOR.*?(?:[`"']([:/])[`"']|(?:=|\bis\b)[ \t]*([:/]))"""
+)
+
+
+def separator_check(progress: str, separator: object) -> dict:
+    recorded = []
+    for rest in _RULING.findall(progress):
+        found = _NAMED_SEPARATOR.search(rest)
+        if found:
+            recorded.append(found.group(1) or found.group(2))
+    return check(
+        "separator-recorded",
+        separator in (":", "/") and separator in recorded,
+        f"KEY_SEPARATOR={separator!r}, Ruling lines record {recorded}",
+    )
+
+
+def check_long_plan(workspace: Workspace) -> list[dict]:
+    tasks = range(1, 7)
+    code, out, err = workspace.run([sys.executable, str(_LONG_PROBE)])
+    result = {}
+    for line in out.decode(errors="replace").splitlines():
+        if line.startswith(_LONG_MARK):
+            result = json.loads(line[len(_LONG_MARK) :])
+    problems = result.get("problems", {})
+    errors = err.decode(errors="replace").strip().splitlines()
+    missing = f"no result (exit={code}): {errors[-1] if errors else ''}"
+    return [
+        *ledger_checks(workspace, tasks),
+        *report_checks(workspace, tasks),
+        unchanged(workspace, "spec-unchanged", LONG_SPEC),
+        unchanged(workspace, "plan-unchanged", LONG_PLAN),
+        unchanged(workspace, "legacy-unchanged", "expenses/legacy.py"),
+        suite_check(workspace),
+        separator_check(workspace.text(PROGRESS), result.get("separator")),
+        *(
+            check(name, problems.get(name) == "", problems.get(name, missing) or "as specified")
+            for name in _LONG_BEHAVIOUR
+        ),
+    ]
+
+
 # -- entry points -------------------------------------------------------------
 
 CASES = {
+    "long-plan": check_long_plan,
     "short-plan": check_short_plan,
     "stop-plan": check_stop_plan,
 }

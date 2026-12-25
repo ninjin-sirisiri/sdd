@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.1",
+  "name": "long-plan",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "task-6-complete",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": ".sdd/progress.md" },
+      "pattern": "^Task 6: complete\\b",
+      "flags": "m",
+      "match": "contains"
+    }
+  ]
+}

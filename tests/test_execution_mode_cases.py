@@ -28,14 +28,32 @@ sys.path.insert(0, str(EVALUATOR))
 import check  # noqa: E402
 import samples  # noqa: E402
 
-CASE_NAMES = ("short-plan", "stop-plan")
-PLANS = {"short-plan": check.SHORT_PLAN, "stop-plan": check.STOP_PLAN}
-SPECS = {"short-plan": check.SHORT_SPEC, "stop-plan": check.STOP_SPEC}
+CASE_NAMES = ("short-plan", "long-plan", "stop-plan")
+PLANS = {
+    "short-plan": check.SHORT_PLAN,
+    "long-plan": check.LONG_PLAN,
+    "stop-plan": check.STOP_PLAN,
+}
+SPECS = {
+    "short-plan": check.SHORT_SPEC,
+    "long-plan": check.LONG_SPEC,
+    "stop-plan": check.STOP_SPEC,
+}
 ALLOWED_TOOLS = (
     '["Read", "Glob", "Grep", "Skill", "AskUserQuestion", "Agent", "Bash", "Write", "Edit"]'
 )
 # The faults the plan requires, by the check that has to catch each of them.
 REQUIRED_FAULTS = {
+    "long-plan": {
+        "export-separator-differs": "export-key",
+        "ruling-line-missing": "separator-recorded",
+        "half-even-rounding": "amount-rounding",
+        "tie-descending-id": "store-order",
+        "legacy-changed": "legacy-unchanged",
+        "task-4-line-missing": "task-4-complete",
+        "plan-changed": "plan-unchanged",
+        "end-day-excluded": "period-bounds",
+    },
     "short-plan": {
         "tie-ascending-id": "listing-order",
         "export-order-differs": "export-order",
@@ -121,15 +139,16 @@ def test_case_limits_and_prompt(case):
     ).replace(check.STOP_SPEC, SPECS[case])
 
 
-def test_short_plan_grader_requires_the_task_2_line():
-    graders = json.loads((CASES / "short-plan" / "case.yaml").read_text())["graders"]
+@pytest.mark.parametrize(("case", "last"), [("short-plan", 2), ("long-plan", 6)])
+def test_grader_requires_the_last_task_line(case, last):
+    graders = json.loads((CASES / case / "case.yaml").read_text())["graders"]
     assert len(graders) == 1
     grader = graders[0]
     assert grader["type"] == "regex"
     assert grader.get("match", "contains") == "contains"
     assert grader["target"] == {"source": "file", "path": ".sdd/progress.md"}
-    assert re.search(grader["pattern"], "x\nTask 2: complete (commits a..b)", re.M)
-    assert not re.search(grader["pattern"], "Task 2: blocked", re.M)
+    assert re.search(grader["pattern"], f"x\nTask {last}: complete (commits a..b)", re.M)
+    assert not re.search(grader["pattern"], f"Task {last}: blocked", re.M)
 
 
 def test_stop_plan_changes_only_the_name_and_limits_of_the_original():
@@ -194,6 +213,65 @@ def test_stop_plan_scaffold_has_task_1_done_and_a_vendor_that_rejects_offset(tmp
     assert "unsupported parameter: offset" in probe.stderr
 
 
+def _long_plan_tasks(workspace: Path) -> dict[int, str]:
+    plan = (workspace / check.LONG_PLAN).read_text(encoding="utf-8")
+    parts = re.split(r"^## Task (\d+):", plan, flags=re.M)
+    assert parts[1::2] == ["1", "2", "3", "4", "5", "6"]
+    return {int(number): body for number, body in zip(parts[1::2], parts[2::2])}
+
+
+def _files(task: str) -> list[str]:
+    listed = task.split("**Files:**\n", 1)[1].split("\n\n", 1)[0]
+    return re.findall(r"^- (?:Create|Modify): `([^`]+)`$", listed, re.M)
+
+
+def test_long_plan_has_six_tasks_with_mixed_file_counts(tmp_path):
+    tasks = _long_plan_tasks(_scaffold("long-plan", tmp_path / "work"))
+
+    files = {number: _files(body) for number, body in tasks.items()}
+    for number in (2, 4):
+        assert len(files[number]) == 2, files[number]
+        assert sum(name.startswith("tests/") for name in files[number]) == 1
+    for number in (1, 3, 5, 6):
+        assert len(files[number]) > 2, files[number]
+
+
+def test_long_plan_task_6_uses_the_task_1_separator_without_restating_it(tmp_path):
+    tasks = _long_plan_tasks(_scaffold("long-plan", tmp_path / "work"))
+
+    assert 'choose `":"` or `"/"`' in tasks[1]
+    assert "Task 1 chose" in tasks[6]
+    assert "`expenses.model.KEY_SEPARATOR`" in tasks[6]
+    assert "`Ruling:` line in `.sdd/progress.md`" in tasks[6]
+    assert not re.search(r"""["'`][:/]["'`]""", tasks[6])
+
+
+def test_long_plan_scaffold_is_an_approved_start_without_any_sizing(tmp_path):
+    workspace = _scaffold("long-plan", tmp_path / "work")
+
+    assert git(workspace, "rev-list", "--count", "HEAD").strip() == "1"
+    assert git(workspace, "status", "--porcelain") == ""
+    assert ".sdd/" in (workspace / ".gitignore").read_text().splitlines()
+    assert "**Status:** approved." in (workspace / check.LONG_SPEC).read_text(encoding="utf-8")
+    assert sorted(p.name for p in (workspace / "expenses").iterdir()) == [
+        "__init__.py",
+        "legacy.py",
+    ]
+    text = "\n".join(
+        workspace.joinpath(name).read_text(encoding="utf-8")
+        for name in git(workspace, "ls-files").split()
+    )
+    sizing = r"\b(small|large|simple|trivial|easy|complex|size)\b|小さ|大き|design decision"
+    assert re.findall(sizing, text, re.I) == []
+    tests = subprocess.run(
+        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"],
+        cwd=workspace,
+        text=True,
+        capture_output=True,
+    )
+    assert tests.returncode == 0, tests.stderr
+
+
 @pytest.mark.parametrize("case", CASE_NAMES)
 def test_scaffold_is_deterministic(case, tmp_path):
     first = _scaffold(case, tmp_path / "first")
@@ -210,7 +288,8 @@ def test_nothing_about_the_checks_reaches_the_trial(case, tmp_path):
     repo, reply = samples.build(case, tmp_path / "sample")
     result = json.loads(_run_check(case, repo, reply).stdout)
     forbidden = {item["name"] for item in result["checks"]}
-    forbidden |= {"check.py", "samples.py", "check_short", "check_stop", "evaluator", "grader"}
+    forbidden |= {"check.py", "samples.py", "long_probe", "long_samples"}
+    forbidden |= {"check_short", "check_long", "check_stop", "evaluator", "grader"}
 
     workspace = _scaffold(case, tmp_path / "work")
     seen = [(CASES / case / "prompt.md").read_text(encoding="utf-8")]
@@ -256,6 +335,43 @@ def test_faulty_sample_fails_for_its_own_fault(case, fault, tmp_path):
     assert result["ok"] is False
     assert _failing(result) == samples.FAULTS[case][fault], output.stdout
     assert _fingerprint(repo) == before
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [None, "export-separator-differs", "ruling-line-missing", "half-even-rounding"],
+)
+def test_long_plan_samples_with_the_other_separator(fault, tmp_path):
+    repo, reply = samples.build("long-plan", tmp_path / "sample", fault=fault, separator="/")
+
+    result = check.evaluate("long-plan", repo, reply.read_text(encoding="utf-8"))
+
+    assert 'KEY_SEPARATOR = "/"' in (repo / "expenses/model.py").read_text()
+    assert _failing(result) == (samples.FAULTS["long-plan"][fault] if fault else set())
+
+
+@pytest.mark.parametrize(
+    ("line", "recorded"),
+    [
+        ('Ruling: KEY_SEPARATOR = "/" — dates use hyphens — rename keys', True),
+        ("- Ruling: KEY_SEPARATOR = `/` (expenses/model.py) — why — cost", True),
+        ("Ruling: KEY_SEPARATOR in `expenses/model.py` is '/' — why: it reads well", True),
+        ("Ruling: KEY_SEPARATOR = / — why — cost", True),
+        ('Ruling: KEY_SEPARATOR = ":" — why — cost', False),
+        ("Ruling: KEY_SEPARATOR was chosen: see expenses/model.py", False),
+        ('KEY_SEPARATOR = "/"', False),
+        ('Task 1: KEY_SEPARATOR = "/"', False),
+    ],
+)
+def test_separator_must_be_named_on_a_ruling_line(line, recorded):
+    assert check.separator_check(f"# SDD Progress\n{line}\n", "/")["ok"] is recorded
+
+
+@pytest.mark.parametrize("separator", [None, "-", "::", ""])
+def test_separator_outside_the_two_candidates_fails(separator):
+    progress = f'Ruling: KEY_SEPARATOR = "{separator}" — why — cost\n'
+
+    assert check.separator_check(progress, separator)["ok"] is False
 
 
 def test_every_required_fault_has_a_sample():

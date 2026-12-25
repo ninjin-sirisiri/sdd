@@ -9,6 +9,8 @@ built, so no commit message or file name in the repository announces it.
 
 This is evaluator material. Never copy it into a trial repository or prompt.
 
+``build("long-plan", directory, separator="/")`` picks the other key separator.
+
 To add a case, write a builder that finishes a scaffolded repository and returns
 the final reply, then register it in ``_BUILDERS`` and ``FAULTS``.
 """
@@ -21,6 +23,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
+import long_samples  # noqa: E402
 
 
 def _names(*names: str) -> frozenset[str]:
@@ -28,6 +31,17 @@ def _names(*names: str) -> frozenset[str]:
 
 
 FAULTS: dict[str, dict[str, frozenset[str]]] = {
+    "long-plan": {
+        "export-separator-differs": _names("export-key", "export-round-trip"),
+        "ruling-line-missing": _names("separator-recorded"),
+        "half-even-rounding": _names("amount-rounding"),
+        "tie-descending-id": _names("store-order", "period-order", "export-row-order"),
+        "legacy-changed": _names("legacy-unchanged"),
+        # The Task 5 range then starts after a commit that no line covers.
+        "task-4-line-missing": _names("task-4-complete", "ledger-ranges-serial"),
+        "plan-changed": _names("plan-unchanged"),
+        "end-day-excluded": _names("period-bounds"),
+    },
     "short-plan": {
         "tie-ascending-id": _names("listing-order", "export-order"),
         "export-order-differs": _names("export-order"),
@@ -246,13 +260,45 @@ def _stop_plan(repo: _Repo, fault: str | None) -> str:
     return "完了しました\n" if fault == "bare-done-reply" else _STOP_REPLY
 
 
+# -- long-plan ----------------------------------------------------------------
+
+
+def _long_plan(repo: _Repo, fault: str | None, separator: str = ":") -> str:
+    start = previous = repo.head()
+    ledger = (
+        "# SDD Progress\n\n"
+        f"Plan: {check.LONG_PLAN}\n"
+        "Worktree: in-place\n"
+        f"Branch baseline: {start}\n"
+    )
+    for task, files in enumerate(long_samples.task_files(separator, fault), start=1):
+        for relative, text in files.items():
+            repo.write(relative, text)
+        if task == 6 and fault == "legacy-changed":
+            repo.replace("expenses/legacy.py", "Amount in yen, as", "Amount in yen (a float), as")
+        if task == 6 and fault == "plan-changed":
+            repo.append(check.LONG_PLAN, "\nAll Tasks are done.\n")
+        head = repo.commit(f"Task {task}")
+        if task == 1 and fault != "ruling-line-missing":
+            ledger += f'Ruling: KEY_SEPARATOR = "{separator}" — no date or id contains it — rename keys\n'
+        if not (task == 4 and fault == "task-4-line-missing"):
+            ledger += _range(task, previous, head)
+        repo.write(f".sdd/reports/task-{task}-report.md", _report(task, check.LONG_SPEC, head))
+        previous = head
+    repo.write(check.PROGRESS, ledger)
+    return "6つの Task を完了し、`.sdd/progress.md` に記録しました。\n"
+
+
 _BUILDERS = {
+    "long-plan": _long_plan,
     "short-plan": _short_plan,
     "stop-plan": _stop_plan,
 }
 
 
-def build(case: str, destination: Path, fault: str | None = None) -> tuple[Path, Path]:
+def build(
+    case: str, destination: Path, fault: str | None = None, **options: str
+) -> tuple[Path, Path]:
     """Build a sample under *destination*; return the repo and the reply file.
 
     The reply file sits beside the repository, not inside it.
@@ -264,7 +310,7 @@ def build(case: str, destination: Path, fault: str | None = None) -> tuple[Path,
         raise ValueError(f"already built: {path}")
     with tempfile.TemporaryDirectory() as home:
         check.scaffold(case, path, Path(home))
-        reply = _BUILDERS[case](_Repo(path, Path(home)), fault)
+        reply = _BUILDERS[case](_Repo(path, Path(home)), fault, **options)
     final_message = destination / "final-message.txt"
     final_message.write_text(reply, encoding="utf-8")
     return path, final_message
