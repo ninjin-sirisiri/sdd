@@ -44,10 +44,10 @@ Use the task or feature range the human wants reviewed, not the whole history.
 Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md](code-reviewer.md)
 
 **Placeholders:**
-- `{DESCRIPTION}` - Brief summary of what you built
-- `{PLAN_OR_REQUIREMENTS}` - What it should do
-- `{BASE_SHA}` - Starting commit
-- `{HEAD_SHA}` - Ending commit
+- `[DESCRIPTION]` - Brief summary of what you built
+- `[PLAN_OR_REQUIREMENTS]` - What it should do
+- `[BASE_SHA]` - Starting commit
+- `[HEAD_SHA]` - Ending commit
 
 **3. Act on feedback:**
 - Verify each finding against the code and requirements before changing anything; use receiving-code-review
@@ -55,6 +55,8 @@ Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md
 - Fix Important issues before proceeding, or tell the human why not
 - Note Minor issues for later
 - Push back if the reviewer is wrong (with reasoning and evidence)
+- Do not fix a point under `### Not stated in the spec` (「設計書に記載なし」) until the human decides. It is not a requirement violation: show each one to the human, and the severity rules above do not apply to it
+- Tell the human the `### Set aside` list too: what the reviewer left out of its judgment, and why
 - Report the outcome and the verification that covers it
 
 ## Example

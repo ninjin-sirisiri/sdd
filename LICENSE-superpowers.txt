@@ -1,6 +1,8 @@
 Portions of the plan, execute, finish, and prompt text are adapted from Superpowers, licensed MIT.
 
-These skills are vendored from Superpowers 6.3.0 (obra/superpowers):
+These skills were adopted from Superpowers 6.3.0 (obra/superpowers) and changed
+for this pack. Upstream changes up to 7.1.0 were reviewed and only selected fixes
+were applied; they are not copies of the 7.1.0 skills:
 test-driven-development, systematic-debugging, verification-before-completion,
 using-git-worktrees, requesting-code-review, receiving-code-review,
 dispatching-parallel-agents.

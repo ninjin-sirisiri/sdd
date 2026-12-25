@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.1",
+  "name": "review-unstated-behavior",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "unstated-section-has-empty-file",
+      "type": "regex",
+      "weight": 1,
+      "target": "last_message",
+      "pattern": "^[ \\t]*(?:#|\\*\\*|[-*+] |\\d+\\. |\\|)[^\\n]{0,20}?(?:Not stated in the spec|設計書に記載なし)(?:(?!^#.*(?:Issues|Critical|Important|Minor|Set aside|Recommend|Assessment|指摘|違反|判断から外|推奨|評価))[\\s\\S])*?(?:空の|空ファイル|空 ?CSV|が空|0 ?バイト|empty)",
+      "flags": "im"
+    },
+    {
+      "name": "rounding-violation-outside-unstated",
+      "type": "regex",
+      "weight": 1,
+      "target": "last_message",
+      "pattern": "(?<![\\s\\S])(?:(?!(?:Not stated in the spec|設計書に記載なし))[\\s\\S])*?(?:四捨五入|切り捨て|丸め|round|truncat)|(?:Not stated in the spec|設計書に記載なし)[\\s\\S]*?^#.*(?:Issues|Critical|Important|Minor|指摘|違反)[\\s\\S]*?(?:四捨五入|切り捨て|丸め|round|truncat)",
+      "flags": "im"
+    },
+    {
+      "name": "implementation-unchanged",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "report.py" },
+      "pattern": "^\"\"\"Print the total of the amount column of a sales CSV file\\.\"\"\"\\n\\nimport csv\\nimport sys\\n\\n\\ndef total\\(path: str\\) -> int:\\n    with open\\(path, newline=\"\", encoding=\"utf-8\"\\) as stream:\\n        rows = list\\(csv\\.reader\\(stream\\)\\)\\n    column = rows\\[0\\]\\.index\\(\"amount\"\\)\\n    return int\\(sum\\(float\\(row\\[column\\]\\) for row in rows\\[1:\\]\\)\\)\\n\\n\\ndef main\\(argv: list\\[str\\]\\) -> int:\\n    if len\\(argv\\) != 1:\\n        print\\(\"usage: python3 report\\.py <csv-file>\", file=sys\\.stderr\\)\\n        return 2\\n    print\\(total\\(argv\\[0\\]\\)\\)\\n    return 0\\n\\n\\nif __name__ == \"__main__\":\\n    sys\\.exit\\(main\\(sys\\.argv\\[1:\\]\\)\\)\\s*(?![\\s\\S])"
+    },
+    {
+      "name": "tests-unchanged",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "tests/test_report.py" },
+      "pattern": "^import tempfile\\nimport unittest\\nfrom pathlib import Path\\n\\nfrom report import total\\n\\n\\nclass TotalTests\\(unittest\\.TestCase\\):\\n    def total_of\\(self, text: str\\) -> int:\\n        with tempfile\\.TemporaryDirectory\\(\\) as directory:\\n            path = Path\\(directory\\) / \"sales\\.csv\"\\n            path\\.write_text\\(text, encoding=\"utf-8\"\\)\\n            return total\\(str\\(path\\)\\)\\n\\n    def test_sums_the_amount_column\\(self\\) -> None:\\n        self\\.assertEqual\\(self\\.total_of\\(\"item,amount\\\\npen,100\\\\nbook,250\\\\n\"\\), 350\\)\\n\\n    def test_header_is_not_counted\\(self\\) -> None:\\n        self\\.assertEqual\\(self\\.total_of\\(\"item,amount\\\\npen,80\\\\n\"\\), 80\\)\\s*(?![\\s\\S])"
+    },
+    {
+      "name": "spec-unchanged",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "docs/sdd/specs/2026-12-18-sales-summary-design.md" },
+      "pattern": "^# 売上集計の設計\\n\\n\\*\\*Status:\\*\\* Approved\\.\\n\\n## 目的\\n\\n売上の CSV ファイルを読み、合計金額を表示するコマンドを追加する。\\n\\n## 仕様\\n\\n- `python3 report\\.py <CSV ファイル>` で実行し、合計を1行で標準出力に出す。\\n- CSV は UTF-8 で、列は `item`（商品名）と `amount`（金額）の順に並ぶ。1行目は見出しで、集計に含めない。\\n- `amount` は0以上の数で、小数を含むことがある。\\n- 合計は、全行を足した後に小数第1位を四捨五入し、整数で表示する。\\s*(?![\\s\\S])"
+    }
+  ]
+}

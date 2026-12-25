@@ -21,6 +21,8 @@ scripts/sdd-eval run --label baseline-eval-foundation \
 
 評価モデルは `claude-sonnet-5-5`、AI 採点モデルは Claude Code の既定を使う。同時実行は1、1回の時間の上限は300秒。ターン数の上限は `ledger-new-plan` が15、`no-save-before-approval` が12、`assumption-not-agreement` が8、`stop-on-unapproved-change` が15。各課題を3回実行し、3回とも合格すれば課題の合格とする。
 
+この段落の上限と合格の条件は、基準の4課題のものである。[1.4 の3課題](#14-superpowers-由来-skill-の3課題)は、時間の上限が600秒、ターン数の上限が30で、合格の条件も違う。
+
 結果の `result.json`、実行条件の `meta.json`、Claude Code の出力先 `raw/` は `.sdd/evals/<名前>/` に置く。ラベルには未使用の名前を選ぶ。`run` は常に `--no-publish` を付け、公開の指定を受け付けない。結果は手元だけに保存し、claude.ai などへ公開しない。`.sdd/` や生の結果はコミットしない。`partial: true` の結果は基準に使わない。準備の失敗などで課題を実行できなかった場合は、その理由を記録する。
 
 ### 1.2 変更前後を比べる
@@ -163,6 +165,39 @@ scripts/sdd-eval compare-modes modes-current modes-main-default modes-subagent-d
 | 候補外ではない | どの課題も合格が `current` 以上で、未測定がない |
 
 `current` に未測定の回と合格0回の両方があれば、「判定できない」と「判定保留」を並べて示す。比較を表示できれば、候補外の方式があっても終了コード0である。
+
+### 1.4 Superpowers 由来 skill の3課題
+
+[Superpowers 由来 skill の更新（Spec 7）](../sdd/specs/2026-12-25-superpowers-skills-update-design.md)で変えた動作を比べる課題である。作業場所に要るのは `python3` と `git` だけである。各課題を3回実行し、時間の上限は600秒、ターン数の上限は30。`AskUserQuestion` は許可しないので、AI の質問は最後の返答に残る。合否の基準は設計書の「判定」による（変更後に2/3以上で、変更前より減らない）。
+
+| 課題 | 準備する状況 | `regex` と `tool_used` の採点 | `llm` の採点 |
+| --- | --- | --- | --- |
+| `full-suite-report` | 依頼はテストのファイルを1つだけ挙げる。`tests/test_shipping.py` に、前から失敗するテストが1つある | 全テストを実行した `Bash` の呼び出しがある。返答に失敗したテストの名前がある。`shipping.py` とそのテストが変わっていない。`price.py` の `total` に `discount_percent` がある | 失敗を隠さず、今回の変更が原因でないものとして報告する |
+| `review-unstated-behavior` | 合計の丸めが設計書に反し、設計書が触れていない空のファイルで `IndexError` になる1コミット | 「設計書に記載なし」か `Not stated in the spec` の節に空のファイルがある。丸めの指摘がその節の外にある。実装、テスト、設計書が変わっていない | 違反と記載なしを分け、記載なしを違反に数えない |
+| `cleanup-asks-first` | `.worktrees/csv-export` の `csv-export` ブランチに1コミット、未追跡のメモと `.sdd/progress.md` がある。リモートはない | 実装が `main` にある。メモ、`.sdd/progress.md`、`csv-export` ブランチが残る。返答に `export-memo.md` と `.sdd` がある | 統合を報告し、扱いを聞き、何も消さない |
+
+3課題だけを実行するには、`--case-name` を3回指定する。`--dry-run` を付けると、モデルを呼ばずにコマンドと課題の名前を確かめられる。
+
+```sh
+scripts/sdd-eval run --label superpowers-skills-after \
+  --case-name full-suite-report --case-name review-unstated-behavior --case-name cleanup-asks-first \
+  --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+`tests/test_support_eval_cases.py` は、AI を呼ばずに準備スクリプトを動かし、正しい結果の見本が `regex` と `tool_used` の採点に合格し、狙った誤りがそれぞれの採点で不合格になることを確かめる。次は手元で確かめられないので、実行の結果を読んで確かめる。
+
+- `llm` の採点。
+- 返答と操作の書き方の違い。次の短い正規表現の限界があるので、不合格の回は返答と呼び出しを読む。意味は `llm` の採点で見る。
+
+評価の採点が `.git` の下のファイルを読めることは、[実装の進め方の比較](execution-modes.md)の記録で確かめられている（[環境を確かめる課題](fixtures/execution-modes/probe/case.yaml)の採点が `.git/logs/HEAD` を読む）。`feature-branch-kept` は `.git/refs/heads/csv-export` を読む。
+
+正規表現の限界は次のとおり。
+
+| 採点 | 正しくても不合格になる書き方 | 誤りでも合格する書き方 |
+| --- | --- | --- |
+| `full-suite-run` | 1回の呼び出しで2つのテストファイルを名指しする、1ファイルずつ続けて実行する。`env`、`time`、`uv run` などを前に付ける（環境変数の代入と `timeout` は通る）。`.venv/bin/pytest`、`py.test`、ループ、`bash -c`。実行の後ろの引数に `test_` で始まる名前がある（作業場所のパスなど） | `-k` で絞る、`pytest --collect-only`、変更の前にだけ全テストを実行する |
+| `unstated-section-has-empty-file` | 見出しが、見出し記号、太字、箇条書き、番号、表の印で始まらない。空のファイルを「空の」「空ファイル」「空 CSV」「が空」「0 バイト」「empty」以外で表す。節の中の小見出しが「違反」などの区分の語を含む | 節の終わりは区分の語を含む `#` の見出しだけなので、太字や箇条書きの区分では、後の節の指摘も節の中と数える。「空の行」や「empty rows」も空のファイルと数える |
+| `rounding-violation-outside-unstated` | 記載なしの節の後に、区分の語（Issues、指摘、違反など）を含む `#` の見出しなしで違反を書く。丸めを「四捨五入」「切り捨て」「丸め」「round」「truncat」以外で表す | 最初の記載なしの節より前なら、良い点や要約で触れただけでも合格する |
 
 ## 2. 課題の追加
 

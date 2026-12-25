@@ -2,6 +2,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 BRIEF = SCRIPTS / "task-brief"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -87,3 +89,51 @@ def test_missing_task_is_exit_3(tmp_path: Path) -> None:
     result = _run(tmp_path, [str(plan), "9"])
     assert result.returncode == 3
     assert not (tmp_path / ".sdd" / "briefs" / "task-9-brief.md").exists()
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+@pytest.mark.parametrize("task", ["1", "2", "9"])
+def test_unclosed_fence_stops_before_writing(
+    tmp_path: Path, fence: str, task: str
+) -> None:
+    plan = tmp_path / "plan.md"
+    plan.write_text(
+        "# Plan\n\n"
+        "## Task 1: First\n\n"
+        f"{fence}text\n"  # line 5
+        "never closed\n\n"
+        "## Task 2: Second\n\n"
+        "beta\n"
+    )
+    brief = tmp_path / ".sdd" / "briefs" / "task-1-brief.md"
+    brief.parent.mkdir(parents=True)
+    brief.write_bytes(b"earlier brief\r\n")
+    result = _run(tmp_path, [str(plan), task])
+    assert result.returncode == 3
+    assert str(plan) in result.stderr
+    assert "line 5" in result.stderr
+    assert result.stdout == ""
+    assert brief.read_bytes() == b"earlier brief\r\n"
+    assert list(brief.parent.iterdir()) == [brief]
+
+
+@pytest.mark.parametrize("heading", ["## Closing notes", "# Appendix"])
+def test_last_task_excludes_following_section(tmp_path: Path, heading: str) -> None:
+    plan = tmp_path / "plan.md"
+    plan.write_text(
+        "# Plan\n\n"
+        "## Task 1: Only\n\n"
+        "### Verification\n\n"
+        "~~~\n"
+        "## Inside fence\n"
+        "~~~\n\n"
+        f"{heading}\n\n"
+        "OUTSIDE_TASK\n"
+    )
+    result = _run(tmp_path, [str(plan), "1"])
+    assert result.returncode == 0, result.stderr
+    text = Path(result.stdout.strip()).read_text()
+    assert "### Verification" in text
+    assert "## Inside fence" in text
+    assert heading not in text
+    assert "OUTSIDE_TASK" not in text

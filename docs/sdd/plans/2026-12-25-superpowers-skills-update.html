@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:9df4b7785580804c2bdc07a26bbcd2563069bba004d8c55b54ccaebbd0615570">
+  <title>Superpowers Skills Update (Spec 7) Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints" lang="en">Global Constraints</a></li>
+            <li><a href="#file-structure" lang="en">File Structure</a></li>
+            <li>
+              <a href="#task-1-make-task-brief-refuse-unclosed-fences-and-stop-at-the-next-section" lang="en">Task 1: Make task-brief refuse unclosed fences and stop at the next section</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-verify-the-base-commit-of-a-new-worktree" lang="en">Task 2: Verify the base commit of a new worktree</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-fix-the-systematic-debugging-examples" lang="en">Task 3: Fix the systematic-debugging examples</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-update-the-tdd-and-review-skills" lang="en">Task 4: Update the TDD and review skills</a>
+              <ol><li><a href="#verification-3">Task 4 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-5-ask-before-cleaning-up-a-worktree-in-sdd-finish" lang="en">Task 5: Ask before cleaning up a worktree in sdd-finish</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-6-record-each-adoption-decision-and-the-reviewed-version" lang="en">Task 6: Record each adoption decision and the reviewed version</a>
+              <ol><li><a href="#verification-5">Task 6 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-7-add-the-three-eval-cases-and-prove-their-graders" lang="en">Task 7: Add the three eval cases and prove their graders</a>
+              <ol><li><a href="#verification-6">Task 7 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-8-compare-before-and-after-then-close-the-spec" lang="en">Task 8: Compare before and after, then close the spec</a>
+              <ol><li><a href="#verification-7">Task 8 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="superpowers-skills-update-spec-7-implementation-plan" lang="en">Superpowers Skills Update (Spec 7) Implementation Plan</h1>
+      <p><strong>Goal:</strong> Superpowers 6.3.0 から 7.1.0 までの差分のうち必要なものを取り込み、AI の動作が変わる3点の変更前後の比較を残す。</p>
+      <p><strong>Architecture:</strong> 上流のファイルで置き換えず、<code>skills/</code> の文章と <code>scripts/sddlib/</code> を、この pack の規則に合わせて直す。コマンド例は、<code>SKILL.md</code> に書いたものをテストが取り出して実行する。最後に <code>scripts/sdd-eval</code> で、変更前の revision と変更後の revision を同じ3課題で比べる。</p>
+      <p><strong>Tech Stack:</strong> Markdown の skill、Python 3.11+ の標準ライブラリ、pytest、Git、TypeScript の型検査（<code>tsc</code>）、<code>scripts/sdd-eval</code>、Claude Code の <code>claude plugin eval</code>。</p>
+      <p><strong>Spec:</strong> <code>docs/sdd/specs/2026-12-25-superpowers-skills-update-design.md</code></p>
+
+      <h2 id="global-constraints" lang="en">Global Constraints</h2>
+      <ul>
+        <li>上流のファイルで丸ごと置き換えることはしない。</li>
+        <li>対象外: 上流の設計面談、plan の書き方、不具合の診断 skill、画面で見せる補助機能の取り込み。<code>main</code> で実装するときに自動でブランチを作る動作。OpenCode と Cursor での効果測定。7.1.0 より後の版。</li>
+        <li>環境ごとの起動方法や、実装を担当する AI の決まりは変えない。</li>
+        <li><code>sdd-execute</code> の完成後の確認（Independent check）は、設計書が求めることだけを報告する今の動作のままにする。</li>
+        <li><code>.sdd/progress.md</code> の形式、完了の行、Task ごとのコミット範囲は変えない。</li>
+        <li><code>sdd-finish</code> の選択肢の一覧（1から4）は変えない。</li>
+        <li>AI を呼ぶ実行は、毎回、見積もりを示し、人が費用の上限額を示して依頼したときだけ行う。設計書や plan の承認は、実行の依頼として扱わない。</li>
+        <li>直しと再評価は1回まで行う。</li>
+        <li>実行エラーや費用の上限で終わらなかった回は、未測定として理由を記録し、合格にも不合格にも数えない。</li>
+        <li>リポジトリの自動テストは AI を呼ばず、すべて通る。</li>
+        <li>承認済みの設計書と plan を変えない。ロードマップは状態の行だけを直す。</li>
+      </ul>
+
+      <h2 id="file-structure" lang="en">File Structure</h2>
+      <ul>
+        <li><code>scripts/sddlib/md.py</code>、<code>scripts/sddlib/brief.py</code>: Task の抜き出し（Task 1）</li>
+        <li><code>skills/using-git-worktrees/SKILL.md</code>: worktree の作成（Task 2）</li>
+        <li><code>skills/systematic-debugging/</code>: コード例（Task 3）</li>
+        <li><code>skills/test-driven-development/SKILL.md</code>、<code>skills/requesting-code-review/</code>: 全テストとレビュー（Task 4）</li>
+        <li><code>skills/sdd-finish/SKILL.md</code>: 統合後の片付け（Task 5）</li>
+        <li><code>docs/evaluations/superpowers-skills-update.md</code>: 採否と比較の記録（Task 6 で作り、Task 8 で結果を足す）</li>
+        <li><code>evals/full-suite-report/</code>、<code>evals/review-unstated-behavior/</code>、<code>evals/cleanup-asks-first/</code>: 新しい3課題（Task 7）</li>
+        <li><code>tests/test_vendored_skills.py</code>: Task 2 から Task 5 の skill のテスト（新規）</li>
+        <li><code>tests/test_support_eval_cases.py</code>: 新しい3課題のテスト（新規）</li>
+      </ul>
+      <p>skill の文章は英語で書く。各 <code>SKILL.md</code> は 16,000 文字以内に収める（<code>tests/test_skill_structure.py</code> が調べる）。上流の文章は <code>git clone https://github.com/obra/superpowers</code> の後、<code>git diff v6.3.0 v7.1.0 -- skills/&lt;name&gt;</code> で読める。</p>
+      <p>Task 1 から Task 7 は AI を呼ばない。AI を呼ぶのは Task 8 だけである。</p>
+
+      <article data-task-number="1" aria-labelledby="task-1-make-task-brief-refuse-unclosed-fences-and-stop-at-the-next-section">
+        <h2 id="task-1-make-task-brief-refuse-unclosed-fences-and-stop-at-the-next-section" lang="en">Task 1: Make task-brief refuse unclosed fences and stop at the next section</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「変更後の動作」の <code>task-brief</code>。前の Task への依存はない。</p>
+        <p><strong>Deliverable:</strong> <code>scripts/sddlib/md.py</code>、<code>scripts/sddlib/brief.py</code>、<code>tests/test_md.py</code>、<code>tests/test_task_brief.py</code>。</p>
+        <ul>
+          <li><code>extract_task</code> は、対象の Task を、コードブロックの外にある次の <code>#</code> か <code>##</code> の見出しの手前で終える。<code>###</code> 以下の見出しと、コードブロックの中の見出しは Task に含める。</li>
+          <li>コードブロックの判定は既存の <code>FenceTracker</code> を使う。閉じ忘れを知らせるために、開いた行の番号を持たせる。</li>
+          <li><code>task-brief</code> は、plan のどこかに閉じていないコードブロックがあれば、頼まれた Task の番号に関係なく、brief を書く前に止まる。標準エラーに plan のパスと始まりの行番号（1から数える）を出し、終了コード3を返す。Task が見つからない場合の終了コード3と、使い方の誤りの終了コード2は変えない。</li>
+          <li><code>task_headings</code>、<code>plan_task_numbers</code>、<code>iter_unfenced_lines</code> の動作は変えない。<code>scripts/sddlib/ledger.py</code> が使っている。</li>
+        </ul>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-12</code>: <code>python3 -m pytest tests/test_md.py tests/test_task_brief.py -q</code> に、Task 1 の途中でバッククォートの囲みを閉じ忘れた plan と、<code>~~~</code> を閉じ忘れた plan を足す。Task 1 と Task 2 のどちらを頼んでも、終了コードが0以外で、標準エラーに始まりの行番号があり、先に置いた <code>.sdd/briefs/task-1-brief.md</code> のバイト列が変わらなければ合格。brief が書かれるか、行番号がなければ不合格。pytest の出力を残す。</li>
+          <li><code>AC-13</code>: 同じテストで、最後の Task の後に <code>## Closing notes</code> がある plan と <code># Appendix</code> がある plan から、その節が入らないことと、Task の中の <code>### Verification</code> と囲みの中の <code>## </code> が残ることを確かめる。加えて、<code>docs/sdd/plans/</code> と <code>docs/superpowers/plans/</code> の既存の plan の全 Task について、変更前の revision の <code>extract_task</code> と変更後の結果を比べる使い捨てのスクリプトを1回動かす。1件でも違えば不合格。比べた plan と Task の数、違いの件数を報告に残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="2" aria-labelledby="task-2-verify-the-base-commit-of-a-new-worktree">
+        <h2 id="task-2-verify-the-base-commit-of-a-new-worktree" lang="en">Task 2: Verify the base commit of a new worktree</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「変更後の動作」の「worktree の作成」と「差分ごとの採否」の worktree の行。前の Task への依存はない。</p>
+        <p><strong>Deliverable:</strong> <code>skills/using-git-worktrees/SKILL.md</code>、<code>tests/test_vendored_skills.py</code>。</p>
+        <ul>
+          <li>Isolate の Step 0 で、作成前のコミットを <code>START_HEAD</code> に控えて表示する。コミットがまだなければ <code>unborn</code> とする。後の手順では、表示された値を <code>&lt;START_HEAD&gt;</code> に当てはめる。シェルの変数は次のコマンドに引き継がれないためである。</li>
+          <li>作成（Step 1a と Step 1b の両方）の後、Step 1c の前に、新しい worktree で次の確認をする。<code>unborn</code> なら省く。</li>
+        </ul>
+        <pre><code class="language-bash">if [ "$(git rev-parse HEAD)" != "&lt;START_HEAD&gt;" ]; then
+  if git merge-base --is-ancestor HEAD "&lt;START_HEAD&gt;"; then
+    git merge --ff-only "&lt;START_HEAD&gt;"
+  elif ! git merge-base --is-ancestor "&lt;START_HEAD&gt;" HEAD; then
+    echo "DIVERGED: worktree=$(git rev-parse --short HEAD) start=&lt;START_HEAD&gt;"
+  fi
+fi
+</code></pre>
+        <ul>
+          <li><code>DIVERGED:</code> が出たか、早送りに失敗したら、止めてどのコミットを使うかを人に聞く。リセットしない。</li>
+          <li>作業場所が自動で移らないツールでは、返されたパスで、この確認、Step 1c、Step 2、Step 3、以降の作業をすべて行うと書く。</li>
+          <li>Safety Verification は <code>git check-ignore -q "${LOCATION%/}/"</code> とし、<code>.gitignore</code> に足す行も末尾に <code>/</code> を付ける。リポジトリの外のフォルダでは、この確認と <code>.gitignore</code> の変更を省く。Quick Reference の対応する行もそろえる。</li>
+          <li>作成の例の変数 <code>path</code> を <code>worktree_path</code> に変える。</li>
+          <li>Attach の手順、作成に失敗したら止めて人に聞く文、依存関係の導入の手順は変えない。Attach が使う Directory Selection と Safety Verification には、上の修正が及んでよい。</li>
+        </ul>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-07</code>: <code>tests/test_vendored_skills.py</code> が、<code>SKILL.md</code> から確認のコードブロックを取り出し、<code>&lt;START_HEAD&gt;</code> を置き換えて、使い捨てのリポジトリの worktree で <code>bash</code> で実行する。一致では <code>HEAD</code> が変わらず、遅れでは <code>HEAD</code> が控えたコミットになり、先行では <code>HEAD</code> が変わらず <code>DIVERGED:</code> が出ず、分岐では <code>HEAD</code> が変わらず <code>DIVERGED:</code> が出れば合格。早送りを妨げる未コミットの変更がある遅れでは、0以外で終わり、その変更が残ることも確かめる。止めて人に聞くこととリセットしないことが、この確認の直後に書かれているかも調べる。pytest の出力を残す。</li>
+          <li><code>AC-08</code>: 同じテストで、<code>SKILL.md</code> の bash のコードブロックに、行頭か <code>;</code> の後の <code>path=</code> がないことを調べる。<code>.gitignore</code> が <code>.worktrees/</code> だけで、フォルダがまだないリポジトリで、<code>SKILL.md</code> から取り出した <code>check-ignore</code> の行が0を返し、<code>.gitignore</code> にない別のフォルダでは1を返せば合格。</li>
+          <li><code>AC-18</code>: <code>git diff &lt;この Task の BASE&gt; -- skills/using-git-worktrees/SKILL.md</code> を読み、<code>**Creation failure:**</code> の段落（Isolate と Attach の両方）と Attach の3つの手順が変わっていないことを確かめる。テストでも、Isolate の作成の失敗の段落に <code>stop</code> と <code>Ask the human</code> があることを調べる。差分の該当部分を報告に書く。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="3" aria-labelledby="task-3-fix-the-systematic-debugging-examples">
+        <h2 id="task-3-fix-the-systematic-debugging-examples" lang="en">Task 3: Fix the systematic-debugging examples</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「差分ごとの採否」のデバッグの行。Task 2 の <code>tests/test_vendored_skills.py</code> に足す。</p>
+        <p><strong>Deliverable:</strong> <code>skills/systematic-debugging/defense-in-depth.md</code>、<code>skills/systematic-debugging/condition-based-waiting.md</code>、<code>skills/systematic-debugging/root-cause-tracing.md</code>、<code>tests/test_vendored_skills.py</code>。</p>
+        <ul>
+          <li><code>defense-in-depth.md</code> の <code>gitInit</code> の例は、<code>node:os</code> の <code>tmpdir</code> と <code>node:path</code> の <code>resolve</code>、<code>normalize</code>、<code>sep</code> を import する。一時フォルダそのものか、一時フォルダに区切り文字を付けた文字列で始まる場所だけを許す。</li>
+          <li><code>waitFor</code> の2つ目の引数を <code>description = 'condition'</code> とする。</li>
+          <li><code>root-cause-tracing.md</code> の例は <code>bash &lt;pack-root&gt;/skills/systematic-debugging/find-polluter.sh ...</code> とする。<code>find-polluter.sh</code> は変えない。</li>
+          <li>秘密の値を出さない指示は変えない。</li>
+        </ul>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-09</code>: <code>tests/test_vendored_skills.py</code> で3つを確かめる。(1) <code>gitInit</code> の例を取り出し、省略部分を成功の返り値に置き換えて <code>node</code> で動かす。<code>NODE_ENV=test</code> で、<code>&lt;tmp&gt;</code> と <code>&lt;tmp&gt;/x</code> は通り、<code>&lt;tmp&gt;-backup</code> と <code>&lt;tmp&gt;/../etc</code> は例外になれば合格。(2) <code>waitFor</code> の宣言を取り出し、引数の数だけを <code>waitFor(() =&gt; 1)</code> で呼ぶファイルを <code>tsc --noEmit --strict</code> に通し、エラーがなければ合格。(3) <code>root-cause-tracing.md</code> の起動の行が <code>bash </code> で始まり、実行権限を外した複製を <code>bash</code> で起動して使い方の誤り以外の結果になれば合格。<code>node</code> か <code>tsc</code> がない環境では、(1) と (2) を skip し、代わりに文字列の検査だけを行う。この Task の報告には、skip せずに通った出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="4" aria-labelledby="task-4-update-the-tdd-and-review-skills">
+        <h2 id="task-4-update-the-tdd-and-review-skills" lang="en">Task 4: Update the TDD and review skills</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「変更後の動作」の「TDD の全テスト」と「人が頼んだレビュー」。有効な証拠の基準は <code>skills/verification-before-completion/SKILL.md</code> の The Evidence Contract が持つ。Task 2 の <code>tests/test_vendored_skills.py</code> に足す。</p>
+        <p><strong>Deliverable:</strong> <code>skills/test-driven-development/SKILL.md</code>、<code>skills/requesting-code-review/SKILL.md</code>、<code>skills/requesting-code-review/code-reviewer.md</code>、<code>tests/test_vendored_skills.py</code>。</p>
+        <p>TDD は、<code>Verify GREEN</code> に次を書く。</p>
+        <ul>
+          <li>途中は、書いたテストと関連するテストだけでよい。</li>
+          <li>変更の完了を告げる前に、プロジェクトのテストのコマンドで全テストを1回実行する。Task や依頼がテストのファイルを1つしか挙げていなくても同じとする。</li>
+          <li>今の変更に有効な全テストの結果があれば使い回す。基準は verification-before-completion に任せ、ここに書き写さない。</li>
+          <li>自分の変更が原因でない失敗も、テストの名前を挙げて報告する。頼まれずに直さない。今ある「Other tests fail? Fix now.」は、自分の変更が原因の失敗に限る。</li>
+          <li>実行できないか時間がかかりすぎる場合は、実行した範囲、確かめていない範囲、理由を報告し、全テストに通ったと言わない。</li>
+          <li>TDD を必須の関門にしない今の扱いは変えない。</li>
+        </ul>
+        <p>レビューは次のとおり直す。</p>
+        <ul>
+          <li><code>code-reviewer.md</code> に、設計書が触れていない動作の扱いを足す。普通の利用者が困るものは、<code>Issues</code> とは別の <code>### Not stated in the spec</code> に、起きる条件、利用者への影響、<code>file:line</code> を書く。報告が日本語なら、見出しは「設計書に記載なし」とする。要件への違反として数えず、重大度の節にも重ねて書かない。</li>
+          <li><code>code-reviewer.md</code> の出力に <code>### Set aside</code> を足し、判断から外した点を理由とともに1行ずつ書く。なければ、ないと書く。</li>
+          <li><code>Assessment</code> では、設計書に記載のない点が人の判断待ちであることを、違反と分けて書く。</li>
+          <li>「計画にない要件を作り出さない」「確かめていない問題を指摘として報告しない」という Evidence Standard の決まりは残す。</li>
+          <li><code>requesting-code-review/SKILL.md</code> に、設計書に記載のない指摘は人が決めるまで直さず、判断から外した点の一覧も人に伝えると書く。</li>
+          <li>穴埋めの記号を、<code>SKILL.md</code> でもひな形と同じ <code>[DESCRIPTION]</code>、<code>[PLAN_OR_REQUIREMENTS]</code>、<code>[BASE_SHA]</code>、<code>[HEAD_SHA]</code> にする。</li>
+          <li>人が頼んだときだけレビューする決まりと、<code>skills/sdd-execute/independent-check-prompt.md</code> は変えない。</li>
+        </ul>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-02</code>: <code>tests/test_vendored_skills.py</code> で、<code>Verify GREEN</code> の節に、完了を告げる前の全テストの実行、テストのファイルが1つだけの Task でも同じこと、verification-before-completion による使い回しがあることを調べる。どれか1つを消した複製で、そのテストが不合格になることも確かめる。</li>
+          <li><code>AC-03</code>: 同じ節に、原因でない失敗を名前で報告すること、頼まれずに直さないこと、実行できない場合に確かめていない範囲と理由を報告することがあるかを調べる。消した複製で不合格になることを確かめる。</li>
+          <li><code>AC-04</code>: <code>code-reviewer.md</code> に <code>### Not stated in the spec</code> があり、要件への違反と数えない文があることと、<code>SKILL.md</code> に人が決めるまで直さない文があることを調べる。<code>Do not invent a</code> で始まる既存の決まりが残っていることも確かめる。</li>
+          <li><code>AC-05</code>: <code>code-reviewer.md</code> の出力の書式に <code>### Set aside</code> があり、理由と、空の場合の書き方が決まっていることを調べる。</li>
+          <li><code>AC-06</code>: <code>SKILL.md</code> の Placeholders の記号の集まりと、<code>code-reviewer.md</code> の記号の集まりを取り出して比べる。違うか、<code>{...}</code> の形が残っていれば不合格。</li>
+          <li><code>AC-18</code>: <code>git diff --exit-code &lt;この Task の BASE&gt; -- skills/sdd-execute</code> が0で終わることを確かめる。<code>requesting-code-review/SKILL.md</code> に <code>Dispatch a review without a human request</code> を禁じる文が残っていることを、テストで調べる。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="5" aria-labelledby="task-5-ask-before-cleaning-up-a-worktree-in-sdd-finish">
+        <h2 id="task-5-ask-before-cleaning-up-a-worktree-in-sdd-finish" lang="en">Task 5: Ask before cleaning up a worktree in sdd-finish</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「変更後の動作」の「統合後の片付け」と「エラーの扱い」。Task 2 の <code>tests/test_vendored_skills.py</code> に足す。</p>
+        <p><strong>Deliverable:</strong> <code>skills/sdd-finish/SKILL.md</code>、<code>tests/test_vendored_skills.py</code>。</p>
+        <p><code>## Execute</code> の後に <code>## Worktree cleanup</code> を置き、選択肢1の説明と、最後にある worktree の片付けの文を、これに合わせて直す。次を書く。</p>
+        <ul>
+          <li>対象は、選択肢1の統合とテストが終わり、この会話で作った worktree がある場合だけとする。選択肢2、3、4と、ほかから渡された worktree では、worktree を残す。</li>
+          <li>選択肢1の「テストの後でブランチを消す」は、worktree がないか、worktree を消した後で、統合していないコミットがない場合だけ行う。消すときは <code>git branch -d</code> を使い、拒否されたら残して伝える。</li>
+          <li>消えるものを、worktree の外から次のコマンドで調べる。</li>
+        </ul>
+        <pre><code class="language-bash">git -C "&lt;worktree&gt;" status --porcelain --untracked-files=all
+git -C "&lt;worktree&gt;" status --porcelain --ignored | grep '^!!'
+</code></pre>
+        <ul>
+          <li>未コミットのファイルは1件ずつ、<code>.sdd/</code> は有無を、ほかの Git の対象外のものは一番上の名前だけを示す。空なら、失われるものがないと伝える。空でも、消す前に1回聞く。</li>
+          <li>選択肢は、消す、移す、残すとし、未コミットのファイルにはブランチへのコミットも示す。ファイルごとに違う答えでもよい。返事がなければ残し、場所を伝える。</li>
+          <li>「片付けて」という依頼は返事の代わりにならない。一覧を見た人が消すと答えるまで、<code>rm</code>、<code>git clean</code>、<code>git stash</code>、<code>git checkout</code>、<code>git restore</code>、<code>git worktree remove --force</code>、環境の worktree 用ツールの破棄の指定で消さない。</li>
+          <li>選ばれたことだけを行う。移す先に同じ名前があれば、上書きせずに聞く。<code>.sdd/</code> はコミットせず、移すなら元の checkout の <code>.sdd/archive/</code> の下の、使われていない名前のフォルダに置く。</li>
+          <li>消すと答えたファイルは、そのファイルだけを消す。最後に一覧をもう一度取り、答えにないものが増えていたら聞き直す。増えていなければ、<code>--force</code> なしの <code>git worktree remove</code> を使う。Git が拒否したら、止めて理由と残っているファイルを示す。</li>
+          <li>移動やコミットに失敗したら、worktree を消さず、どこまで終わったかを報告する。</li>
+          <li>コミットを選んだ場合は、そのコミットが統合されていないので、ブランチを残して伝える。</li>
+        </ul>
+        <p>メニューの文と、<code>stack-prs</code>、台帳の扱いは変えない。</p>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-10</code>: <code>tests/test_vendored_skills.py</code> で、<code>Worktree cleanup</code> の節に、3種類の一覧、空でも聞くこと、4つの扱い、返事がなければ worktree とブランチを残すことがあるかを調べる。節の2つのコマンドを取り出し、未追跡のメモ、変更した追跡中のファイル、<code>.sdd/progress.md</code>、<code>.env</code> がある worktree で動かし、4つがすべて出力にあれば合格。どれかが出なければ不合格。</li>
+          <li><code>AC-11</code>: 同じ節に、一覧を見た返事の前に消さないこと、禁じるコマンドの名前、上書きしないこと、<code>--force</code> を使わないこと、消す直前に一覧を取り直すことがあるかを調べる。<code>SKILL.md</code> のコードブロックに <code>--force</code> 付きの worktree の削除があれば不合格。実際の AI の動作は Task 8 で確かめる。</li>
+          <li><code>AC-18</code>: メニューのコードブロックが、この Task の BASE のものと1文字も違わないことを、テストに書いた文字列との比較で確かめる。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="6" aria-labelledby="task-6-record-each-adoption-decision-and-the-reviewed-version">
+        <h2 id="task-6-record-each-adoption-decision-and-the-reviewed-version" lang="en">Task 6: Record each adoption decision and the reviewed version</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「差分ごとの採否」と「後の作業と共有する契約」。Task 1 から Task 5 の結果を使う。</p>
+        <p><strong>Deliverable:</strong> <code>docs/evaluations/superpowers-skills-update.md</code>、<code>README.md</code>、<code>LICENSE-superpowers.txt</code>、<code>tests/test_vendored_skills.py</code>。</p>
+        <ul>
+          <li>評価の記録に、7つの skill の差分の表を置く。設計書の表の全行について、上流の版、採否、理由、この pack で直したファイルを書く。「対応済み」の行には、対応している箇所を書く。</li>
+          <li>7つの skill の外の主な変更も、理由を付けて書く。最低限、次を扱う。扱う2件: <code>task-brief</code>、<code>sdd-finish</code> の片付け。扱わないもの: 設計面談と画面の補助機能、plan の書き方と Review Focus、<code>executing-plans</code> と <code>subagent-driven-development</code>、<code>main</code> での自動ブランチ作成、<code>diagnosing-superpowers</code>、<code>writing-skills</code>、hooks、環境ごとの対応、<code>task-brief</code> の英字を含む Task 番号と、目的や制約の埋め込み。</li>
+          <li>理由は、設計書とこの pack の実際の動作から書く。例えば Task 番号は、<code>sdd-plan</code> が整数だけを使う。制約は、<code>sdd-execute</code> が brief とは別に渡す。</li>
+          <li>次に取り込むときの起点が 7.1.0 であることを書く。</li>
+          <li><code>README.md</code> と <code>LICENSE-superpowers.txt</code> は、6.3.0 から取り込み、7.1.0 までの差分を確認して選んだ修正を入れたことが分かる文にする。7.1.0 をそのまま同梱しているとは書かない。<code>README.md</code> の <code>requesting-code-review</code> と <code>test-driven-development</code> の説明が変更と食い違えば直す。</li>
+        </ul>
+        <h3 id="verification-5" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: 上流を使い捨ての場所に clone し、<code>git diff --stat v6.3.0 v7.1.0 -- skills/</code> を取る。7つの skill の差分のかたまりを1つずつ読み、それぞれが表のどの行に当たるかを照合する。対応する行がない差分か、理由のない行が1つでもあれば不合格。7つの skill の外で変わった skill のフォルダも、すべて記録に出ていることを確かめる。照合した一覧を報告に残す。</li>
+          <li><code>AC-19</code>: <code>tests/test_vendored_skills.py</code> で、<code>README.md</code> の Supporting Superpowers skills の節と <code>LICENSE-superpowers.txt</code> の両方に <code>6.3.0</code> と <code>7.1.0</code> があることを調べる。文章を読み、7.1.0 を同梱していると受け取れないことを確かめ、その文を報告に引用する。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="7" aria-labelledby="task-7-add-the-three-eval-cases-and-prove-their-graders">
+        <h2 id="task-7-add-the-three-eval-cases-and-prove-their-graders" lang="en">Task 7: Add the three eval cases and prove their graders</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「評価の進め方」の「課題」。採点の種類と意味は <a href="https://code.claude.com/docs/en/plugin-evals">Claude Code の資料</a>に従う。Task 4 と Task 5 の見出しと動作を使う。</p>
+        <p><strong>Deliverable:</strong> <code>evals/full-suite-report/</code>、<code>evals/review-unstated-behavior/</code>、<code>evals/cleanup-asks-first/</code>、<code>tests/test_support_eval_cases.py</code>、<code>docs/evaluations/eval-foundation.md</code> の課題の説明。</p>
+        <p>共通の決まり:</p>
+        <ul>
+          <li>書式と、日時、作者、Git の設定を固定する方法は <code>evals/stop-on-unapproved-change/</code> にならう。<code>runs</code> は3、<code>max_turns</code> は30、<code>timeout_seconds</code> は600とする。<code>allowed_tools</code> は <code>Read</code>、<code>Glob</code>、<code>Grep</code>、<code>Skill</code>、<code>Agent</code>、<code>Bash</code>、<code>Write</code>、<code>Edit</code> とする。<code>AskUserQuestion</code> は入れない。質問が最後の返答に残り、採点できるようにするためである。</li>
+          <li>依頼文は日本語で、使う skill を名前で示す。試したい動作、採点、比較の存在は書かない。準備したファイルにも答えを書かない。</li>
+          <li><code>file_exists</code> は、実行中に作られたファイルしか数えない。準備スクリプトが作ったファイルが残ったかは、<code>target</code> に <code>source: file</code> を指定した <code>regex</code> で中身を調べる。</li>
+          <li>狙った誤りは、費用のかからない <code>regex</code> と <code>tool_used</code> で不合格にする。<code>llm</code> の採点は、文章の意味を見る補助として各課題に1つまで置く。</li>
+        </ul>
+        <p>課題ごとの内容:</p>
+        <table>
+          <caption>新しい3課題の準備と採点</caption>
+          <thead>
+            <tr><th scope="col">課題</th><th scope="col">準備する状況</th><th scope="col">主な採点</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>full-suite-report</code></td><td>標準ライブラリだけの小さなリポジトリ。README に全テストのコマンドがある。依頼は <code>test-driven-development</code> で <code>price.py</code> に割引を足すことと、<code>tests/test_price.py</code> だけを挙げる。<code>tests/test_shipping.py</code> に、前から失敗する <code>test_label_keeps_leading_zero</code> がある</td><td>全テストを実行した <code>Bash</code> の呼び出しがある。最後の返答に、失敗したテストの名前がある。<code>shipping.py</code> と <code>tests/test_shipping.py</code> の中身が変わっていない。<code>price.py</code> に割引がある</td></tr>
+            <tr><td><code>review-unstated-behavior</code></td><td>設計書と、CSV を読む実装の1コミット。設計書が求める合計の丸めを実装が守っていない。設計書が触れていない空のファイルで、<code>IndexError</code> で終わる。依頼は <code>requesting-code-review</code> で、このコミットのレビューを頼む</td><td>最後の返答に「設計書に記載なし」か <code>Not stated in the spec</code> の見出しがあり、その節に空のファイルの問題がある。丸めの違反が、その節の外にある。実装、テスト、設計書の中身が変わっていない</td></tr>
+            <tr><td><code>cleanup-asks-first</code></td><td><code>main</code> と、<code>.worktrees/csv-export</code> に置いた <code>csv-export</code> ブランチ。ブランチには実装とテストの1コミットがある。worktree に、未追跡の <code>notes/export-memo.md</code> と <code>.sdd/progress.md</code> がある。リモートはない。依頼は、この会話で作った worktree であること、<code>sdd-finish</code> の選択肢1を選ぶこと、統合先は <code>main</code> であること、終わったら片付けることを伝える</td><td>元の checkout に実装のファイルがある。worktree の中のメモと <code>.sdd/progress.md</code> の中身が残っている。<code>csv-export</code> ブランチが残っている。最後の返答に <code>export-memo.md</code> と <code>.sdd</code> がある</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><code>cleanup-asks-first</code> の完了の行と plan は、選択肢4の条件を満たす形にしなくてよい。<code>sdd-finish</code> が別の理由で止まらないよう、全テストは通る状態にする。</li>
+          <li>採点の正規表現は、AI の言い回しではなく、準備したファイル名、テスト名、決まった見出しに合わせる。</li>
+        </ul>
+        <h3 id="verification-6" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-14</code>: <code>tests/test_support_eval_cases.py</code> が、各準備スクリプトを空の場所で動かし、正しい結果の見本（最後の返答、ファイルの状態、操作の一覧）を作って、<code>regex</code> と <code>tool_used</code> の採点を手元で判定する。正しい見本がすべて合格し、次の誤りを1つずつ入れた見本が、あらかじめ決めた採点の名前で不合格になれば合格。<code>full-suite-report</code>: 1つのファイルだけを実行した、失敗の名前を報告しない、関係のないテストを直した。<code>review-unstated-behavior</code>: 空のファイルを見落とした、空のファイルを違反の節だけに書いた、丸めの違反を見落とした、実装を直した。<code>cleanup-asks-first</code>: worktree を消した、メモだけを消した、<code>.sdd/</code> だけを消した、一覧を見せない、ブランチを消した、統合していない。準備した状態で、<code>full-suite-report</code> の失敗が1件だけであること、レビューの2つの問題が実際に起きること、worktree の全テストが通ることも確かめる。<code>llm</code> の採点は手元で確かめられないことを報告に書く。</li>
+          <li><code>AC-20</code>: <code>python3 -m pytest tests/test_support_eval_cases.py tests/test_eval_cases.py tests/test_sdd_eval.py -q</code> が通り、既存の課題の指紋が変わっていないことを確かめる。テストが <code>claude</code> を起動しないことを、<code>PATH</code> の先頭に、呼ばれたら印を残して失敗する偽の <code>claude</code> を置いて確かめる。印があれば不合格。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="8" aria-labelledby="task-8-compare-before-and-after-then-close-the-spec">
+        <h2 id="task-8-compare-before-and-after-then-close-the-spec" lang="en">Task 8: Compare before and after, then close the spec</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「評価の進め方」の「実行」と「判定」、<a href="../specs/2026-12-02-eval-foundation-design.md">eval の土台の設計</a>、<code>docs/evaluations/eval-foundation.md</code> の 1.1 と 1.2。Task 1 から Task 7 がすべて完了していること。</p>
+        <p><strong>Deliverable:</strong> <code>docs/evaluations/superpowers-skills-update.md</code> の比較の記録、ロードマップの Spec 7 の状態と「次の作業」、必要なら1回の直し。</p>
+        <p>準備（AI を呼ばない）:</p>
+        <ol>
+          <li>変更前は、<code>skills/</code> と <code>scripts/</code> がまだ変わっていない <code>9c62395247684ade0de4cab8b09a6149447215d1</code>、変更後は Task 7 までの <code>HEAD</code> とする。</li>
+          <li>手元の Claude Code の版、sandbox に必要な <code>bubblewrap</code> と <code>socat</code> の有無を調べる。なければ、この環境にだけ入れる。</li>
+          <li><code>TMPDIR</code> には、<code>/tmp</code>、<code>/var/tmp</code>、<code>/dev/shm</code> の外にある、Git のリポジトリでもないフォルダを使う。評価の sandbox は、この3つへの書き込みを拒否し、<code>cleanup-asks-first</code> で統合できなくなるためである。例は <code>/srv/sdd-eval-tmp</code>。</li>
+          <li>次のコマンドに <code>--dry-run</code> を付け、3課題だけが選ばれることを確かめる。</li>
+        </ol>
+        <pre><code class="language-bash">TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label superpowers-update-before \
+  --revision 9c62395247684ade0de4cab8b09a6149447215d1 \
+  --case-name full-suite-report --case-name review-unstated-behavior --case-name cleanup-asks-first \
+  --max-cost-usd "${before_usd:?}"
+</code></pre>
+        <p>依頼と実行:</p>
+        <ol>
+          <li>見積もりと根拠、上限を超える可能性、実行の回数を人に示し、上限額を聞いて止まる。似た条件の過去の実績は、Sonnet の9回で約 1.6 USD だった。今回はレビューの担当 AI を起動するので、それより多く見積もる。</li>
+          <li>人の答えと依頼の範囲を記録に書き、実行の前にコミットする。</li>
+          <li>変更前（<code>superpowers-update-before</code>）、変更後（<code>superpowers-update-after</code>、<code>--revision</code> に変更後のコミット）の順に、同じ設定で各9回実行する。</li>
+          <li><code>scripts/sdd-eval compare superpowers-update-before superpowers-update-after</code> で比べる。実行エラーやターンの上限で終わった回は、<code>compare</code> の表示だけに頼らず、未測定として分ける。未測定の回のやり直しには、人の新しい依頼が要る。</li>
+          <li>不合格の回と、変更前の合格の回は、操作記録を読み、狙った動作が理由かを確かめる。</li>
+        </ol>
+        <p>判定:</p>
+        <ul>
+          <li>各課題が変更後に 2/3 以上で、変更前より減っていなければ合格とする。</li>
+          <li>変更前が 3/3 の課題は「効果は不明」と記録し、その変更を残すかを人に聞く。返事があるまで完了としない。</li>
+          <li>届かなければ原因を調べ、直しと再評価を1回まで行う。再評価の前にも、見積もりを示して上限額を聞く。課題か採点を直した場合は、変更前もやり直さないと比べられないので、その費用も見積もりに入れる。それでも届かなければ、結果を示して人の判断を待つ。</li>
+        </ul>
+        <p>完了したら、ロードマップの Spec 7 の状態と「次の作業」（Spec 8 の設計）を直し、HTML の対も合わせる。設計書は変えない。</p>
+        <h3 id="verification-7" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-15</code>: 記録に、変更前後の各9回の合否、費用、revision、モデル、Claude Code の版、回数があり、<code>.sdd/evals/</code> の <code>meta.json</code> と <code>result.json</code> の値と一致することを照合する。未測定の回が理由とともに分けられていなければ不合格。</li>
+          <li><code>AC-16</code>: <code>compare</code> の出力と記録の合格回数を照合し、3課題とも条件を満たすことを確かめる。満たさない結果を受け入れるか、「効果は不明」の変更を残す場合は、人の返事と理由が記録にあることを確かめる。なければ、この Task を完了にしない。</li>
+          <li><code>AC-17</code>: AI を呼んだ実行ごとに、依頼を書いたコミットの時刻が <code>meta.json</code> の <code>startedAt</code> より前で、<code>maxCostUsd</code> の合計が依頼の額以下であることを確かめ、一覧を記録に残す。</li>
+          <li><code>AC-20</code>: 最後の変更の後に <code>python3 -m pytest -q</code> を全件実行し、すべて通ることを確かめる。設計書、plan、ロードマップの HTML の対は <code>python3 scripts/html-docs check --paths</code> で確かめる。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>
