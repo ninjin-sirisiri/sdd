@@ -33,7 +33,7 @@ Subagent (general-purpose):
 
     ## Read-Only Review
 
-    Your review is read-only on this checkout. Do not mutate the working tree, the index, HEAD, or branch state in any way. Do not implement fixes, stage files, commit, or switch branches. Use tools like `git show`, `git diff`, and `git log` to inspect history. If you need a working copy of a different revision, check it out into a separate temporary directory (e.g. `git worktree add /tmp/review-[SHA] [SHA]`) — never move HEAD on this checkout. If a check would write into the checkout, run it in a disposable copy or rely on the report's recorded evidence.
+    Your review is read-only on this checkout. Do not mutate the working tree, the index, HEAD, or branch state in any way. Do not implement fixes, stage files, commit, or switch branches. Use tools like `git show`, `git diff`, and `git log` to inspect history. If you need a working copy of a different revision, check it out into a separate temporary directory (e.g. `git worktree add /tmp/review-<sha> <sha>`) — never move HEAD on this checkout. If a check would write into the checkout, run it in a disposable copy or rely on the report's recorded evidence.
 
     ## Evidence Standard
 
@@ -88,6 +88,23 @@ Subagent (general-purpose):
     - Documentation complete?
     - No obvious bugs?
 
+    ## Behavior the Spec Does Not State
+
+    The requirements do not list every input or condition the software will
+    meet. When they say nothing about a behavior and that behavior would
+    trouble an ordinary user, report it under `### Not stated in the spec`,
+    separate from Issues. Give the condition that triggers it, the impact on
+    the user, and file:line. In a report written in Japanese, write the
+    heading as `### 設計書に記載なし`.
+
+    It is not a violation of the requirements. Do not give it a severity, and
+    do not repeat it in the severity sections, not even as missing error
+    handling, an unhandled edge case, or a missing test. This holds even when
+    Calibration below would otherwise rate it Critical: state the impact
+    plainly, and the human decides whether to fix it. Behavior that breaks a
+    stated requirement belongs under Issues. The Evidence Standard applies
+    here too: list only what you verified.
+
     ## Calibration
 
     Categorize issues by actual severity. Not everything is Critical.
@@ -126,14 +143,29 @@ Subagent (general-purpose):
     - Why it matters
     - How to fix (if not obvious)
 
+    ### Not stated in the spec
+    [Verified behavior the requirements are silent on that would trouble an
+    ordinary user. For each: the condition that triggers it, the impact on the
+    user, and file:line. No severity. Write "None" if there are none.]
+
+    ### Set aside
+    [Every point you considered and left out of your judgment, for example
+    outside the requested range, a preference, or a suspicion you could not
+    verify (keep it worded as a question). One line each, with the reason.
+    Write "None" if there are none.]
+
     ### Recommendations
     [Improvements for code quality, architecture, or process]
 
     ### Assessment
 
-    **Ready to merge?** [Yes | No | With fixes]
+    **Ready to merge?** [Yes | No | With fixes, judged on Issues only; points
+    under Not stated in the spec are not violations and do not count]
 
     **Reasoning:** [1-2 sentence technical assessment]
+
+    **Awaiting the human's decision:** [Name the points under Not stated in the
+    spec, apart from the violations. Write "None" if there are none.]
 
     ## Critical Rules
 
@@ -161,7 +193,7 @@ Subagent (general-purpose):
 - `[BASE_SHA]` — starting commit
 - `[HEAD_SHA]` — ending commit
 
-**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Recommendations, Assessment
+**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Not stated in the spec, Set aside, Recommendations, Assessment
 
 ## Example Output
 
@@ -176,27 +208,29 @@ Subagent (general-purpose):
 #### Important
 1. **Missing help text in CLI wrapper**
    - File: index-conversations:1-31
-   - Issue: No --help flag, users won't discover --concurrency
+   - Issue: The plan requires a --help flag and there is none, so users won't discover --concurrency
    - Fix: Add --help case with usage examples
 
-2. **Date validation missing**
-   - File: search.ts:25-27
-   - Issue: Invalid dates silently return no results
-   - Fix: Validate ISO format, throw error with example
-
 #### Minor
-1. **Progress indicators**
+1. **Magic number**
    - File: indexer.ts:130
-   - Issue: No "X of Y" counter for long operations
-   - Impact: Users don't know how long to wait
+   - Issue: The reporting interval 100 is unnamed
+   - Impact: Readers cannot tell what it controls
+
+### Not stated in the spec
+- An invalid date passed to search (search.ts:25-27): the user gets no results and no error, and may conclude nothing matched
+
+### Set aside
+- Rewriting the indexer in worker threads: a preference, not needed for this change
 
 ### Recommendations
-- Add progress reporting for user experience
 - Consider config file for excluded projects (portability)
 
 ### Assessment
 
 **Ready to merge: With fixes**
 
-**Reasoning:** Core implementation is solid with good architecture and tests. Important issues (help text, date validation) are easily fixed and don't affect core functionality.
+**Reasoning:** Core implementation is solid with good architecture and tests. The one Important issue (help text) is easily fixed and doesn't affect core functionality.
+
+**Awaiting the human's decision:** invalid-date behavior (not stated in the plan; not counted as a violation).
 ```

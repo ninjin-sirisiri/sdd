@@ -47,7 +47,7 @@ digraph tdd_cycle {
     red [label="RED\nWrite failing test", shape=box, style=filled, fillcolor="#ffcccc"];
     verify_red [label="Verify fails\ncorrectly", shape=diamond];
     green [label="GREEN\nMinimal code", shape=box, style=filled, fillcolor="#ccffcc"];
-    verify_green [label="Verify passes\nAll green", shape=diamond];
+    verify_green [label="Verify passes\nRelated green", shape=diamond];
     refactor [label="REFACTOR\nClean up", shape=box, style=filled, fillcolor="#ccccff"];
     next [label="Next", shape=ellipse];
 
@@ -162,7 +162,7 @@ Don't add features, refactor other code, or "improve" beyond the test.
 
 ### Verify GREEN - Watch It Pass
 
-Run the test and the surrounding suite.
+While cycling, running the test you wrote and the tests related to it is enough.
 
 ```bash
 npm test path/to/test.test.ts
@@ -170,12 +170,22 @@ npm test path/to/test.test.ts
 
 Confirm:
 - Test passes
-- Other tests still pass
-- Output pristine (no errors, warnings)
+- Related tests still pass
+- Output pristine (no errors or warnings caused by your change)
 
 **Test fails?** Fix code, not test.
 
-**Other tests fail?** Fix now.
+**Other tests fail because of your change?** Fix now.
+
+**Before you say the change is done:**
+- Run the project's test command for the full suite once (`npm test`, `pytest`, `cargo test`, whatever the repo uses).
+- Do this even when the Task or request names only one test file.
+- Reuse a full-suite result that is still valid for the current change instead of running it again; verification-before-completion (The Evidence Contract) decides what is valid.
+- Report every failure by test name, including failures your change did not cause.
+- Do not fix a failure your change did not cause unless asked.
+- Unsure whether your change caused it? Check whether it also fails without the change, in a separate temporary checkout of the starting commit. Never discard uncommitted work to find out. If you still cannot tell, say so.
+- If the full suite cannot run or takes too long, report what you ran, what stays unverified, and why.
+- In that case, do not say the full suite passed.
 
 ### REFACTOR - Clean Up
 
@@ -262,12 +272,18 @@ function submitForm(data: FormData) {
 
 **Verify GREEN**
 ```bash
-$ npm test
+$ npm test path/to/form.test.ts
 PASS
 ```
 
 **REFACTOR**
 Extract validation for multiple fields if needed.
+
+**Before saying it is done**
+```bash
+$ npm test   # full suite, once
+PASS
+```
 
 ## Verification Checklist
 
@@ -278,7 +294,9 @@ Before marking work complete, when TDD was chosen:
 - [ ] Tests expected to fail did fail for the expected reason (feature missing, not a typo)
 - [ ] Wrote minimal code to make each test pass
 - [ ] All relevant tests pass
-- [ ] Output pristine (no errors, warnings)
+- [ ] The full suite ran once for the final change, or a still-valid result is reused; if neither, what stays unverified and why is reported
+- [ ] Every failure is reported by test name; those your change did not cause are left unfixed unless asked
+- [ ] Output pristine (no errors or warnings caused by your change)
 - [ ] Tests use real code (mocks only if unavoidable)
 - [ ] Edge cases and errors covered in proportion to risk
 

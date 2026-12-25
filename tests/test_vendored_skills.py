@@ -408,3 +408,140 @@ def test_find_polluter_example_runs_without_the_execute_bit(tmp_path):
     assert result.returncode == 0
     assert "Found 0 test files" in result.stdout
     assert "Usage:" not in result.stdout
+
+
+# test-driven-development
+
+VERIFY_GREEN = "### Verify GREEN - Watch It Pass"
+
+# AC-02 and AC-03: each value is a statement that `Verify GREEN` has to make.
+FULL_SUITE_RUN = {
+    "full suite before done": "Run the project's test command for the full suite once",
+    "one named test file": "even when the Task or request names only one test file",
+    "reuse of a valid result": "verification-before-completion (The Evidence Contract) "
+    "decides what is valid",
+}
+FAILURE_REPORT = {
+    "unrelated failures by name": "Report every failure by test name, including failures "
+    "your change did not cause.",
+    "no unasked fix": "Do not fix a failure your change did not cause unless asked.",
+    "unverified scope and reason": "report what you ran, what stays unverified, and why",
+    "no passing claim": "do not say the full suite passed",
+}
+
+
+def tdd_skill() -> str:
+    return read_skill("test-driven-development")
+
+
+def missing_from_verify_green(skill: str, required: dict[str, str]) -> list[str]:
+    verify = section(skill, VERIFY_GREEN)
+    return [name for name, statement in required.items() if statement not in verify]
+
+
+@pytest.mark.parametrize("required", [FULL_SUITE_RUN, FAILURE_REPORT], ids=["AC-02", "AC-03"])
+def test_verify_green_states_the_full_suite_rule(required):
+    assert missing_from_verify_green(tdd_skill(), required) == []
+
+
+@pytest.mark.parametrize(
+    "name, statement", [*FULL_SUITE_RUN.items(), *FAILURE_REPORT.items()]
+)
+def test_removing_a_full_suite_statement_is_detected(name, statement):
+    required = {**FULL_SUITE_RUN, **FAILURE_REPORT}
+    skill = tdd_skill()
+    assert skill.count(statement) == 1
+
+    assert missing_from_verify_green(skill.replace(statement, ""), required) == [name]
+
+
+def test_only_failures_caused_by_the_change_are_fixed_on_sight():
+    verify = section(tdd_skill(), VERIFY_GREEN)
+
+    assert "**Other tests fail because of your change?** Fix now." in verify
+    assert "**Other tests fail?**" not in tdd_skill()
+
+
+# requesting-code-review
+
+
+def review_skill() -> str:
+    return read_skill("requesting-code-review")
+
+
+def review_template() -> str:
+    return read_skill("requesting-code-review", "code-reviewer.md")
+
+
+def reviewer_prompt() -> str:
+    """The prompt the template sends to the reviewer."""
+    [block] = [b for b in code_blocks(review_template(), "") if "  prompt: |\n" in b]
+    return textwrap.dedent(block.split("  prompt: |\n", 1)[1])
+
+
+def output_part(heading: str) -> str:
+    part = section(section(reviewer_prompt(), "## Output Format"), heading)
+    return " ".join(part.split())
+
+
+def test_review_reports_spec_silent_behavior_apart_from_violations():
+    part = output_part("### Not stated in the spec")
+    for phrase in ("condition that triggers it", "impact on the user", "file:line",
+                   "No severity"):
+        assert phrase in part
+
+    prompt = " ".join(reviewer_prompt().split())
+    assert "It is not a violation of the requirements." in prompt
+    assert "do not repeat it in the severity sections" in prompt
+    assert "`### 設計書に記載なし`" in prompt
+    assert ("Do not invent a requirement the plan does not state, "
+            "and do not report a finding you did not check.") in prompt
+    assessment = output_part("### Assessment")
+    assert "judged on Issues only" in assessment
+    assert "apart from the violations" in assessment
+
+    act = " ".join(review_skill().split())
+    assert "Do not fix a point under `### Not stated in the spec`" in act
+    assert "until the human decides" in act
+    assert "Tell the human the `### Set aside` list too" in act
+
+
+def test_review_output_lists_what_was_set_aside():
+    part = output_part("### Set aside")
+
+    assert "with the reason" in part
+    assert 'Write "None" if there are none.' in part
+
+
+def placeholder_problems(skill: str, template: str) -> list[str]:
+    token = r"\[[A-Z_]+\]"
+    listed = set(re.findall(rf"(?m)^- `({token})`", skill))
+    used = set(re.findall(token, template))
+    problems = [f"mismatch: {name}" for name in sorted(listed ^ used)]
+    if not listed:
+        problems.append("no placeholders listed")
+    for name in re.findall(r"\{[^{}\n]*\}", skill + template):
+        problems.append(f"braces: {name}")
+    return problems
+
+
+def test_review_placeholders_match_the_template():
+    assert placeholder_problems(review_skill(), review_template()) == []
+
+
+def test_placeholder_check_detects_braces_and_a_missing_placeholder():
+    skill, template = review_skill(), review_template()
+
+    braces = skill.replace("`[BASE_SHA]`", "`{BASE_SHA}`")
+    assert placeholder_problems(braces, template) == [
+        "mismatch: [BASE_SHA]", "braces: {BASE_SHA}",
+    ]
+    unlisted = skill.replace("- `[HEAD_SHA]` - Ending commit\n", "")
+    assert placeholder_problems(unlisted, template) == ["mismatch: [HEAD_SHA]"]
+
+
+def test_review_still_starts_only_on_a_human_request():
+    red_flags = section(review_skill(), "## Red Flags")
+    never = red_flags.split("**Never:**")[1].split("\n\n")[0]
+
+    assert "- Dispatch a review without a human request" in never
