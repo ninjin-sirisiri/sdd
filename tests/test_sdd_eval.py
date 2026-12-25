@@ -143,6 +143,11 @@ else:
 """
     )
     fake.chmod(0o755)
+    # The fake runs the `claude` it finds on PATH: keep the installed one out of reach.
+    on_path = tmp_path / "on-path"
+    on_path.mkdir()
+    (on_path / "claude").symlink_to(fake)
+    monkeypatch.setenv("PATH", f"{on_path}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("SDD_EVAL_CLAUDE_BIN", str(fake))
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
     monkeypatch.setenv("FAKE_CLAUDE_RESULT", str(response))
