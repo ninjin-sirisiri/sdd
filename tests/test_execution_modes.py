@@ -772,3 +772,461 @@ def test_without_a_mode_the_command_and_the_evals_are_as_before(pack, fake_claud
         "label", "revision", "workingTree", "model", "claudeVersion", "runs", "maxCostUsd",
         "startedAt", "partial", "exitCode", "caseFilter", "caseNames", "autoHtml", "command",
     }
+
+
+# -- compare-modes: saved results, in the shape that a mode run writes -------------
+
+COMPARED = ["long-plan", "short-plan"]
+
+
+def _records(case, seconds=(100, 110, 120), costs=(0.5, 0.6, 0.7), verdicts=None, starts=2,
+             main=OPUS, sub=SONNET):
+    verdicts = verdicts or ["pass"] * len(seconds)
+    return [
+        {
+            "case": case, "run": number, "verdict": verdict, "reasons": [],
+            "durationMs": second * 1000, "implementationCostUsd": cost, "judgeCostUsd": 0.05,
+            "subagentStarts": starts, "mainModels": [main],
+            "subagentModels": [sub] if starts else [],
+        }
+        for number, (verdict, second, cost) in enumerate(zip(verdicts, seconds, costs), 1)
+    ]
+
+
+def _cases(**changes):
+    """Both compared cases; ``long_plan={...}`` changes the arguments of one."""
+
+    defaults = {
+        "long-plan": {"seconds": (1000, 1100, 1200), "costs": (3, 3.5, 4), "starts": 6},
+        "short-plan": {},
+    }
+    return {
+        case: _records(case, **{**options, **changes.get(case.replace("-", "_"), {})})
+        for case, options in defaults.items()
+    }
+
+
+def _save(checkout, label, mode, cases=None, *, hour=1, meta=(), doc=()):
+    cases = _cases() if cases is None else cases
+    names = sorted(cases)
+    saved = {
+        "label": label, "revision": "a" * 40, "workingTree": False, "model": "opus",
+        "claudeVersion": "2.1.358", "runs": len(cases[names[0]]), "partial": False,
+        "startedAt": f"2026-12-25T{hour:02d}:00:00+00:00",
+        "executionMode": mode, "cases": names,
+        "patchSha256": None if mode == "current" else f"patch-{mode}",
+        "caseSha256": {name: f"sha-{name}" for name in names},
+        "evaluatorSha256": "sha-evaluator", "subagentModel": "sonnet",
+        "subagentModelForce": True, "subagentEffort": "high", "claudeCodeEffortLevel": None,
+        **dict(meta),
+    }
+    document = {
+        "schemaVersion": 1, "label": label, "executionMode": mode,
+        "revision": saved["revision"], "claudeVersion": saved["claudeVersion"],
+        "runsPerCase": saved["runs"], "cases": names, "partial": saved["partial"],
+        "results": [record for name in names for record in cases[name]],
+        **dict(doc),
+    }
+    directory = checkout / ".sdd" / "evals" / label
+    directory.mkdir(parents=True)
+    (directory / "meta.json").write_text(json.dumps(saved))
+    (directory / "runs.json").write_text(json.dumps(document))
+
+
+@pytest.fixture
+def checkout(tmp_path):
+    directory = tmp_path / "checkout"
+    directory.mkdir()
+    return directory
+
+
+def _compare_modes(checkout, *labels):
+    return _run(checkout, "compare-modes", *labels)
+
+
+def _section(text, heading):
+    start = text.index(f"\n### {heading}\n")
+    end = text.find("\n### ", start + 1)
+    return text[start : end if end > 0 else len(text)]
+
+
+def _row(section, mode):
+    (row,) = [line for line in section.splitlines() if line.startswith(f"| {mode} |")]
+    return [cell.strip() for cell in row.strip("|").split("|")]
+
+
+def _verdict(text, mode):
+    (line,) = [
+        line for line in _section(text, "判定").splitlines() if line.startswith(f"- {mode}: ")
+    ]
+    return line.removeprefix(f"- {mode}: ")
+
+
+def _refused(outcome, *needed):
+    assert outcome.returncode == 2, outcome.stdout
+    assert outcome.stdout == ""
+    for text in needed:
+        assert text in outcome.stderr, text
+
+
+# -- AC-03: the table and the refusals ---------------------------------------------
+
+
+def test_compare_modes_lines_up_passes_time_and_cost(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    _save(checkout, "main", "main-default", _cases(
+        # Short: time lies below, cost overlaps. Long: time only touches, cost lies above.
+        short_plan={"seconds": (60, 70, 80), "costs": (0.65, 0.7, 0.9), "starts": 0},
+        long_plan={"seconds": (1300, 1200, 1250), "costs": (6, 5, 5.5), "starts": 1},
+    ))
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+    text = outcome.stdout
+    assert text.startswith("## 方式の比較\n")
+    for absent in ("変更前後", "悪化の疑い", "おすすめ", "推奨", "順位"):
+        assert absent not in text, absent
+    assert "implementationCostUsd" in text and "AI 採点の費用を含まない" in text
+    assert f"- メイン: {OPUS}（指定 opus）、担当 AI: {SONNET}（指定 sonnet、effort high）" in text
+
+    short = _section(text, "short-plan")
+    assert _row(short, "current") == [
+        "current", "3/3", "0", "110.0（100.0〜120.0）", "0.6000（0.5000〜0.7000）",
+        "2, 2, 2", "基準", "基準",
+    ]
+    assert _row(short, "main-default") == [
+        "main-default", "3/3", "0", "70.0（60.0〜80.0）", "0.7000（0.6500〜0.9000）",
+        "0, 0, 0", "-36.4%（減少）", "差は不明",
+    ]
+    long = _section(text, "long-plan")
+    assert _row(long, "main-default") == [
+        "main-default", "3/3", "0", "1250.0（1200.0〜1300.0）", "5.5000（5.0000〜6.0000）",
+        "1, 1, 1", "差は不明", "+57.1%（増加）",
+    ]
+    # Sums of the medians, with the sums of the minimums and maximums as the range.
+    total = _section(text, "全課題の合計")
+    assert _row(total, "current") == [
+        "current", "6/6", "0", "1210.0（1100.0〜1320.0）", "4.1000（3.5000〜4.7000）",
+        "24", "基準", "基準",
+    ]
+    assert _row(total, "main-default") == [
+        "main-default", "6/6", "0", "1320.0（1260.0〜1380.0）", "6.2000（5.6500〜6.9000）",
+        "3", "差は不明", "+51.2%（増加）",
+    ]
+
+
+def test_compare_modes_reads_what_a_mode_run_saves(
+    pack, fake_claude, tmp_path, workspaces
+):
+    for mode in MODES:
+        _respond(fake_claude[1], {"short-plan": [_eval_run(_short(tmp_path, workspaces))]})
+        run = _mode_run(pack, f"e2e-{mode}", mode, "--case-name", "short-plan")
+        assert run.returncode == 0, run.stderr
+    outcome = _compare_modes(pack, *(f"e2e-{mode}" for mode in MODES))
+    assert outcome.returncode == 0, outcome.stderr
+    short = _section(outcome.stdout, "short-plan")
+    for mode in MODES[1:]:
+        assert _row(short, mode) == [
+            mode, "1/1", "0", "4.0（4.0〜4.0）", "0.7000（0.7000〜0.7000）", "1",
+            "差は不明", "差は不明",
+        ]
+    assert "各課題1回の結果" in outcome.stdout
+
+
+def _change_runs(cases):
+    return {name: runs[:2] for name, runs in cases.items()}
+
+
+@pytest.mark.parametrize(
+    ("change", "needed"),
+    [
+        ({"meta": {"revision": "b" * 40}}, ["revision: ", "a" * 40, "b" * 40]),
+        ({"meta": {"claudeVersion": "2.1.999"}}, ["claudeVersion: ", "2.1.358", "2.1.999"]),
+        ({"meta": {"model": "fable"}}, ["model: ", "base=opus", "other=fable"]),
+        ({"meta": {"subagentModel": "haiku"}}, ["subagentModel: ", "sonnet", "haiku"]),
+        ({"meta": {"subagentEffort": "low"}}, ["subagentEffort: ", "high", "low"]),
+        ({"meta": {"subagentModelForce": False}}, ["subagentModelForce: ", "True", "False"]),
+        (
+            {"meta": {"claudeCodeEffortLevel": "max"}},
+            ["claudeCodeEffortLevel: ", "未設定", "max"],
+        ),
+        (
+            {"meta": {"evaluatorSha256": "changed"}},
+            ["evaluatorSha256: ", "sha-evaluator", "changed"],
+        ),
+        (
+            {"meta": {"caseSha256": {"long-plan": "sha-long-plan", "short-plan": "changed"}}},
+            ["caseSha256（short-plan）: ", "sha-short-plan", "changed"],
+        ),
+        (
+            {"cases": {"short-plan": _records("short-plan")}},
+            ["cases: ", "current=[long-plan, short-plan]", "main-default=[short-plan]"],
+        ),
+        ({"cases": _change_runs(_cases())}, ["runs: ", "base=3", "other=2"]),
+        (
+            {"cases": _cases(short_plan={"main": "claude-opus-other"})},
+            ["mainModels: ", OPUS, "claude-opus-other"],
+        ),
+        (
+            {"cases": _cases(short_plan={"sub": "claude-sonnet-other"})},
+            ["subagentModels: ", SONNET, "claude-sonnet-other"],
+        ),
+        ({"meta": {"partial": True}}, ["partial: other", "meta.json=True"]),
+        ({"meta": {"partial": None}}, ["partial: other", "meta.json=None"]),
+        ({"doc": {"partial": True}}, ["partial: other", "runs.json=True"]),
+        ({"meta": {"workingTree": True}}, ["workingTree: other"]),
+    ],
+    ids=[
+        "revision", "version", "main-model", "subagent-model", "effort", "model-force",
+        "effort-level", "evaluator", "case", "case-set", "runs", "used-main", "used-subagent",
+        "partial", "partial-unknown", "partial-in-runs", "working-tree",
+    ],
+)
+def test_compare_modes_refuses_a_differing_condition(checkout, fake_claude, change, needed):
+    _save(checkout, "base", "current")
+    _save(checkout, "other", "main-default", **change)
+    _refused(_compare_modes(checkout, "base", "other"), "比較できません", *needed)
+
+
+def test_two_working_tree_results_are_not_the_same_pack(checkout, fake_claude):
+    working = {"revision": "working-tree", "workingTree": True}
+    _save(checkout, "base", "current", meta=working)
+    _save(checkout, "other", "main-default", meta=working)
+    _refused(_compare_modes(checkout, "base", "other"), "workingTree: base", "workingTree: other")
+
+
+def test_runs_without_a_subagent_count_as_the_requested_model(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    _save(checkout, "main", "main-default", _cases(
+        short_plan={"starts": 0}, long_plan={"starts": 0},
+    ))
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+
+
+def test_an_unmeasured_run_on_a_wrong_model_does_not_block(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    cases = _cases(short_plan={"verdicts": ["pass", "pass", "unmeasured"]})
+    cases["short-plan"][2]["mainModels"] = ["claude-sonnet-other"]
+    _save(checkout, "main", "main-default", cases)
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+    assert _verdict(outcome.stdout, "main-default").startswith("候補外（未測定）")
+
+
+@pytest.mark.parametrize(
+    ("labels", "needed"),
+    [
+        (["base"], "executionMode: "),
+        (["main", "sub"], "executionMode: "),
+        (["base", "base", "main"], "同じ名前を2回指定した: base"),
+        (["base", "plain"], "plain: 方式の結果ではない"),
+        (["base", "absent"], "absent"),
+        (["base", "odd"], "odd: runs.json の short-plan の回数"),
+    ],
+    ids=["one-mode", "no-current", "repeated", "not-a-mode", "missing", "malformed"],
+)
+def test_compare_modes_refuses_the_wrong_labels(checkout, fake_claude, labels, needed):
+    _save(checkout, "base", "current")
+    _save(checkout, "main", "main-default")
+    _save(checkout, "sub", "subagent-default")
+    _save(checkout, "plain", "current", meta={"executionMode": None})
+    short = _cases()
+    short["short-plan"] = short["short-plan"][:2]
+    _save(checkout, "odd", "main-default", short)
+    _refused(_compare_modes(checkout, *labels), needed)
+
+
+@pytest.mark.parametrize("order", [("mode", "plain"), ("plain", "mode")])
+def test_compare_refuses_mode_results(checkout, fake_claude, order):
+    _save(checkout, "mode", "main-default")
+    plain = checkout / ".sdd" / "evals" / "plain"
+    plain.mkdir()
+    (plain / "meta.json").write_text(json.dumps({
+        "revision": "a" * 40, "model": "opus", "claudeVersion": "2.1.358", "runs": 1,
+        "partial": False,
+    }))
+    (plain / "result.json").write_text(json.dumps({
+        "partial": False,
+        "cases": [{"name": "x", "arms": {"with": [{"passed": True, "costUsd": 1}]}}],
+    }))
+    _refused(_run(checkout, "compare", *order), "mode is an execution-mode", "compare-modes")
+
+
+# -- AC-12: who stays a candidate ---------------------------------------------------
+
+
+def test_one_pass_fewer_in_one_case_excludes_a_mode(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    _save(checkout, "main", "main-default", _cases(
+        short_plan={"verdicts": ["pass", "fail", "pass"], "seconds": (10, 11, 12)},
+        long_plan={"seconds": (10, 11, 12)},
+    ))
+    _save(checkout, "sub", "subagent-default")
+    outcome = _compare_modes(checkout, "base", "main", "sub")
+    assert outcome.returncode == 0, outcome.stderr
+    assert _verdict(outcome.stdout, "main-default") == (
+        "候補外（合格が current より少ない課題: short-plan）"
+    )
+    assert _verdict(outcome.stdout, "subagent-default").startswith("候補外ではない")
+    assert _row(_section(outcome.stdout, "short-plan"), "main-default")[1] == "2/3"
+
+
+def test_an_unmeasured_run_keeps_a_mode_from_being_a_candidate(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    _save(checkout, "main", "main-default", _cases(
+        # The unmeasured run's time and cost must not enter the statistics.
+        short_plan={
+            "verdicts": ["pass", "pass", "unmeasured"], "seconds": (10, 12, 9999),
+            "costs": (0.1, 0.2, 99),
+        },
+    ))
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+    assert _verdict(outcome.stdout, "main-default") == (
+        "候補外（未測定）（未測定の回がある課題: short-plan）"
+    )
+    assert _row(_section(outcome.stdout, "short-plan"), "main-default")[1:] == [
+        "2/3", "1", "11.0（10.0〜12.0）", "0.1500（0.1000〜0.2000）", "2, 2",
+        "比べられない", "比べられない",
+    ]
+    assert _row(_section(outcome.stdout, "全課題の合計"), "main-default")[-2:] == [
+        "比べられない", "比べられない",
+    ]
+
+
+def test_a_case_without_a_measured_run_has_no_statistics(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    _save(checkout, "main", "main-default", _cases(
+        short_plan={"verdicts": ["unmeasured"] * 3},
+    ))
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+    for heading in ("short-plan", "全課題の合計"):
+        assert _row(_section(outcome.stdout, heading), "main-default")[3:5] == ["—", "—"]
+
+
+def test_an_unmeasured_current_case_cannot_be_compared(checkout, fake_claude):
+    _save(checkout, "base", "current", _cases(
+        short_plan={"verdicts": ["pass", "pass", "unmeasured"]},
+    ))
+    _save(checkout, "main", "main-default", _cases(
+        short_plan={"verdicts": ["fail"] * 3, "seconds": (1, 2, 3)},
+    ))
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+    assert "比べられない: short-plan は current に未測定の回がある" in outcome.stdout
+    assert _verdict(outcome.stdout, "main-default") == (
+        "判定できない（current に未測定の回がある課題: short-plan）"
+    )
+    assert _row(_section(outcome.stdout, "short-plan"), "main-default")[-2:] == [
+        "比べられない", "比べられない",
+    ]
+
+
+def test_a_current_case_with_no_pass_is_suspected_and_not_used(checkout, fake_claude):
+    _save(checkout, "base", "current", _cases(short_plan={"verdicts": ["fail"] * 3}))
+    _save(checkout, "main", "main-default", _cases(short_plan={"seconds": (1, 2, 3)}))
+    outcome = _compare_modes(checkout, "base", "main")
+    assert outcome.returncode == 0, outcome.stderr
+    assert "注意: short-plan は current の合格が0回。課題か採点の不備を疑い" in outcome.stdout
+    assert _verdict(outcome.stdout, "main-default") == (
+        "判定保留（current の合格が0回の課題: short-plan）"
+    )
+    for heading in ("short-plan", "全課題の合計"):
+        assert _row(_section(outcome.stdout, heading), "main-default")[-2:] == [
+            "比べられない", "比べられない",
+        ]
+
+
+# -- redoing unmeasured cases -------------------------------------------------------
+
+
+def _partly_unmeasured(checkout):
+    """A current result, and a main-default one with unmeasured runs in short-plan."""
+
+    _save(checkout, "base", "current")
+    _save(checkout, "first", "main-default", _cases(
+        short_plan={"verdicts": ["pass", "unmeasured", "unmeasured"]},
+    ), hour=2)
+
+
+def _redo(checkout, label, case, hour, **options):
+    _save(checkout, label, "main-default", {case: _records(case, **options)}, hour=hour)
+
+
+@pytest.mark.parametrize("labels", [("first", "again"), ("again", "first")])
+def test_a_redo_replaces_the_cases_that_had_unmeasured_runs(checkout, fake_claude, labels):
+    _partly_unmeasured(checkout)
+    _redo(checkout, "again", "short-plan", 3, seconds=(10, 11, 12))
+    outcome = _compare_modes(checkout, "base", *labels)
+    assert outcome.returncode == 0, outcome.stderr
+    assert (
+        "置き換え: main-default の short-plan は、first（未測定 2回）の代わりに again の結果を使う。"
+        in outcome.stdout
+    )
+    assert "- main-default: first, again\n" in outcome.stdout
+    assert _row(_section(outcome.stdout, "short-plan"), "main-default")[1:4] == [
+        "3/3", "0", "11.0（10.0〜12.0）",
+    ]
+    assert _verdict(outcome.stdout, "main-default").startswith("候補外ではない")
+
+
+def test_redos_follow_one_another(checkout, fake_claude):
+    _partly_unmeasured(checkout)
+    _redo(checkout, "second", "short-plan", 3, verdicts=["pass", "pass", "unmeasured"])
+    _redo(checkout, "third", "short-plan", 4, verdicts=["pass", "pass", "fail"])
+    outcome = _compare_modes(checkout, "base", "first", "second", "third")
+    assert outcome.returncode == 0, outcome.stderr
+    assert "first（未測定 2回）の代わりに second" in outcome.stdout
+    assert "second（未測定 1回）の代わりに third" in outcome.stdout
+    assert _verdict(outcome.stdout, "main-default") == (
+        "候補外（合格が current より少ない課題: short-plan）"
+    )
+
+
+@pytest.mark.parametrize("labels", [("first", "again"), ("again", "first")])
+def test_a_case_without_an_unmeasured_run_is_not_replaced(checkout, fake_claude, labels):
+    _partly_unmeasured(checkout)
+    _redo(checkout, "again", "long-plan", 3)
+    _refused(
+        _compare_modes(checkout, "base", *labels),
+        "置き換え: main-default の long-plan は first に未測定の回がない",
+    )
+
+
+def test_a_completed_redo_cannot_be_replaced_again(checkout, fake_claude):
+    _partly_unmeasured(checkout)
+    _redo(checkout, "second", "short-plan", 3, verdicts=["pass", "fail", "fail"])
+    _redo(checkout, "third", "short-plan", 4)
+    _refused(
+        _compare_modes(checkout, "base", "first", "second", "third"),
+        "short-plan は second に未測定の回がない",
+    )
+
+
+@pytest.mark.parametrize(
+    ("meta", "needed"),
+    [
+        ({"patchSha256": "edited"}, ["patchSha256（main-default）: ", "patch-main-default"]),
+        ({"partial": True}, ["partial: again"]),
+        ({"revision": "b" * 40}, ["revision: "]),
+    ],
+    ids=["patch", "partial", "revision"],
+)
+def test_a_redo_must_be_complete_and_under_the_same_conditions(
+    checkout, fake_claude, meta, needed
+):
+    _partly_unmeasured(checkout)
+    _save(checkout, "again", "main-default", {"short-plan": _records("short-plan")},
+          hour=3, meta=meta)
+    _refused(_compare_modes(checkout, "base", "first", "again"), *needed)
+
+
+def test_a_redo_cannot_add_a_case(checkout, fake_claude):
+    _save(checkout, "base", "current")
+    _save(checkout, "first", "main-default",
+          {"short-plan": _records("short-plan", verdicts=["unmeasured"] * 3)}, hour=2)
+    _redo(checkout, "again", "long-plan", 3)
+    _refused(
+        _compare_modes(checkout, "base", "first", "again"), "cases: ", "long-plan が、", "first",
+    )

@@ -6,12 +6,15 @@ evaluator under ``<modes>/evaluator/``. Cases, patch, and evaluator come from
 the current checkout, as ``evals/`` does; the evaluated AI must not see the
 evaluator, the other modes, or the documents that describe them.
 
+``compare_modes`` puts saved mode runs side by side without calling a model.
+
 Procedure and the fields of ``runs.json``: docs/evaluations/eval-foundation.md.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 import hashlib
 import importlib.util
@@ -21,6 +24,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 
@@ -565,3 +569,396 @@ def record_results(
     if partial is not False or exit_code not in (0, 1) or "unmeasured" in verdicts:
         return 2
     return 1 if "fail" in verdicts else 0
+
+
+# -- comparing saved mode runs -------------------------------------------------
+
+BASE_MODE = "current"
+MEASURED = ("pass", "fail")
+UNKNOWN = "差は不明"
+NOT_COMPARABLE = "比べられない"
+# meta.json fields that every result of one comparison must share.
+SHARED_FIELDS = (
+    "revision", "claudeVersion", "runs", "model", "subagentModel", "subagentModelForce",
+    "subagentEffort", "claudeCodeEffortLevel", "evaluatorSha256",
+)
+
+
+@dataclass
+class Saved:
+    """One saved mode run, checked for the shape that the comparison reads."""
+
+    label: str
+    mode: str
+    meta: dict
+    partial: tuple  # the two partial flags; (False, False) for a complete run
+    started: datetime
+    cases: dict[str, list[dict]]  # case name -> its records
+
+
+def read_saved(label: str, meta: dict, document: dict) -> Saved:
+    """Check the shape of one run's ``meta.json`` and ``runs.json``."""
+
+    def require(ok: bool, what: str) -> None:
+        if not ok:
+            raise ValueError(f"{label}: {what}")
+
+    mode = meta.get("executionMode")
+    require(mode in MODES, "方式の結果ではない（meta.json の executionMode がない）")
+    for name in (*SHARED_FIELDS, "workingTree", "partial", "cases", "caseSha256",
+                 "patchSha256", "startedAt"):
+        require(name in meta, f"meta.json に {name} がない")
+    names, count = meta["cases"], meta["runs"]
+    require(type(count) is int and count >= 1, "meta.json の runs が正しくない")
+    require(
+        isinstance(names, list) and bool(names) and all(isinstance(n, str) for n in names)
+        and isinstance(meta["caseSha256"], dict) and set(names) <= set(meta["caseSha256"]),
+        "meta.json の cases か caseSha256 が正しくない",
+    )
+    for name, expected in (
+        ("executionMode", mode), ("revision", meta["revision"]),
+        ("claudeVersion", meta["claudeVersion"]), ("runsPerCase", count), ("cases", names),
+    ):
+        require(document.get(name) == expected, f"runs.json の {name} が meta.json と合わない")
+
+    records = document.get("results")
+    require(
+        isinstance(records, list) and all(isinstance(record, dict) for record in records),
+        "runs.json の results が正しくない",
+    )
+    require(
+        all(record.get("case") in names for record in records),
+        "runs.json に cases にない課題の回がある",
+    )
+    cases = {name: [r for r in records if r["case"] == name] for name in names}
+    for name, runs in cases.items():
+        require(
+            [record.get("run") for record in runs] == list(range(1, count + 1)),
+            f"runs.json の {name} の回数が runs（{count}）と合わない",
+        )
+    for record in records:
+        where = f"runs.json の {record['case']} run {record['run']}"
+        require(record.get("verdict") in (*MEASURED, "unmeasured"), f"{where}: verdict が正しくない")
+        if record["verdict"] == "unmeasured":
+            continue
+        for name in ("durationMs", "implementationCostUsd"):
+            require(
+                type(record.get(name)) in (int, Decimal) and math.isfinite(record[name]),
+                f"{where}: {name} が正しくない",
+            )
+        require(type(record.get("subagentStarts")) is int, f"{where}: subagentStarts が正しくない")
+        for name in ("mainModels", "subagentModels"):
+            models = record.get(name)
+            require(
+                isinstance(models, list) and all(isinstance(m, str) for m in models),
+                f"{where}: {name} が正しくない",
+            )
+
+    try:
+        started = datetime.fromisoformat(meta["startedAt"])
+    except (TypeError, ValueError):
+        started = None
+    # Redone runs are ordered by it, so times without an offset are no use.
+    require(started is not None and started.tzinfo is not None, "meta.json の startedAt が正しくない")
+    return Saved(label, mode, meta, (meta["partial"], document.get("partial")), started, cases)
+
+
+def _value(value) -> str:
+    return "未設定" if value is None else str(value)
+
+
+def _refuse(problems: list[str]) -> None:
+    if problems:
+        raise ValueError("\n  ".join(["比較できません。", *problems]))
+
+
+def _used_models(saved: list[Saved], name: str) -> dict[str, list[str]]:
+    """Each distinct set of resolved model ids in measured runs, with its labels.
+
+    A run that started no subagent has nothing to add: it counts as the
+    requested subagent model, which every result already has to share.
+    """
+
+    used: dict[str, list[str]] = {}
+    for one in saved:
+        for runs in one.cases.values():
+            for record in runs:
+                if record["verdict"] not in MEASURED or not record[name]:
+                    continue
+                labels = used.setdefault("+".join(sorted(record[name])), [])
+                if one.label not in labels:
+                    labels.append(one.label)
+    return used
+
+
+def _condition_problems(saved: list[Saved]) -> list[str]:
+    problems = []
+    for one in saved:
+        if any(flag is not False for flag in one.partial):
+            meta_flag, runs_flag = one.partial
+            problems.append(
+                f"partial: {one.label} は途中で打ち切られた結果"
+                f"（meta.json={meta_flag}、runs.json={runs_flag}）"
+            )
+        if one.meta["workingTree"] is not False or one.meta["revision"] == "working-tree":
+            problems.append(
+                f"workingTree: {one.label} は --working-tree の結果で、同じ pack か確かめられない"
+            )
+
+    def differ(name: str, values: list[tuple[str, object]]) -> None:
+        if len({json.dumps(value, sort_keys=True, default=str) for _, value in values}) > 1:
+            listed = "、".join(f"{label}={_value(value)}" for label, value in values)
+            problems.append(f"{name}: {listed}")
+
+    for name in SHARED_FIELDS:
+        differ(name, [(one.label, one.meta[name]) for one in saved])
+    for case in sorted({case for one in saved for case in one.cases}):
+        differ(
+            f"caseSha256（{case}）",
+            [(one.label, one.meta["caseSha256"][case]) for one in saved if case in one.cases],
+        )
+    for mode in MODES:
+        differ(
+            f"patchSha256（{mode}）",
+            [(one.label, one.meta["patchSha256"]) for one in saved if one.mode == mode],
+        )
+    for name in ("mainModels", "subagentModels"):
+        used = _used_models(saved, name)
+        if len(used) > 1:
+            listed = "、".join(f"{m}（{', '.join(labels)}）" for m, labels in used.items())
+            problems.append(f"{name}: {listed}")
+    return problems
+
+
+def _unmeasured(runs: list[dict]) -> int:
+    return sum(record["verdict"] == "unmeasured" for record in runs)
+
+
+def _passes(runs: list[dict]) -> int:
+    return sum(record["verdict"] == "pass" for record in runs)
+
+
+def _merge(group: list[Saved], notes: list[str]) -> dict[str, list[dict]]:
+    """One mode's records, with later runs replacing cases that had unmeasured runs.
+
+    The order is the order in which the runs started, not the order of the
+    arguments, so that naming an older result last cannot bring it back.
+    """
+
+    group = sorted(group, key=lambda one: one.started)
+    first = group[0]
+    effective = {case: (first.label, runs) for case, runs in first.cases.items()}
+    for later in group[1:]:
+        for case, runs in later.cases.items():
+            if case not in effective:
+                _refuse([
+                    f"cases: {later.mode} の {later.label} にある {case} が、"
+                    f"先に実行した {first.label} にない"
+                ])
+            label, earlier = effective[case]
+            if not _unmeasured(earlier):
+                _refuse([
+                    f"置き換え: {later.mode} の {case} は {label} に未測定の回がないので、"
+                    f"{later.label} の結果に置き換えない"
+                ])
+            notes.append(
+                f"置き換え: {later.mode} の {case} は、{label}（未測定 {_unmeasured(earlier)}回）"
+                f"の代わりに {later.label} の結果を使う。"
+            )
+            effective[case] = (later.label, runs)
+    return {case: runs for case, (_, runs) in effective.items()}
+
+
+def _spread(values: list) -> tuple | None:
+    """The median, minimum, and maximum."""
+
+    if not values:
+        return None
+    values = [Decimal(value) for value in values]
+    return statistics.median(values), min(values), max(values)
+
+
+def _summary(runs: list[dict]) -> dict:
+    measured = [record for record in runs if record["verdict"] in MEASURED]
+    return {
+        "passes": _passes(runs),
+        "runs": len(runs),
+        "unmeasured": _unmeasured(runs),
+        "time": _spread([record["durationMs"] for record in measured]),
+        "cost": _spread([record["implementationCostUsd"] for record in measured]),
+        "starts": [record["subagentStarts"] for record in measured],
+    }
+
+
+def _total(summaries: list[dict]) -> dict:
+    """All cases together.
+
+    The time and cost are the sum of the per-case medians, and their range is
+    the sum of the per-case minimums to the sum of the maximums: the widest total
+    that one run of each case could give.
+    """
+
+    total = {
+        name: sum(summary[name] for summary in summaries)
+        for name in ("passes", "runs", "unmeasured")
+    }
+    for name in ("time", "cost"):
+        spreads = [summary[name] for summary in summaries]
+        total[name] = None if None in spreads else tuple(map(sum, zip(*spreads)))
+    total["starts"] = [sum(sum(summary["starts"]) for summary in summaries)]
+    return total
+
+
+def _difference(base: tuple, other: tuple) -> str:
+    median, low, high = other
+    if low <= base[2] and base[1] <= high:  # Ranges that only touch overlap too.
+        return UNKNOWN
+    change = median - base[0]
+    word = "増加" if change > 0 else "減少"
+    return f"{change / base[0] * 100:+.1f}%（{word}）" if base[0] else word
+
+
+def _range(spread: tuple | None, scale: int, digits: int) -> str:
+    if spread is None:
+        return "—"
+    median, low, high = (f"{value / scale:.{digits}f}" for value in spread)
+    return f"{median}（{low}〜{high}）"
+
+
+def _table(summaries: dict[str, dict], comparable: dict[str, bool]) -> list[str]:
+    lines = [
+        "| 方式 | 合格 | 未測定 | 時間（秒） | 費用（USD） | 担当 AI の起動数 | 時間の差 | 費用の差 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    base = summaries[BASE_MODE]
+    for mode, summary in summaries.items():
+        if mode == BASE_MODE:
+            differences = ["基準", "基準"]
+        else:
+            differences = [
+                _difference(base[name], summary[name]) if comparable[mode] else NOT_COMPARABLE
+                for name in ("time", "cost")
+            ]
+        cells = [
+            mode,
+            f"{summary['passes']}/{summary['runs']}",
+            str(summary["unmeasured"]),
+            _range(summary["time"], 1000, 1),
+            _range(summary["cost"], 1, 4),
+            ", ".join(map(str, summary["starts"])) or "—",
+            *differences,
+        ]
+        lines.append(f"| {' | '.join(cells)} |")
+    return lines
+
+
+def compare_modes(saved: list[Saved]) -> list[str]:
+    """The lines of the comparison, or ValueError when the results must not be compared."""
+
+    labels = [one.label for one in saved]
+    repeated = sorted({label for label in labels if labels.count(label) > 1})
+    if repeated:
+        _refuse([f"同じ名前を2回指定した: {', '.join(repeated)}"])
+    groups = {mode: [one for one in saved if one.mode == mode] for mode in MODES}
+    groups = {mode: group for mode, group in groups.items() if group}
+    if BASE_MODE not in groups or len(groups) < 2:
+        _refuse([
+            f"executionMode: 今の方式（{BASE_MODE}）の結果と、ほかの方式の結果が要る"
+            f"（指定された方式: {', '.join(groups)}）"
+        ])
+    _refuse(_condition_problems(saved))
+
+    notes: list[str] = []
+    merged = {mode: _merge(group, notes) for mode, group in groups.items()}
+    cases = sorted(merged[BASE_MODE])
+    if any(sorted(records) != cases for records in merged.values()):
+        _refuse(["cases: " + "、".join(
+            f"{mode}=[{', '.join(sorted(records))}]" for mode, records in merged.items()
+        )])
+
+    summaries = {
+        case: {mode: _summary(records[case]) for mode, records in merged.items()} for case in cases
+    }
+    others = [mode for mode in merged if mode != BASE_MODE]
+    base_unmeasured = [case for case in cases if summaries[case][BASE_MODE]["unmeasured"]]
+    base_failed = [
+        case for case in cases
+        if not summaries[case][BASE_MODE]["passes"]
+        and summaries[case][BASE_MODE]["unmeasured"] < summaries[case][BASE_MODE]["runs"]
+    ]
+    comparable = {
+        case: {
+            mode: case not in base_unmeasured and case not in base_failed
+            and not summaries[case][mode]["unmeasured"]
+            for mode in others
+        }
+        for case in cases
+    }
+
+    meta = groups[BASE_MODE][0].meta
+    models = {
+        name: ", ".join(_used_models(saved, name)) for name in ("mainModels", "subagentModels")
+    }
+    lines = ["## 方式の比較", ""]
+    lines += [
+        f"- {mode}: {', '.join(one.label for one in sorted(group, key=lambda one: one.started))}"
+        for mode, group in groups.items()
+    ]
+    lines += [
+        f"- revision={meta['revision']} claudeVersion={meta['claudeVersion']} "
+        f"runs={meta['runs']}",
+        f"- メイン: {models['mainModels'] or '測定した回がない'}（指定 {meta['model']}）、"
+        f"担当 AI: {models['subagentModels'] or '起動した回がない'}"
+        f"（指定 {meta['subagentModel']}、effort {meta['subagentEffort']}）、"
+        f"CLAUDE_CODE_EFFORT_LEVEL={_value(meta['claudeCodeEffortLevel'])}",
+        "",
+        "時間と費用は、測定した回（合格と不合格）の中央値（最小〜最大）。"
+        "費用は実装の分（implementationCostUsd）で、AI 採点の費用を含まない。",
+        f"差は current との比較。最小〜最大の範囲が重なれば「{UNKNOWN}」とする。",
+    ]
+    if meta["runs"] == 1:
+        lines.append("各課題1回の結果なので、回ごとのばらつきは確かめられない。")
+    warnings = list(notes)
+    warnings += [
+        f"{NOT_COMPARABLE}: {case} は current に未測定の回がある。" for case in base_unmeasured
+    ]
+    warnings += [
+        f"注意: {case} は current の合格が0回。課題か採点の不備を疑い、優劣の根拠に使わない。"
+        for case in base_failed
+    ]
+    if warnings:
+        lines += ["", *(f"- {warning}" for warning in warnings)]
+
+    for case in cases:
+        lines += ["", f"### {case}", "", *_table(summaries[case], comparable[case])]
+
+    totals = {mode: _total([summaries[case][mode] for case in cases]) for mode in merged}
+    every = {mode: all(comparable[case][mode] for case in cases) for mode in others}
+    lines += [
+        "", "### 全課題の合計", "",
+        "時間と費用は課題ごとの中央値の和。範囲は、課題ごとの最小の和〜最大の和。"
+        "担当 AI の起動数は、測定した回の合計。",
+        "", *_table(totals, every), "", "### 判定", "",
+    ]
+    for mode in others:
+        fewer = [
+            case for case in cases
+            if case not in base_unmeasured and not summaries[case][mode]["unmeasured"]
+            and summaries[case][mode]["passes"] < summaries[case][BASE_MODE]["passes"]
+        ]
+        unmeasured = [case for case in cases if summaries[case][mode]["unmeasured"]]
+        verdicts = []
+        if fewer:
+            verdicts.append(f"候補外（合格が current より少ない課題: {', '.join(fewer)}）")
+        if unmeasured:
+            verdicts.append(f"候補外（未測定）（未測定の回がある課題: {', '.join(unmeasured)}）")
+        if not verdicts and base_unmeasured:
+            verdicts.append(
+                f"判定できない（current に未測定の回がある課題: {', '.join(base_unmeasured)}）"
+            )
+        if not verdicts and base_failed:
+            verdicts.append(f"判定保留（current の合格が0回の課題: {', '.join(base_failed)}）")
+        if not verdicts:
+            verdicts.append("候補外ではない（どの課題も合格が current 以上で、未測定がない）")
+        lines.append(f"- {mode}: {'、'.join(verdicts)}")
+    return lines

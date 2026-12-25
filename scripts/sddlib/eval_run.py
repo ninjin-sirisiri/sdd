@@ -78,6 +78,12 @@ def _parser() -> argparse.ArgumentParser:
     compare = commands.add_parser("compare", allow_abbrev=False, help="compare two saved evaluations")
     compare.add_argument("before", type=_label)
     compare.add_argument("after", type=_label)
+    modes = commands.add_parser(
+        "compare-modes", allow_abbrev=False,
+        help="compare saved --execution-mode evaluations: one of mode current and at least "
+        "one other; a later run of a mode replaces its cases that had unmeasured runs",
+    )
+    modes.add_argument("labels", type=_label, nargs="+", metavar="label")
     return parser
 
 
@@ -471,9 +477,15 @@ def _summarize(runs: list) -> tuple[int, Decimal]:
 def _compare(root: Path, before: str, after: str) -> int:
     metadata = []
     cases = []
-    for label in (before, after):
-        output = _output_path(root, label)
-        meta = _read_json(output / "meta.json")
+    outputs = [_output_path(root, label) for label in (before, after)]
+    metas = [_read_json(output / "meta.json") for output in outputs]
+    for label, meta in zip((before, after), metas):
+        if meta.get("executionMode") is not None:
+            raise ValueError(
+                f"cannot compare: {label} is an execution-mode result "
+                f"({meta['executionMode']}); use `sdd-eval compare-modes`"
+            )
+    for label, output, meta in zip((before, after), outputs, metas):
         result = _read_json(output / "result.json")
         if _partial(meta) or _partial(result):
             raise ValueError(f"cannot compare: {label} is partial")
@@ -517,12 +529,24 @@ def _compare(root: Path, before: str, after: str) -> int:
     return int(regressed)
 
 
+def _compare_modes(root: Path, labels: list[str]) -> int:
+    saved = []
+    for label in labels:
+        output = _output_path(root, label)
+        meta = _read_json(output / "meta.json")
+        saved.append(eval_modes.read_saved(label, meta, _read_json(output / "runs.json")))
+    print("\n".join(eval_modes.compare_modes(saved)))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         root = Path.cwd()
         if args.action == "run":
             return _run(root, args)
+        if args.action == "compare-modes":
+            return _compare_modes(root, args.labels)
         return _compare(root, args.before, args.after)
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as error:
         print(f"sdd-eval: {error}", file=sys.stderr)
