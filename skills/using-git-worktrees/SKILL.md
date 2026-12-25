@@ -71,7 +71,7 @@ The user has asked for an isolated workspace (Step 0 consent). Do you already ha
 
 Some tools move your session into the new worktree. Others only return its path and leave you in this checkout: then run the base check, Step 1c, Step 2, Step 3, and all later work at the returned path.
 
-Native tools handle directory placement, branch creation, and cleanup automatically. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
+Native tools handle directory placement, branch creation, and removal. At finish, remove only as sdd-finish `## Worktree cleanup` says. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
 
 Only proceed to Step 1b if you have no native worktree tool available.
 

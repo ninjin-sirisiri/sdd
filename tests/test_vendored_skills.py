@@ -545,3 +545,241 @@ def test_review_still_starts_only_on_a_human_request():
     never = red_flags.split("**Never:**")[1].split("\n\n")[0]
 
     assert "- Dispatch a review without a human request" in never
+
+
+# sdd-finish
+
+# AC-18: the menu as it was before the cleanup section was added.
+MENU = """\
+Implementation complete. What would you like to do?
+
+1. Merge back to <base-branch> locally
+2. Push and create a Pull Request
+3. Keep the branch as-is (I'll handle it later)
+4. Push stacked PRs, one per plan Task
+
+Which option?
+"""
+
+
+def finish_skill() -> str:
+    return read_skill("sdd-finish")
+
+
+def cleanup() -> str:
+    return section(finish_skill(), "## Worktree cleanup")
+
+
+def cleanup_words() -> str:
+    return " ".join(cleanup().split())
+
+
+def listing_commands() -> list[str]:
+    [block] = code_blocks(cleanup(), "bash")
+    commands = block.splitlines()
+    assert len(commands) == 2
+    return commands
+
+
+def inline_commands() -> list[str]:
+    """The Git commands the cleanup section gives inline that take exact file names."""
+    spans = re.findall(r"`([^`\n]+)`", cleanup())
+    return [c for c in spans if c.startswith("git --literal-pathspecs ")]
+
+
+def used_worktree(repo: Path) -> Path:
+    """A worktree with each kind of file that removing it could lose."""
+    commit(repo, ".gitignore", ".sdd/\n.env\n")
+    commit(repo, "tracked.txt", "committed\n")
+    worktree = new_worktree(repo, head(repo))
+    (worktree / "memo.txt").write_text("memo\n", encoding="utf-8")
+    (worktree / "tracked.txt").write_text("changed\n", encoding="utf-8")
+    (worktree / ".sdd").mkdir()
+    (worktree / ".sdd" / "progress.md").write_text("Plan: p\n", encoding="utf-8")
+    (worktree / ".env").write_text("KEY=1\n", encoding="utf-8")
+    return worktree
+
+
+def run_listing(repo: Path, worktree: Path) -> list[subprocess.CompletedProcess[str]]:
+    results = []
+    for command in listing_commands():
+        result = bash(command.replace("<worktree>", str(worktree)), repo)
+        print(f"$ {command}\nexit {result.returncode}: {result.stdout}{result.stderr}")
+        results.append(result)
+    return results
+
+
+def test_cleanup_menu_is_unchanged():
+    assert code_blocks(section(finish_skill(), "## Menu"), "") == [MENU]
+
+
+def test_cleanup_follows_execute_and_is_limited_to_a_merged_own_worktree():
+    text = finish_skill()
+    assert text.index("\n## Execute\n") < text.index("\n## Worktree cleanup\n")
+    assert "out of scope" not in text
+    assert "follow `## Worktree cleanup`" in section(text, "## Execute")
+
+    words = cleanup_words()
+    for phrase in (
+        "Only after option 1 has merged and the tests passed",
+        "only for a worktree you created in this conversation",
+        "After options 2, 3, and 4, and for a worktree you were handed, keep the worktree "
+        "and its branch.",
+        "from outside the worktree",
+        "`git branch -d <feature-branch>` only after the worktree is gone",
+        "A file committed above is not merged: keep the branch",
+    ):
+        assert phrase in words
+    assert "branch -D" not in text
+
+
+def test_cleanup_shows_what_would_be_lost_and_asks():
+    words = cleanup_words()
+
+    for phrase in (
+        "every uncommitted file by name",
+        "whether `.sdd/` is there",
+        "only the top name of each other ignored entry",
+        "say nothing would be lost, and still ask before removing the worktree",
+        "The choices are delete, move, or leave",
+        "can also be committed to the branch",
+        "With no answer, keep the worktree and the branch and tell the human where they are.",
+        "no output means there are none, and its exit status 1 is `grep` finding no match, "
+        "not an error",
+        "it deletes them silently",
+        "add `-c core.quotePath=false` after `git` to read the real name",
+    ):
+        assert phrase in words
+
+
+def test_cleanup_removes_nothing_before_the_answer():
+    words = cleanup_words()
+
+    for phrase in (
+        "Until the human has seen the list and answered about the listed items, remove and "
+        "move nothing",
+        "no `rm`, `git clean`, `git stash`, `git checkout`, `git restore`, or "
+        "`git worktree remove` (with or without `--force`)",
+        "A request to clean up made before they saw the list is not that answer.",
+        "do not overwrite it; ask",
+        "If `<name>` is taken, choose another.",
+        "If a move or commit fails, do not remove the worktree.",
+        "nothing was listed and they have not said to remove the worktree",
+        "Immediately before removing, run both commands of step 1 again.",
+        'Remove with `git worktree remove "<worktree>"`, never with `--force`.',
+        "never with its discard or force option",
+        "If Git or the tool refuses, stop",
+    ):
+        assert phrase in words
+    assert words.index("remove and move nothing") < words.index("1. List what removal")
+
+
+def test_cleanup_has_no_forced_removal_in_a_code_block():
+    tracker = FenceTracker()
+    fenced = [line for line in finish_skill().splitlines() if tracker.consume(line)]
+
+    assert any("status --porcelain" in line for line in fenced)
+    for line in fenced:
+        assert not re.search(r"worktree\s+remove\b.*\s(--force|-f)\b", line), line
+
+
+def test_cleanup_listing_shows_every_file_that_would_be_lost(repo):
+    worktree = used_worktree(repo)
+
+    uncommitted, ignored = run_listing(repo, worktree)
+
+    assert uncommitted.returncode == 0
+    assert {" M tracked.txt", "?? memo.txt"} <= set(uncommitted.stdout.splitlines())
+    assert {"!! .sdd/", "!! .env"} <= set(ignored.stdout.splitlines())
+
+
+def test_cleanup_listing_of_a_clean_worktree_is_empty(repo):
+    worktree = new_worktree(repo, head(repo))
+
+    uncommitted, ignored = run_listing(repo, worktree)
+
+    assert (uncommitted.returncode, uncommitted.stdout) == (0, "")
+    assert (ignored.returncode, ignored.stdout, ignored.stderr) == (1, "", "")
+
+
+def test_cleanup_listing_ignores_a_setting_that_hides_untracked_files(repo):
+    worktree = used_worktree(repo)
+    git(repo, "config", "status.showUntrackedFiles", "no")
+
+    uncommitted, ignored = run_listing(repo, worktree)
+
+    assert "?? memo.txt" in uncommitted.stdout.splitlines()
+    assert {"!! .sdd/", "!! .env"} <= set(ignored.stdout.splitlines())
+
+
+def test_cleanup_listing_names_with_spaces_and_non_ascii_letters_can_be_read(repo):
+    worktree = new_worktree(repo, head(repo))
+    for name in ("my memo.txt", "メモ.txt"):
+        (worktree / name).write_text("memo\n", encoding="utf-8")
+
+    uncommitted, _ = run_listing(repo, worktree)
+    command = listing_commands()[0].replace("git ", "git -c core.quotePath=false ", 1)
+    readable = bash(command.replace("<worktree>", str(worktree)), repo).stdout
+
+    assert '?? "my memo.txt"' in uncommitted.stdout.splitlines()
+    assert "\\343" in uncommitted.stdout
+    assert {'?? "my memo.txt"', "?? メモ.txt"} <= set(readable.splitlines())
+
+
+def test_plain_worktree_remove_keeps_an_untracked_file_but_not_ignored_ones(repo):
+    commit(repo, ".gitignore", ".env\n")
+    worktree = new_worktree(repo, head(repo))
+    (worktree / ".env").write_text("KEY=1\n", encoding="utf-8")
+    (worktree / "memo.txt").write_text("memo\n", encoding="utf-8")
+    remove = f'git worktree remove "{worktree}"'
+
+    refused = bash(remove, repo)
+
+    assert refused.returncode != 0
+    assert (worktree / "memo.txt").read_text(encoding="utf-8") == "memo\n"
+    assert (worktree / ".env").is_file()
+
+    (worktree / "memo.txt").unlink()
+    removed = bash(remove, repo)
+
+    assert removed.returncode == 0, removed.stderr
+    assert not worktree.exists()
+
+
+@pytest.mark.parametrize("staged", [False, True], ids=["unstaged", "staged"])
+def test_cleanup_delete_command_touches_only_the_named_file(repo, staged):
+    # A name that Git would read as a pattern without --literal-pathspecs.
+    commit(repo, "*.txt", "committed\n")
+    commit(repo, "other.txt", "committed\n")
+    worktree = new_worktree(repo, head(repo))
+    for name in ("*.txt", "other.txt"):
+        (worktree / name).write_text("changed\n", encoding="utf-8")
+    if staged:
+        git(worktree, "add", "-A")
+
+    [command] = [c for c in inline_commands() if " restore " in c]
+    command = command.replace("<worktree>", str(worktree)).replace("<file>", "*.txt")
+
+    result = bash(command, repo)
+
+    assert result.returncode == 0, result.stderr
+    assert (worktree / "*.txt").read_text(encoding="utf-8") == "committed\n"
+    assert (worktree / "other.txt").read_text(encoding="utf-8") == "changed\n"
+
+
+def test_cleanup_commit_commands_commit_only_the_chosen_file(repo):
+    worktree = used_worktree(repo)
+    git(worktree, "add", "tracked.txt")
+    commands = [c for c in inline_commands() if " restore " not in c]
+    assert len(commands) == 2
+
+    for command in commands:
+        for name, value in (("worktree", str(worktree)), ("file", "memo.txt"),
+                            ("message", "keep memo")):
+            command = command.replace(f"<{name}>", value)
+        result = bash(command, repo)
+        assert result.returncode == 0, result.stderr
+
+    changed = git(worktree, "show", "--name-only", "--format=", "HEAD").split()
+    assert changed == ["memo.txt"]
+    assert "M  tracked.txt" in git(worktree, "status", "--porcelain").splitlines()
