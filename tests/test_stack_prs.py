@@ -244,6 +244,41 @@ def _recording_gh(gh_calls: list[list[str]], payloads: list[str] | None = None):
     return gh
 
 
+def test_fixes_after_the_independent_check_leave_the_task_branches_alone(
+    tmp_path: Path,
+) -> None:
+    ledger, plan = _two_task_repo(tmp_path)
+    items = parse_ledger(ledger.read_text(encoding="utf-8"))
+    last = items[-1].head
+    (tmp_path / "fix.txt").write_text("fix\n")
+    git(tmp_path, "add", "fix.txt")
+    git(tmp_path, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-m", "fix")
+    fix = git(tmp_path, "rev-parse", "--short", "HEAD").strip()
+    with ledger.open("a", encoding="utf-8") as stream:
+        stream.write(
+            f"Independent check: 1 findings at {last}\n"
+            f"Independent check: done, fixes {last}..{fix}\n"
+        )
+    assert parse_ledger(ledger.read_text(encoding="utf-8")) == items
+    refs: list[tuple[str, str]] = []
+    code = run_stack(
+        cwd=tmp_path,
+        base_branch="main",
+        ledger_path=ledger,
+        plan_path=plan,
+        dry_run=False,
+        update_ref=lambda branch, sha: refs.append((branch, sha)),
+        push=lambda branch: None,
+        gh=_recording_gh([]),
+    )
+    assert code == 0
+    # As sdd-finish tells the human, the fix is in no stacked PR.
+    assert refs == [
+        (f"sdd-stack/task-{item.number}", git(tmp_path, "rev-parse", item.head).strip())
+        for item in items
+    ]
+
+
 def test_parse_pull_request_url() -> None:
     assert parse_pull_request_url("https://github.com/acme/demo/pull/12") == (
         "acme",

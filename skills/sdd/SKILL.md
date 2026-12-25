@@ -128,6 +128,7 @@ host reports the capability unavailable, it stays unavailable: do not fall
 back to parent-authored HTML or to another host's behavior.
 
 Keep the existing SDD pipeline and its no-Superpowers rule. `sdd-execute`
-continues to dispatch one isolated subagent per plan Task, but CI must run
+continues to dispatch one isolated subagent per plan Task on other hosts (on
+Claude Code its main session implements them, as its Host section says), but CI must run
 provider-neutral policy and test commands only: no host application, no
 subagent, no network service, and no `gh` invocation.

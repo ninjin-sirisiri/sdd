@@ -1,13 +1,13 @@
 ---
 name: sdd-execute
-description: Execute an SDD plan by dispatching one isolated subagent per task. When the controller judges that task complete, move to the next. Use when a plan file exists and the user wants it implemented.
+description: Execute an SDD plan one task at a time. On Claude Code the main session implements the tasks; on other hosts each task goes to a new isolated subagent. When the controller judges that task complete, move to the next. Use when a plan file exists and the user wants it implemented.
 ---
 
 # SDD Execute
 
 Announce: "I'm using sdd-execute."
 
-Do not invoke Superpowers subagent-driven-development. Do not pin a model name. Do not use dispatching-parallel-agents for plan implementers. Do not dispatch a task-reviewer, a final-reviewer, or requesting-code-review as a gate. Review is optional and only when the human asks.
+Do not invoke Superpowers subagent-driven-development. Do not pin a model name. Do not use dispatching-parallel-agents for plan implementers. Do not dispatch a task-reviewer, a final-reviewer, or requesting-code-review as a gate. Review is optional and only when the human asks. The one check that runs without being asked is the Independent check below, on Claude Code only; it is not a review gate.
 
 ## Preconditions
 
@@ -38,8 +38,23 @@ transfer Task completion records to it.
 ## Host
 
 - Cursor: Task tool, fresh subagent, no inherited chat.
-- Claude Code: Agent tool, fresh subagent, no inherited chat. Do not use a fork; it inherits this chat. An agent running in the background is unfinished until its completion notice arrives: do not judge the Task or start the next one before then.
-- If the host cannot isolate a subagent, stop with `HOST_SUBAGENT_UNAVAILABLE`. Do not implement in this controller session.
+- Claude Code: the main session implements the Tasks itself, one after another, as described under Implementing in the main session. It uses a subagent only in these two cases:
+  - A large investigation. Before you can change the code you would have to read or search many files (about ten or more), or long logs or command output, mostly to answer a question. Send the question to a subagent, have it report what it found without changing any file, and then implement the Task yourself.
+  - The conversation has been automatically compacted, so your context holds a summary of the earlier conversation in place of the messages themselves. From then on, each remaining Task, including one already in progress, goes to a new subagent as in Loop step 3. For a Task in progress, keep its BASE and say in `[CONTEXT]` what is already changed or committed. Before marking a Task that a subagent implemented complete, record its decisions in the ledger as in step 5 of Implementing in the main session.
+  In both cases use the Agent tool, fresh subagent, no inherited chat. Do not use a fork; it inherits this chat. An agent running in the background is unfinished until its completion notice arrives: do not judge the Task or start the next one before then.
+- If a subagent is required and the host cannot isolate one, stop with `HOST_SUBAGENT_UNAVAILABLE`. Do not implement in this controller session instead. On hosts other than Claude Code, every Task requires a subagent and the controller session does not implement.
+
+## Implementing in the main session (Claude Code only)
+
+For a Task that Host gives to the main session, do the implementer's work yourself instead of dispatching:
+
+1. Run `task-brief` as in Loop step 2 and read the brief.
+2. Read the sections of the canonical spec that this Task depends on. Take shared decisions from the spec, the ledger, and the code, not from memory of the conversation.
+3. Follow the `Global Constraints`, `Shared specification`, `Your Job`, `Judgment`, and `Report` sections of implementer-prompt.md, with the values you would have filled in for a subagent. Write the report to `.sdd/reports/task-N-report.md`; there is no one to report back to, so put the Status in that file.
+4. Where those sections say to return `BLOCKED` or `NEEDS_CONTEXT`, do not work around it. Handle it as in Loop step 4, and when the decision is the human's, stop and ask.
+5. Before marking the Task complete, record each decision that affects a later Task and is in neither the spec nor the ledger as `Ruling: <decision> — <why> — <cost if wrong>` in the ledger.
+
+Loop steps 5 to 7 apply as they are, with the same completion conditions, evidence, BASE and HEAD, and ledger line. If you no longer know BASE, it is the head of the last completion line in the ledger, or the Branch baseline when there is none.
 
 ## Workspace
 
@@ -90,7 +105,7 @@ For each Task N not already `complete` in `.sdd/progress.md`:
 
 1. Record current HEAD as BASE (full SHA).
 2. `python3 <pack-root>/scripts/task-brief PLAN_FILE N`
-3. Dispatch one implementer using implementer-prompt.md. Fill `[BRIEF_FILE]`, `[REPORT_FILE]` (`.sdd/reports/task-N-report.md`), `[N]`, `[TASK_NAME]`, `[WORKDIR]`, `[GLOBAL_CONSTRAINTS]` (verbatim from the plan), `[SHARED_SPEC]` (the canonical spec path, the sections this Task depends on, and any settled decisions from earlier tasks, or `None for this task`), `[CONTEXT]` (where this task fits + interfaces from earlier tasks + your resolution of brief ambiguity). Do not rely on another session's memory for the shared spec. Do not paste the plan. Do not paste diffs.
+3. Implement the Task. On Claude Code, implement it in the main session unless the conversation has been compacted (see Host). When a subagent implements it, which on other hosts is every Task, dispatch one implementer using implementer-prompt.md. Fill `[BRIEF_FILE]`, `[REPORT_FILE]` (`.sdd/reports/task-N-report.md`), `[N]`, `[TASK_NAME]`, `[WORKDIR]`, `[GLOBAL_CONSTRAINTS]` (verbatim from the plan), `[SHARED_SPEC]` (the canonical spec path, the sections this Task depends on, and any settled decisions from earlier tasks, or `None for this task`), `[CONTEXT]` (where this task fits + interfaces from earlier tasks + your resolution of brief ambiguity). Do not rely on another session's memory for the shared spec. Do not paste the plan. Do not paste diffs.
 4. If the implementer returns `BLOCKED` or `NEEDS_CONTEXT`, add context or clarify how to perform the same Task within the approved contract, then re-dispatch only if it can proceed. Never retry the identical prompt. If the blocker is an unagreed change to user-facing behavior or a shared contract, get the human's decision; do not resolve it from the plan alone or edit the approved documents.
 5. Judge completeness yourself. Do not dispatch a reviewer. Task N is complete when all of:
    - Status is `DONE` (notes/concerns are fine; they are not a gate)
@@ -109,9 +124,31 @@ Only for destructive ops, permissions or security, side effects outside this wor
 
 After compaction, trust the ledger and `git log`. Do not re-dispatch completed tasks or rewrite their completion lines or recorded commit ranges. `git clean -fdx` deletes the ledger; recover from `git log`.
 
+## Independent check (Claude Code only)
+
+When every Task in the plan has its completion line, and before sdd-finish, have a new subagent that implemented none of this plan check the finished work against the approved spec. Do this once per plan. On other hosts, skip this section.
+
+1. Look for `Independent check:` lines in the ledger. With none, go to step 2. If one says `done` or `not run`, the check is over: go to Close. If there is only the line with the number of findings, the reply has already arrived: do not dispatch again, and continue from step 4 with the saved reply.
+2. Note the output of `git rev-parse HEAD`, `git status --porcelain`, and `git hash-object .sdd/progress.md` (Git ignores that file). Then dispatch one subagent with independent-check-prompt.md, in the way Host describes for Claude Code. Fill `[WORKDIR]`, `[SPEC_FILE]` (the canonical spec), and `[PLAN_FILE]`, and add nothing about how you think the work went. Change nothing in the checkout until the reply arrives.
+3. Run the three commands again. If any output differs, tell the human what changed and ask before undoing it. Save the reply word for word in `.sdd/reports/independent-check.md` and append to the ledger:
+   `Independent check: <n> findings at <head7>`
+4. Judge each finding yourself against the approved spec and the code, and write your decision and its reason under that finding in the same file:
+   - **It is right, and the approved contract covers the fix:** fix it in this session, verify it, commit, and record the evidence that Loop step 5 asks for.
+   - **It is right, but the fix would change the approved spec or plan:** do not fix it. Ask the human, as in Controller stops, and wait for the decision.
+   - **It is wrong, or the spec does not require it** (a preference or an improvement): do not fix it.
+5. When every finding is settled, append one of these to the ledger:
+   `Independent check: done, fixes <base7>..<head7>`
+   `Independent check: done, no fixes`
+   Fix commits stay after the last Task's recorded range. Do not rewrite a completion line to include them.
+6. Tell the human every finding and what you did about it.
+
+Do not run a second check, even after fixes. If the subagent cannot be started or its reply cannot be used, try once more. If that fails too, append `Independent check: not run, <reason>`, tell the human that nobody has independently checked the finished work, and go to Close; do not stop with `HOST_SUBAGENT_UNAVAILABLE` for this.
+
+This check does not replace a review the human asks for (requesting-code-review), and a finding does not block finishing by itself: only what you confirm in step 4 does. An active goal does not skip this check.
+
 ## Close
 
-After every task is complete, use sdd-finish. Do not run a final-reviewer subagent. If the human asks for a review, use requesting-code-review.
+After every task is complete, and on Claude Code after the Independent check, use sdd-finish. Do not run a final-reviewer subagent; the Independent check is not one. If the human asks for a review, use requesting-code-review.
 
 If sdd-goal (or the host `/goal` / CreateGoal) is already active, keep working this loop until that condition holds. Do not yield just to report progress.
 

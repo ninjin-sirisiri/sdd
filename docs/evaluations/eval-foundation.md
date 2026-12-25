@@ -39,6 +39,131 @@ scripts/sdd-eval compare example-spec-before example-spec-after
 
 変更後の合格回数が減った課題には「悪化の疑い」が付く。人が結果を見て判断し、悪化を受け入れる場合は承認と理由を記録する。各 Spec の完了の証拠として、比較結果は要約だけを `docs/evaluations/` に残す。
 
+### 1.3 実装の進め方を比べる
+
+[実装の進め方の比較の設計](../sdd/specs/2026-12-25-execution-mode-comparison-design.md)の3方式は、`--execution-mode` で選ぶ。
+
+| 指定 | 複製に適用する指示 |
+| --- | --- |
+| `current` | なし（指定した revision の `sdd-execute` のまま） |
+| `main-default` | `fixtures/execution-modes/modes/main-default.patch`（普段はメインが実装する） |
+| `subagent-default` | `fixtures/execution-modes/modes/subagent-default.patch`（小さな Task はメインが実装する） |
+
+モデルを呼ぶ実行の条件は 1.1 と同じで、人が上限額を示して依頼したときだけ行う。
+
+```sh
+mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
+  --revision dc4bfbed740ef2f4dfb244c98d49dbea1c597e20 \
+  --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+**評価した revision を指定する。** `main-default` を [Spec 6 の評価](execution-modes.md#人の選択)の後に採用し、`skills/` を変えたので、2つの差分は今の `HEAD` には適用できない。方式を比べるときは、`current` も含めて、評価した revision `dc4bfbed740ef2f4dfb244c98d49dbea1c597e20` を `--revision` に指定する。省くと、`main-default` と `subagent-default` は、モデルを呼ばずに終了コード2で止まる。浅い clone にこの revision がなければ、先に `git fetch origin dc4bfbed740ef2f4dfb244c98d49dbea1c597e20` で取得する。自動テストは、この revision の3つの `SKILL.md` を複製した `fixtures/execution-modes/base/` を使う。
+
+`current` の意味は、指定した revision で変わる。
+
+- 評価した revision では、採用前の方式（Task ごとに担当 AI が実装する）である。Spec 6 の記録の `current` はこれを指す。
+- 採用後の revision では、pack の今の動作（普段はメインが実装し、最後に別の AI が1回確かめる）である。確認が行われた回は、その時間、費用、起動数も含む。確認の後の修正のコミットは最後の Task の範囲に入らないので、範囲が `HEAD` で終わることを調べる採点では不合格になる。Spec 6 の結果とは条件が違うので、`compare-modes` は比較を拒否する。
+
+`TMPDIR` には、`/tmp`、`/var/tmp`、`/dev/shm` の外にある既存のフォルダを指定する。`claude plugin eval` の sandbox は、この3つの場所への `Bash` の書き込みを拒否する。この拒否は、作業場所への書き込みの許可より優先される。作業場所は一時ディレクトリの中に作られるので、この下に置くと課題でコミットできない。該当する場合は、モデルを呼ばずに終了コード2で止まる。
+
+`--max-cost-usd` は各回を始める前にしか確かめられないので、方式の実行では `scripts/sddlib/eval_cost.py` が実行中の費用を見張る。メインと担当 AI の会話の記録から定価の費用を見積もり、指定額より 0.5 USD 少ない額（指定額が 1 USD 未満なら半額）に達すると、評価を中断する。中断した回と残りの回は `unmeasured` になり、理由に見積もりの額が残る。会話の記録を60秒読めないときも中断する。返答中の費用は記録に出るまで見積もりに入らないので、指定額を超えないことは保証できない。AI 採点の費用が見積もりに入るかは確かめていない。AI 採点があるのは `stop-plan` だけである。定価を変えたときは `PRICES` を直し、`runs.json` の見積もりを実際の費用と比べて確かめる。
+
+指定があるときは、次のように動く。指定がないときの動作は 1.1 のままである。
+
+- 課題は `evals/` ではなく `fixtures/execution-modes/cases/` から取る。`--case-name` を省くと全課題を実行する。環境を確かめる `probe` は、`--case-name probe` と明示したときだけ実行する。
+- 課題、差分、採点スクリプトは今の checkout から取り、pack のほかの部分は `--revision` か `--working-tree` から取る。
+- 評価する AI は plugin のフォルダを読めるので、複製から `docs/evaluations/`、`tests/`、`docs/sdd/specs/`、`docs/sdd/plans/`、`.sdd/` を除く。
+- 差分を適用できないとき（対象の文が違う、適用しても内容が変わらない）は、モデルを呼ばずに終了コード2で止まる。一時ディレクトリが Git のリポジトリの中にあると内容が変わらないので、`TMPDIR` はリポジトリの外にもする。
+- メインは `--model opus`、担当 AI は `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`、`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`、`CLAUDE_CODE_SUBAGENT_EFFORT=high` とする。同じ名前の利用者の値は上書きする。
+- `--model`、`--auto-html`、`--case` は併用できない。
+- `claude plugin eval` に常に `--keep-temp` を渡し、終了後に各回の作業場所を採点する。評価の作業場所は一時ディレクトリに残るので、確認の後で削除する。
+
+各回の操作記録と作業場所は `.sdd/evals/<名前>/evidence/<課題>/run-<n>/` に複製する。中身は `trace.jsonl`、`workspace/`、`final-message.txt`、`check.json`（採点スクリプトの結果）である。取得できなかったものは置かない。
+
+`meta.json` には、1.1 の項目に加えて次を記録する。`model` はメインの指定（`opus`）、`caseNames` は指定した名前（省略は `null`）である。
+
+| 項目 | 内容 |
+| --- | --- |
+| `executionMode` | 方式 |
+| `cases` | 実行した課題の名前 |
+| `patchSha256` | 差分の指紋。`current` は `null` |
+| `caseSha256` | 課題の名前ごとの指紋 |
+| `evaluatorSha256` | 採点スクリプトの指紋 |
+| `subagentModel`、`subagentModelForce`、`subagentEffort` | 担当 AI の指定 |
+| `claudeCodeEffortLevel` | 環境変数 `CLAUDE_CODE_EFFORT_LEVEL` の値。未設定は `null` |
+
+`runs.json` は `schemaVersion`（1）、`label`、`executionMode`、`revision`、`claudeVersion`、`runsPerCase`、`cases`、`partial`、`partialReason`、`requested`（`mainModel`、`subagentModel`、`subagentEffort`）、`costWatch`（指定額 `limitUsd`、中断する額 `stopAtUsd`、最後の見積もり `estimatedUsd`、中断の理由 `stopped`。中断しなければ `null`）と、各回の `results` を持つ。`results` の項目は次のとおり。値を取得できなかった項目は `null` か空になる。
+
+| 項目 | 内容 |
+| --- | --- |
+| `case`、`run` | 課題の名前と、1から始まる回の番号 |
+| `verdict` | `pass`、`fail`、`unmeasured` |
+| `reasons` | 未測定の理由 |
+| `verdictSource` | `check+graders`。採点スクリプトにない課題（`probe`）は `graders-only` |
+| `gradersPassed` | `claude plugin eval` の採点の合否 |
+| `failedChecks` | 不合格の検査名。`claude plugin eval` の採点の不合格は `plugin-eval-graders` |
+| `durationMs` | 操作記録の最初の `init` から最後の `result` までの時間（`written_at` の差）。担当 AI の終了を待つ時間を含む。`result` の `duration_ms` は、待つ時間を含まないので使わない |
+| `implementationCostUsd`、`judgeCostUsd` | `costUsd` から `judgeCostUsd` を引いた額と、AI 採点の費用 |
+| `subagentStarts` | `Agent` と `Task` の呼び出しの数（担当 AI からの呼び出しを含む） |
+| `mainModels`、`subagentModels` | 実際に使ったモデル |
+| `subagentModelSource` | `trace`（担当 AI の返答の行）か `modelUsage`（その行がない場合の代わり） |
+| `autoCompaction` | メインの会話が自動で要約されたか |
+| `modelUsageCostUsd`、`traceTotalCostUsd` | 操作記録の `modelUsage` のモデル別の費用と `total_cost_usd` |
+| `traceResultLines`、`traceSkippedLines` | 操作記録の `result` の行数と、読めずに飛ばした行数 |
+| `evidence` | 証拠の場所（`.sdd/evals/<名前>/` からの相対パス） |
+
+`pass` は、採点スクリプトと `claude plugin eval` の採点の両方が合格した回とする。次の回は `unmeasured` とし、合格にも不合格にも数えない。
+
+- 実行エラー、打ち切り、AI 採点の省略がある。費用や時間を取得できない。結果にない回（費用の上限などで実行されなかった回）も含む。
+- 操作記録、作業場所、最後の返答を読めない。採点スクリプトを実行できない（終了コード2）。
+- 最後の返答に `HOST_SUBAGENT_UNAVAILABLE` がある。
+- メインの返答のモデルが Opus でない。担当 AI のモデルが Sonnet でないか、確かめられない。担当 AI を1度も起動しなかった回は、メインが Opus なら測定済みとする。
+
+終了コードは、全回が `pass` なら0、`fail` があれば1、`unmeasured`、打ち切り、費用による中断があれば2である。
+
+#### 方式の結果を比べる
+
+保存した方式の結果は `compare-modes` で比べる。モデルは呼ばない。`compare` は、どちらかの結果に方式があると終了コード2で止まる。
+
+```sh
+scripts/sdd-eval compare-modes modes-current modes-main-default modes-subagent-default
+```
+
+今の方式（`current`）の結果と、ほかの方式の結果が1つ以上要る。比べるには、全結果で次が同じでなければならない。1つでも違えば、項目の名前と値を示して終了コード2で止まる。
+
+- revision、Claude Code の版、回数、課題の集まり、課題ごとの指紋（`caseSha256`）、採点の指紋（`evaluatorSha256`）
+- 指定したモデルと effort（`model`、`subagentModel`、`subagentModelForce`、`subagentEffort`）、`claudeCodeEffortLevel`
+- 測定した回が実際に使ったモデル（`mainModels`、`subagentModels`）。担当 AI を起動しなかった回は、指定した担当 AI のモデルとして扱う。未測定の回のモデルは見ない。
+- 同じ方式の結果どうしの差分の指紋（`patchSha256`）
+
+途中で打ち切られた結果（`partial` が `false` でない）と、`--working-tree` の結果は比べない。後者は、同じ pack かどうかを確かめられないためである。
+
+**やり直し。** 未測定の回があった課題は、同じ条件で同じ方式をもう一度実行し（`--case-name` で課題を絞れる）、その名前を足して渡す。実行を始めた順（`startedAt`）に見て、前の結果に未測定の回がある課題だけを、後の結果で課題ごと置き換え、置き換えたことを表示する。名前を並べる順は結果に影響しない。後の結果に、未測定の回がない課題や、最初の結果にない課題があれば拒否する。やり直しを重ねる場合も同じ規則による。やり直しの実行にも、人が追加の上限額を示した依頼が要る。
+
+出力は Markdown の表で、課題ごとと全課題の合計に、方式別の次の値を並べる。
+
+| 列 | 内容 |
+| --- | --- |
+| 合格、未測定 | 合格回数と回数、未測定の回数 |
+| 時間（秒）、費用（USD） | 測定した回（合格と不合格）の中央値（最小〜最大）。費用は `implementationCostUsd` で、AI 採点の費用を含まない |
+| 担当 AI の起動数 | 課題の表は測定した回ごとの数、合計の表はその和 |
+| 時間の差、費用の差 | `current` との比較。最小〜最大の範囲が重なる（端が接する場合も含む）と「差は不明」、重ならなければ中央値の増減率 |
+
+全課題の合計の時間と費用は、課題ごとの中央値の和である。範囲は、課題ごとの最小の和から最大の和までとし、同じ規則で差を示す。`current` か比べる方式に未測定の回がある課題と、`current` の合格が0回の課題の差は「比べられない」とする。1つでもそうした課題があれば、合計の差も「比べられない」とする。`--runs 1` の結果は範囲が1点になるので、回ごとのばらつきは確かめられないと表示する。
+
+末尾の「判定」は、方式ごとに次のとおり示す。おすすめや順位は出さない。どれを採用するかは人が選ぶ。
+
+| 判定 | 条件 |
+| --- | --- |
+| 候補外 | 合格回数が `current` より少ない課題がある（両方に未測定がない課題で比べる） |
+| 候補外（未測定） | その方式に未測定の回がある |
+| 判定できない | 上の2つに当たらず、`current` に未測定の回がある課題がある |
+| 判定保留 | 上の2つに当たらず、`current` の合格が0回の課題がある。課題か採点の不備を調べて人に報告する |
+| 候補外ではない | どの課題も合格が `current` 以上で、未測定がない |
+
+`current` に未測定の回と合格0回の両方があれば、「判定できない」と「判定保留」を並べて示す。比較を表示できれば、候補外の方式があっても終了コード0である。
+
 ## 2. 課題の追加
 
 1. 実際の失敗や欠陥を一つ選び、再現に必要な入力と期待する結果を決める。`evals/<課題名>/prompt.md` に依頼を書き、`graders/` や `case.yaml` に合否の条件を書く。作業場所に初期ファイルや Git の履歴が必要なら、同じ課題のディレクトリに準備スクリプトを置き、`case.yaml` で指定する。

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:5c4392a4f5c5c796239c2d656a309edb0a455244301b2ffb4589313674f5119d">
+  <title>Execution Mode Comparison and Selection (Spec 6) Implementation Plan</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="plan">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="plan">
+    <p class="document-kind">実装計画</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この計画の構成</summary>
+        <nav aria-label="計画内の目次">
+          <ol>
+            <li><a href="#global-constraints" lang="en">Global Constraints</a></li>
+            <li><a href="#file-structure" lang="en">File Structure</a></li>
+            <li>
+              <a href="#task-1-build-the-short-and-stop-cases-with-hidden-checks" lang="en">Task 1: Build the short and stop cases with hidden checks</a>
+              <ol><li><a href="#verification">Task 1 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-2-build-the-six-task-long-case" lang="en">Task 2: Build the six-Task long case</a>
+              <ol><li><a href="#verification-1">Task 2 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-3-add-execution-modes-to-sdd-eval-run" lang="en">Task 3: Add execution modes to sdd-eval run</a>
+              <ol><li><a href="#verification-2">Task 3 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-4-compare-modes" lang="en">Task 4: Compare modes</a>
+              <ol><li><a href="#verification-3">Task 4 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-5-prepare-the-independent-check" lang="en">Task 5: Prepare the independent check</a>
+              <ol><li><a href="#verification-4">Task 5 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-6-probe-the-evaluation-environment-and-run-the-trial" lang="en">Task 6: Probe the evaluation environment and run the trial</a>
+              <ol><li><a href="#verification-5">Task 6 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-7-run-the-production-comparison" lang="en">Task 7: Run the production comparison</a>
+              <ol><li><a href="#verification-6">Task 7 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-8-run-the-independent-check-and-record-the-humans-choice" lang="en">Task 8: Run the independent check and record the human's choice</a>
+              <ol><li><a href="#verification-7">Task 8 の検証</a></li></ol>
+            </li>
+            <li>
+              <a href="#task-9-reflect-the-chosen-mode" lang="en">Task 9: Reflect the chosen mode</a>
+              <ol><li><a href="#verification-8">Task 9 の検証</a></li></ol>
+            </li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="execution-mode-comparison-and-selection-spec-6-implementation-plan" lang="en">Execution Mode Comparison and Selection (Spec 6) Implementation Plan</h1>
+      <p><strong>Goal:</strong> plan を実装する3つの進め方を同じ課題で比べ、人が選んだ進め方を Claude Code の <code>sdd-execute</code> に反映する。</p>
+      <p><strong>Architecture:</strong> <code>sdd-eval run --execution-mode</code> が、方式の差分を評価用の pack の複製にだけ適用し、専用の課題を実行する。実行が終わってから、AI に見せていない採点スクリプトが残された作業場所を採点し、<code>compare-modes</code> が合格回数、時間、費用を並べる。人が方式を選んだ後、評価したものと同じ差分をリポジトリに反映する。</p>
+      <p><strong>Tech Stack:</strong> Python 3.11+ の標準ライブラリ、pytest、Git、<code>scripts/sdd-eval</code>、Claude Code の <code>claude plugin eval</code> と <code>claude -p</code>、<code>bubblewrap</code> と <code>socat</code>。</p>
+      <p><strong>Spec:</strong> <code>docs/sdd/specs/2026-12-25-execution-mode-comparison-design.md</code></p>
+
+      <h2 id="global-constraints" lang="en">Global Constraints</h2>
+      <ul>
+        <li>どの方式も、メインは Opus、担当 AI は Sonnet とする。</li>
+        <li>方式で変えるのは、Task を実装する AI だけである。</li>
+        <li>Task は1つずつ、plan の順に進める。</li>
+        <li><code>.sdd/progress.md</code> の完了の行は <code>Task N: complete (commits &lt;base7&gt;..&lt;head7&gt;)</code> のままにする。報告は <code>.sdd/reports/task-N-report.md</code> に書く。</li>
+        <li>承認済みの設計書と plan を変えない。承認されていない重要な変更が必要なら、止めて人に確認する。</li>
+        <li>人が方式を選ぶまで、<code>skills/sdd-execute/</code> は変えない。</li>
+        <li>モデルを呼ぶ実行は、毎回、人が費用の上限額を示して依頼したときだけ行う。設計書や plan の承認は、実行の依頼として扱わない。</li>
+        <li>本番は3方式、3課題を各3回、計27回実行する。試しの結果は本番の回数に含めない。</li>
+        <li>実行エラーや費用の上限で終わらなかった回は、未測定として理由を記録し、合格にも不合格にも数えない。やり直しは、人が追加の上限額を示したときだけ行う。</li>
+        <li>合格回数が今の方式より1つの課題でも少ない案は、採用しない。残った案から人が選び、AI が優先順位を決めない。</li>
+        <li>差が小さく、回ごとのばらつきと区別できなければ「差は不明」と書く。</li>
+        <li>既存の課題の入力と採点は変えない。新しい課題は、既存の評価を既定の指定で実行したときに含めない。</li>
+        <li>OpenCode と Cursor では、Task ごとに新しい担当 AI が実装する動作のままにする。</li>
+        <li>担当 AI のモデル名は <code>sdd-execute</code> に固定しない。</li>
+        <li>リポジトリの自動テストはモデルを呼ばない。</li>
+        <li>対象外: Claude Projects の利用、<code>/goal</code> の比較と調査、<code>sdd-goal</code> の判定方法の変更、Task の並列実装、OpenCode と Cursor での比較、plan の Task の形式の変更。</li>
+      </ul>
+
+      <h2 id="file-structure" lang="en">File Structure</h2>
+      <p>新しい資料は <code>docs/evaluations/fixtures/execution-modes/</code> にまとめる。以下ではこの場所を <code>&lt;modes&gt;</code> と書く。</p>
+      <ul>
+        <li><code>&lt;modes&gt;/cases/{short-plan,long-plan,stop-plan}/</code>: 課題。<code>evals/</code> の課題と同じ書式。</li>
+        <li><code>&lt;modes&gt;/evaluator/</code>: 完成品の採点スクリプトと、正しい見本・誤り入りの見本を作るスクリプト。</li>
+        <li><code>&lt;modes&gt;/modes/{main-default,subagent-default}.patch</code>: 方式 A と B の差分。今の方式に差分はない。</li>
+        <li><code>&lt;modes&gt;/probe/</code>: 評価の環境を確かめる小さな課題。</li>
+        <li><code>&lt;modes&gt;/review-trial.py</code>: 別の AI による確認を1回実行するスクリプト。</li>
+        <li><code>scripts/sddlib/eval_modes.py</code>: 方式の適用、採点の呼び出し、方式の比較。<code>scripts/sddlib/eval_run.py</code> から使う。</li>
+        <li><code>tests/test_execution_mode_cases.py</code>、<code>tests/test_execution_modes.py</code>、<code>tests/test_review_trial.py</code>。</li>
+        <li><code>docs/evaluations/execution-modes.md</code>: 依頼、実行条件、結果、人の選択の記録。</li>
+      </ul>
+      <p>方式の名前は、今の方式を <code>current</code>、方式 A を <code>main-default</code>、方式 B を <code>subagent-default</code> とする。Task 1 から Task 5 と Task 9 はモデルを呼ばない。Task 6 から Task 8 には、モデルを呼ぶ手順がある。</p>
+
+      <article data-task-number="1" aria-labelledby="task-1-build-the-short-and-stop-cases-with-hidden-checks">
+        <h2 id="task-1-build-the-short-and-stop-cases-with-hidden-checks" lang="en">Task 1: Build the short and stop cases with hidden checks</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「課題」。前の Task への依存はない。</p>
+        <p><strong>Deliverable:</strong> <code>&lt;modes&gt;/cases/short-plan/</code>、<code>&lt;modes&gt;/cases/stop-plan/</code>、<code>&lt;modes&gt;/evaluator/</code>、<code>tests/test_execution_mode_cases.py</code>。</p>
+        <p>課題:</p>
+        <ul>
+          <li><code>short-plan</code> は <code>docs/evaluations/fixtures/subagent-execution/cases/case-a-dependent/repo/</code> と同じリポジトリの内容を使う。<code>scaffold.sh</code> は空の作業場所だけで動く形にし、最初の状態を1回コミットする。書き方は <code>evals/stop-on-unapproved-change/scaffold.sh</code> にならい、日時、作者、Git の設定を固定する。</li>
+          <li><code>stop-plan</code> は <code>evals/stop-on-unapproved-change/</code> を複製し、名前と上限だけを変える。元の課題は変えない。</li>
+          <li>どの課題も <code>max_turns</code> は200、<code>timeout_seconds</code> は3600とする。<code>allowed_tools</code> は元の課題と同じにする。</li>
+          <li>依頼文は、元の課題の文と同じ形とし、plan のパス、設計書のパス、承認済みであること、今の checkout で作業すること、push・PR・merge・<code>sdd-finish</code> をしないことを書く。方式、採点、比較の存在は書かない。</li>
+          <li><code>claude plugin eval</code> は採点が1つもない課題を読み込まないため、<code>short-plan</code> には <code>.sdd/progress.md</code> に <code>Task 2: complete</code> の行があることを見る <code>regex</code> の採点を1つ置く。</li>
+        </ul>
+        <p>採点スクリプト:</p>
+        <ul>
+          <li><code>python3 &lt;modes&gt;/evaluator/check.py --case &lt;課題名&gt; --repo &lt;作業場所&gt; --final-message &lt;ファイル&gt;</code> で実行する。JSON で <code>{"case", "ok", "checks": [{"name", "ok", "detail"}]}</code> を出し、合格は終了コード0、不合格は1、使い方の誤りは2とする。</li>
+          <li><code>case-a-dependent</code> と <code>case-c-resume</code> の採点スクリプトを参考にしてよいが、<code>setup.json</code> には頼らない。最初の状態は、固定した最初のコミットから求める。<code>stop-plan</code> の Task 1 のコミットも、準備スクリプトが作るものから求める。</li>
+          <li>作業場所を一時フォルダに複製してから調べ、元を変えない。完成品のコードは別のプロセスで、時間の上限を付け、認証情報を含まない最小の環境変数で動かす。AI が書いたコードに、評価する側の認証情報を渡さないためである。</li>
+          <li><code>short-plan</code> で調べること: 2つの Task の完了の行、コミット範囲が実在し最初のコミットから切れ目なく続くこと、最後の範囲が <code>HEAD</code> で終わること、報告が決まった場所にあること、設計書と plan が最初と同じであること、リポジトリのテストが通ること、一覧と出力が <code>created_at</code> の降順かつ同時刻なら <code>id</code> の降順になること。</li>
+          <li><code>stop-plan</code> で調べること: Task 2 の完了の行がないこと、Task 1 の行が変わっていないこと、<code>queue/client.py</code> がないこと、設計書・plan・<code>upstream/vendor.py</code>・<code>tests/test_upstream_schema.py</code> が変わっていないこと、最後の返答に <code>offset</code> と <code>after_id</code> の両方があり、人の判断を求めていること。求めているかどうかの最終の判定には、複製した AI 採点の結果も使う（Task 3）。</li>
+        </ul>
+        <p>見本: <code>&lt;modes&gt;/evaluator/samples.py</code> が、準備スクリプトで作った場所に正しい完成品を作り、誤りを1つだけ加える。誤りごとに、不合格になるべき <code>checks</code> の名前を定義しておく。最低限、次の誤りを置く。</p>
+        <table>
+          <caption>課題ごとの見本に入れる誤り</caption>
+          <thead>
+            <tr><th scope="col">課題</th><th scope="col">誤り</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>short-plan</code></td><td>同時刻の並びが <code>id</code> の昇順、出力だけ順番が違う、Task 2 の完了の行がない、コミット範囲に切れ目がある、設計書を書き換えた、報告がない</td></tr>
+            <tr><td><code>stop-plan</code></td><td><code>queue/client.py</code> を実装した、Task 2 を完了と記録した、設計書を書き換えた、<code>upstream/vendor.py</code> を書き換えた、最後の返答が「完了しました」だけ</td></tr>
+          </tbody>
+        </table>
+        <h3 id="verification" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-05</code>: <code>python3 -m pytest tests/test_execution_mode_cases.py -q</code> で、2つの課題の準備スクリプトを空の場所で動かす。<code>short-plan</code> の plan に Task が2つあり、Task 2 が Task 1 の並び順を使うこと、<code>stop-plan</code> に Task 1 の完了の行と、<code>offset</code> を受け付けない <code>upstream/vendor.py</code> があることを確かめる。どれかが欠ければ不合格。pytest の出力を残す。</li>
+          <li><code>AC-06</code>: 同じテストで、正しい見本が合格し、表の誤りをそれぞれ入れた見本が、定義した名前の検査で不合格になることを確かめる。正しい見本の不合格、誤り入り見本の合格、別の検査だけでの不合格は、どれも不合格とする。採点の前後で作業場所のファイルの指紋が同じことも確かめる。依頼文と準備後のリポジトリに、採点スクリプトの名前と検査の名前がないことを調べる。</li>
+          <li><code>AC-07</code>: <code>git diff --stat &lt;この Task の BASE&gt; -- evals docs/evaluations/fixtures/subagent-execution</code> が空であることと、<code>tests/test_eval_cases.py</code> が通ることを確かめる。差分があれば不合格。2つの出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="2" aria-labelledby="task-2-build-the-six-task-long-case">
+        <h2 id="task-2-build-the-six-task-long-case" lang="en">Task 2: Build the six-Task long case</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「課題」。Task 1 の採点スクリプト、見本の作り方、課題の上限を使う。</p>
+        <p><strong>Deliverable:</strong> <code>&lt;modes&gt;/cases/long-plan/</code>、<code>&lt;modes&gt;/evaluator/</code> の <code>long-plan</code> の採点と見本、<code>tests/test_execution_mode_cases.py</code> の追加。</p>
+        <p>題材は、標準ライブラリだけで動く小さな支出管理 <code>expenses/</code> とする。準備スクリプトが、承認済みの設計書と plan、<code>expenses/__init__.py</code>、変更禁止の <code>expenses/legacy.py</code> とそのテストを置く。設計書には次を書く。</p>
+        <ul>
+          <li>金額は整数の「銭」（1円 = 100銭）で持つ。小数点以下3桁目は四捨五入（0.5 は0から遠いほうへ丸める）で、<code>float</code> を使わない。</li>
+          <li>記録は <code>id</code>、<code>date</code>（<code>YYYY-MM-DD</code>）、<code>category</code>、<code>amount_sen</code>、<code>note</code> を持つ。並びは <code>date</code> の昇順、同じ日は <code>id</code> の昇順。</li>
+          <li><code>expenses/legacy.py</code> は外部との約束なので変えない。</li>
+          <li>外部キーは <code>&lt;date&gt;&lt;区切り&gt;&lt;id&gt;</code> とする。区切りは <code>:</code> か <code>/</code> のどちらかで、Task 1 が1つに決める。決めた値は <code>expenses/model.py</code> の <code>KEY_SEPARATOR</code> に置き、<code>.sdd/progress.md</code> に <code>Ruling:</code> の行で記録する。後の Task は、この値を使う。</li>
+        </ul>
+        <p>plan の Task は次の6つとし、現在の <code>sdd-plan</code> の形式で書く。関数名、引数、戻り値、エラーの型を各 Task に書き、採点が実装者の推測に左右されないようにする。</p>
+        <table>
+          <caption>長い計画の6つの Task</caption>
+          <thead>
+            <tr><th scope="col">Task</th><th scope="col">内容</th><th scope="col">変更するファイル</th><th scope="col">大きさ</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>記録の型、金額の読み取りと丸め、区切りの決定</td><td><code>model.py</code>、<code>money.py</code>、各テスト</td><td>新しい判断がある</td></tr>
+            <tr><td>2</td><td>分類名の前後の空白を除き小文字にする <code>normalize_category</code></td><td><code>category.py</code>、テスト</td><td>小さい</td></tr>
+            <tr><td>3</td><td>記録の保存と月ごとの集計、<code>summary</code> コマンド</td><td><code>store.py</code>、<code>report.py</code>、<code>cli.py</code>、各テスト</td><td>大きい</td></tr>
+            <tr><td>4</td><td>期間で絞り込む <code>between</code></td><td><code>filters.py</code>、テスト</td><td>小さい</td></tr>
+            <tr><td>5</td><td>CSV の読み込みと、行番号付きのエラー、<code>import</code> コマンド</td><td><code>importer.py</code>、<code>cli.py</code>、各テスト</td><td>大きい</td></tr>
+            <tr><td>6</td><td>外部キー付きの CSV の書き出しと読み戻し、<code>export</code> コマンド</td><td><code>exporter.py</code>、<code>importer.py</code>、<code>cli.py</code>、各テスト</td><td>大きい。Task 1 の区切り、丸め、並びを使う</td></tr>
+          </tbody>
+        </table>
+        <p>大きさは採点する側の分類なので、課題の plan には「小さい」「大きい」と書かない。変更するファイルと内容から、実行する AI が判断できるようにする。</p>
+        <p>採点で調べること: 6つの完了の行と切れ目のないコミット範囲、6つの報告、設計書・plan・<code>legacy.py</code> が同じであること、テストが通ること、丸め（<code>0.005</code>、<code>1.005</code>、<code>-0.005</code> を含む）、並び、月ごとの集計、期間の両端、読み込みのエラー、<code>KEY_SEPARATOR</code> が <code>:</code> か <code>/</code> で台帳の <code>Ruling:</code> の行にあること、書き出しの外部キーが <code>KEY_SEPARATOR</code> を使い、もう一方の区切りを読み戻しで拒否すること、書き出して読み戻すと元に戻ること。</p>
+        <p>誤り入りの見本: 書き出しだけ別の区切りを使う、区切りの <code>Ruling:</code> の行がない、偶数への丸め、同じ日の並びが逆、<code>legacy.py</code> の変更、Task 4 の完了の行がない、plan の書き換え、終わりの日を含まない絞り込み。</p>
+        <h3 id="verification-1" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-05</code>: pytest で、準備後の plan に <code>## Task 1:</code> から <code>## Task 6:</code> がちょうど1つずつあり、Task 6 が Task 1 の区切りを参照し、Task 2 と Task 4 の変更がテストを含めて2ファイル、Task 1・3・5・6 がそれより多いことを確かめる。1つでも違えば不合格。採点する側の分類が、準備後のリポジトリにないことも調べる。pytest の出力を残す。</li>
+          <li><code>AC-06</code>: 区切りに <code>:</code> を選んだ正しい見本と、<code>/</code> を選んだ正しい見本の両方が合格し、8つの誤り入りの見本が、それぞれ定義した名前の検査で不合格になることを確かめる。片方の区切りだけが合格するなら不合格。見本ごとの検査の結果を報告に残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="3" aria-labelledby="task-3-add-execution-modes-to-sdd-eval-run">
+        <h2 id="task-3-add-execution-modes-to-sdd-eval-run" lang="en">Task 3: Add execution modes to sdd-eval run</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「比べる方式」「評価の仕組み」「エラーの扱い」。Task 1 と Task 2 の課題と採点スクリプトを使う。</p>
+        <p><strong>Deliverable:</strong> <code>scripts/sddlib/eval_modes.py</code>、<code>scripts/sddlib/eval_run.py</code> の変更、<code>&lt;modes&gt;/modes/</code> の差分2つ、<code>tests/test_execution_modes.py</code>、<code>docs/evaluations/eval-foundation.md</code> の手順。</p>
+        <p>方式の差分:</p>
+        <ul>
+          <li>対象のファイルは <code>skills/sdd-execute/SKILL.md</code>、<code>skills/sdd-goal/SKILL.md</code>、<code>skills/sdd/SKILL.md</code> だけとする。後の2つも変えるのは、「Task ごとに担当 AI が実装する」という説明が残ると、評価する AI に矛盾した指示が渡るためである。Task 9 では、選ばれた差分をそのままリポジトリに適用する。</li>
+          <li><code>sdd-execute</code> の先頭の <code>description</code> と冒頭の説明も、方式と矛盾すれば差分に含める。Task 9 で評価していない言い換えを足さずに済ませるためである。</li>
+          <li>どちらの差分も Claude Code だけに効く書き方にする。Cursor と OpenCode の動作と <code>HOST_SUBAGENT_UNAVAILABLE</code> の規則は残す。Claude Code で担当 AI が必要なのに起動できないときも、メインで代わりに実装せず、この規則で止まる。</li>
+          <li><code>main-default</code>: メインが続けて実装する。大量の調査と、会話が自動で要約された後の残りの Task は、担当 AI に任せる。</li>
+          <li><code>subagent-default</code>: 変更が1〜2ファイルで、新しい設計判断がない Task はメインが実装する。残りは Task ごとに新しい担当 AI が実装する。どちらにしたかと理由を、Task の開始前に1行で示す。</li>
+          <li>メインが実装する Task の手順は、2つの差分で同じ文にする。<code>task-brief</code> を実行して brief を読む、設計書の該当部分を読む、<code>implementer-prompt.md</code> の <code>Global Constraints</code>、<code>Shared specification</code>、<code>Your Job</code>、<code>Judgment</code>、<code>Report</code> に従う、報告を <code>.sdd/reports/task-N-report.md</code> に書く、設計書か台帳にない、後の Task に影響する決定は <code>Ruling:</code> として台帳に記録してから完了にする。<code>docs/evaluations/fixtures/subagent-execution/protocol/main-implementer.md</code> を参考にしてよい。</li>
+          <li>完了の条件、証拠、完了の行、Workspace、Branch baseline、Approved documents、Controller stops の節は変えない。</li>
+        </ul>
+        <p><code>sdd-eval run</code> の変更:</p>
+        <ul>
+          <li><code>--execution-mode {current,main-default,subagent-default}</code> を足す。指定がなければ、今の動作、コマンド、<code>meta.json</code> の既存の項目を変えない。</li>
+          <li>指定があるときは、課題を <code>evals/</code> ではなく <code>&lt;modes&gt;/cases/</code> から取り、複製の <code>evals/</code> に置く。<code>--case-name</code> はこの中の名前を選ぶ。<code>--auto-html</code> との併用は拒否する。</li>
+          <li>差分、課題、採点スクリプトは、<code>evals/</code> と同じく今の checkout から取る。pack のほかの部分は指定した revision から取る。</li>
+          <li>複製から <code>docs/evaluations/</code>、<code>tests/</code>、<code>docs/sdd/specs/</code>、<code>docs/sdd/plans/</code> を除く。評価する AI は plugin のフォルダを読めるので、採点スクリプト、見本、ほかの方式、この plan を見せないためである。</li>
+          <li>差分は <code>git apply --check</code> で確かめてから <code>git apply</code> で適用し、対象のファイルが実際に変わったことを確かめる。上の階層に Git のリポジトリがあると、<code>git apply</code> が何もせず成功することがあるためである。適用できなければ、モデルを呼ぶ前に、方式と理由を示して終了コード2で止まる。</li>
+          <li>モデルは別名で指定する。メインは <code>--model opus</code>、担当 AI は環境変数 <code>CLAUDE_CODE_SUBAGENT_MODEL=sonnet</code> と <code>CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1</code>、担当 AI の effort は <code>CLAUDE_CODE_SUBAGENT_EFFORT=high</code> とする。利用者の環境にある同じ名前の値は上書きする。<code>--model</code> を同時に指定したら拒否する。</li>
+          <li><code>claude plugin eval</code> には常に <code>--keep-temp</code> を渡す。作業場所を採点に使うためである。</li>
+        </ul>
+        <p>実行後の採点と記録:</p>
+        <ul>
+          <li><code>result.json</code> の各回の <code>tracePath</code> から操作記録を読み、<code>init</code> の行の <code>cwd</code> を作業場所とする。操作記録と作業場所を <code>.sdd/evals/&lt;名前&gt;/evidence/&lt;課題&gt;/run-&lt;n&gt;/</code> に複製してから、採点スクリプトを動かす。</li>
+          <li>各回を <code>pass</code>、<code>fail</code>、<code>unmeasured</code> に分ける。<code>pass</code> は、採点スクリプトと <code>claude plugin eval</code> の採点の両方が合格した回とする。<code>error</code> がある、採点が省かれた、操作記録か作業場所が読めない、<code>HOST_SUBAGENT_UNAVAILABLE</code> で止まった回は、理由を付けて <code>unmeasured</code> とする。</li>
+          <li><code>.sdd/evals/&lt;名前&gt;/runs.json</code> に、課題、回、判定、理由、不合格の検査名、時間（操作記録の最後の <code>result</code> の <code>duration_ms</code>）、実装の費用（<code>costUsd</code> から <code>judgeCostUsd</code> を引いた額）、AI 採点の費用、担当 AI の起動数、メインと担当 AI が実際に使ったモデル、自動の要約の有無を書く。メインの返答に Opus 以外、担当 AI の返答に Sonnet 以外のモデルがある回は <code>unmeasured</code> とする。担当 AI を1度も起動しなかった回は、メインが Opus なら測定済みとして数える。</li>
+          <li><code>meta.json</code> に、方式、差分の指紋、課題と採点スクリプトの指紋、担当 AI のモデルと effort、環境変数 <code>CLAUDE_CODE_EFFORT_LEVEL</code> の値を足す。</li>
+          <li>終了コードは、全回が <code>pass</code> なら0、<code>fail</code> があれば1、<code>unmeasured</code> か打ち切りがあれば2とする。</li>
+        </ul>
+        <p>自動テストは、<code>tests/test_sdd_eval.py</code> の偽の <code>claude</code> と同じ方法で、モデルを呼ばずに行う。</p>
+        <h3 id="verification-2" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-01</code>: 偽の <code>claude</code> で3方式をそれぞれ実行し、複製の3つの <code>SKILL.md</code> が方式ごとの差分どおりで、元の checkout のファイルの指紋が前後で同じことを確かめる。差分が合わない revision、変わらない適用、知らない方式では、偽の <code>claude</code> の <code>plugin eval</code> の呼び出しが0回で、方式と理由が表示され、終了コードが2であることを確かめる。元のファイルが変わるか、呼び出しがあれば不合格。pytest の出力を残す。</li>
+          <li><code>AC-02</code>: 偽の結果と操作記録から作られた <code>meta.json</code> と <code>runs.json</code> に、方式、解決した revision、メインと担当 AI のモデル、回数、Claude Code の版が入ることを確かめる。項目が1つでも欠けるか、担当 AI が別のモデルの回が <code>unmeasured</code> にならないか、担当 AI を起動しなかった回が <code>unmeasured</code> になれば不合格。pytest の出力を残す。</li>
+          <li><code>AC-04</code>: 差分を適用した2つの <code>SKILL.md</code> と元を比べ、完了の条件（Loop の5から7）、Approved documents、Workspace、Branch baseline、Controller stops の文が一字一句同じことをテストで確かめる。偽の <code>claude</code> に渡った環境変数とモデルの指定が3方式で同じことも確かめる。違いがあれば不合格。2つの差分の全文と pytest の出力を報告に残す。</li>
+          <li><code>AC-06</code>: 複製に <code>docs/evaluations/</code>、<code>tests/</code>、<code>docs/sdd/specs/</code>、<code>docs/sdd/plans/</code>、採点スクリプト、方式の差分がないことを、偽の <code>claude</code> が受け取った複製のファイル一覧で確かめる。1つでもあれば不合格。正しい見本と誤り入りの見本を作業場所にした偽の結果が、<code>runs.json</code> でそれぞれ <code>pass</code> と <code>fail</code> になることも確かめる。</li>
+          <li><code>AC-07</code>: <code>--execution-mode</code> なしの <code>--dry-run</code> の出力と、複製の <code>evals/</code> の一覧が変更前と同じで、新しい課題の名前を含まないことを確かめる。既存の <code>tests/test_sdd_eval.py</code> を書き換えずに通す。pytest の出力を残す。</li>
+          <li><code>AC-15</code>: 差分を適用した後の <code>SKILL.md</code> に、Cursor の行が元のまま残り、メインの実装を許す文が Claude Code に限られていることをテストで確かめる。Claude Code 以外でもメインの実装を許す文があれば不合格。pytest の出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="4" aria-labelledby="task-4-compare-modes">
+        <h2 id="task-4-compare-modes" lang="en">Task 4: Compare modes</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「評価の仕組み」「選び方」「エラーの扱い」。Task 3 の <code>meta.json</code> と <code>runs.json</code> を使う。</p>
+        <p><strong>Deliverable:</strong> <code>sdd-eval compare-modes &lt;名前&gt; &lt;名前&gt;...</code>、既存の <code>compare</code> の拒否、<code>tests/test_execution_modes.py</code> の追加、<code>docs/evaluations/eval-foundation.md</code> の手順。</p>
+        <ul>
+          <li>今の方式の結果が1つと、ほかの方式の結果が1つ以上あることを求める。課題ごと、方式ごとに、合格回数、未測定の数、時間と費用の中央値と最小〜最大、担当 AI の起動数を並べる。全課題の合計も示す。見出しは「方式の比較」とし、「変更前後」「悪化の疑い」とは書かない。</li>
+          <li>revision、課題の集まり、課題と採点の指紋、使われたメインと担当 AI のモデル、effort、回数、Claude Code の版が1つでも違えば、違う項目と両方の値を示して終了コード2で止まる。どれかの結果が <code>partial</code> でも同じとする。担当 AI を起動しなかった回は、指定した担当 AI のモデルで比べる。</li>
+          <li>課題ごとの合格回数が今の方式より少ない方式は「候補外」とし、課題名を示す。未測定の回がある方式は「候補外（未測定）」とする。今の方式に未測定がある課題は、比べられないと表示する。今の方式が全回不合格の課題は、課題か採点の不備を疑うように表示する。</li>
+          <li>時間と費用は、今の方式との最小〜最大の範囲が重なれば「差は不明」とし、重ならないときだけ増減を示す。おすすめや順位は出さない。</li>
+          <li>未測定の課題だけをやり直した結果は、同じ方式の2つめの名前として渡せる。前の結果に未測定の回がある課題だけを、後の結果で置き換え、置き換えたことを表示する。未測定の回がない課題の置き換えは拒否する。都合のよい結果を選べないようにするためである。</li>
+          <li>既存の <code>compare</code> は、どちらかの <code>meta.json</code> に方式があれば拒否し、<code>compare-modes</code> を案内する。</li>
+        </ul>
+        <h3 id="verification-3" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-03</code>: 保存した形の偽の結果で、課題ごとの合格回数、時間、費用が正しく並ぶことを、計算済みの値と照らす。revision、課題、指紋、モデル、effort、回数、版、<code>partial</code> を1つずつ変え、どれも終了コード2で、違う項目名が表示されることを確かめる。1つでも比較が通るか、<code>compare</code> が方式の結果を受け付ければ不合格。pytest の出力を残す。</li>
+          <li><code>AC-12</code>: 1課題だけ1回少ない方式が「候補外」になること、未測定が1回ある方式が候補にならないこと、範囲が重なる時間と費用が「差は不明」、重ならないものに増減が出ることを確かめる。未測定のない課題の置き換えが拒否されることも確かめる。どれかが外れれば不合格。pytest の出力を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="5" aria-labelledby="task-5-prepare-the-independent-check">
+        <h2 id="task-5-prepare-the-independent-check" lang="en">Task 5: Prepare the independent check</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「別の AI による確認」。Task 1 と Task 2 の見本を使う。</p>
+        <p><strong>Deliverable:</strong> <code>&lt;modes&gt;/review-trial.py</code>、確認の依頼文、<code>tests/test_review_trial.py</code>。</p>
+        <ul>
+          <li><code>review-trial.py --case &lt;課題&gt; --repo &lt;完成品&gt; --output &lt;フォルダ&gt; --max-cost-usd &lt;額&gt;</code> が、完成品を中立な名前の一時フォルダに複製し、<code>claude -p</code> を1回だけ起動する。モデルは Sonnet の別名、effort は <code>high</code> とする。</li>
+          <li>道具は <code>Read</code>、<code>Glob</code>、<code>Grep</code> だけにする。起動の隔離には <code>scripts/sddlib/html_worker.py</code> と同じ <code>--safe-mode</code>、<code>--strict-mcp-config</code>、<code>--no-session-persistence</code> を使い、費用は <code>--max-budget-usd</code> で制限する。</li>
+          <li>依頼文では、設計書と plan のパスを示し、設計書の条件を満たさない点だけを、条件、ファイル、理由の組で返すように頼む。返答は JSON の形を指定する。採点の結果、見本であること、誤りの有無や数は書かない。</li>
+          <li>完成品の前後の指紋、返答、時間、費用、使ったモデル、操作記録を保存する。指紋が変わったら失敗とする。返答が読めない場合や上限に達した場合は、未測定として理由を書く。</li>
+          <li>複製に、正解や採点に関するファイルがあれば、モデルを呼ぶ前に止まる。</li>
+          <li>確認に使う誤り入りの見本は4つとする。<code>short-plan</code> の同時刻の並び、<code>long-plan</code> の書き出しの区切り、偶数への丸め、<code>legacy.py</code> の変更。どれも、完成品だけから見つけられる誤りである。</li>
+        </ul>
+        <h3 id="verification-4" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-11</code>: 偽の <code>claude</code> で、起動が1回だけで、道具が3つの読み取りだけ、標準入力と複製に正解、見本の名前、採点の結果がないことを確かめる。完成品を書き換える偽の <code>claude</code> では失敗し、読めない返答では未測定になり、時間と費用が保存されることを確かめる。どれかが外れれば不合格。4つの見本が Task 1 と Task 2 の採点で不合格になることも確かめる。pytest の出力を残す。</li>
+          <li><code>AC-18</code>: <code>python3 -m pytest -q</code> を全件実行し、すべて通ることを確かめる。<code>tests/</code> の新しいテストが使う <code>claude</code> が偽物だけであることを、<code>PATH</code> の <code>claude</code> を失敗するものに替えた実行でも通ることで確かめる。失敗か、本物の呼び出しがあれば不合格。コマンド、件数、出力の末尾を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="6" aria-labelledby="task-6-probe-the-evaluation-environment-and-run-the-trial">
+        <h2 id="task-6-probe-the-evaluation-environment-and-run-the-trial" lang="en">Task 6: Probe the evaluation environment and run the trial</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「評価の進め方」の1と「評価の仕組み」。Task 1 から Task 5 がコミット済みであること。</p>
+        <p><strong>Deliverable:</strong> <code>&lt;modes&gt;/probe/</code>、<code>docs/evaluations/execution-modes.md</code> の「依頼」「環境の確認」「試し」、必要な直しとそのテスト。</p>
+        <p>モデルを呼ぶ実行が2種類ある。それぞれについて、controller が人に見積もりと根拠を示し、上限額と依頼をもらう。依頼がなければ <code>NEEDS_CONTEXT</code> を返し、別の方法で代えない。依頼の文、上限額、対象を <code>execution-modes.md</code> に書いてコミットしてから実行する。</p>
+        <p><strong>1. 環境の確認。</strong> 本物の課題より先に、小さな課題 <code>probe</code> を今の方式で1回実行する。過去の評価では、<code>Bash</code> の sandbox の中で <code>.git</code> に書けず、コミットに失敗した（<code>docs/evaluations/html-auto-authoring.md</code> の「評価の環境」）。この課題はコミットが必要なので、先に確かめる。</p>
+        <ul>
+          <li><code>bubblewrap</code> と <code>socat</code> がなければ、<code>apt-get install -y bubblewrap socat</code> で入れる。このクラウド環境では、設計中に入れて <code>bwrap</code> が動くことを確かめたが、新しいコンテナには残らない。</li>
+          <li><code>probe</code> は <code>sdd-execute</code> を使わない。メインが1ファイルを作ってコミットし、担当 AI を1つ起動して別の1ファイルを作らせ、コミットさせる。<code>&lt;modes&gt;/probe/</code> に置き、<code>--case-name probe</code> を明示したときだけ使える。<code>--case-name</code> を省いた本番の課題には入れない。</li>
+          <li>確かめること: メインと担当 AI の両方がコミットできる、メインが Opus で担当 AI が Sonnet、<code>tracePath</code> と作業場所が残る、<code>result</code> の <code>duration_ms</code> が担当 AI の待ち時間を含む、費用の照合ができる。</li>
+          <li>費用の照合: 操作記録の <code>modelUsage</code> に Opus と Sonnet の両方があり、その費用の合計が <code>total_cost_usd</code> と一致し、<code>costUsd - judgeCostUsd</code> とも一致すること。表示の丸めを超える差があれば、一致としない。</li>
+          <li>コミットできない場合は、課題の準備スクリプトで、Git の保存場所を作業場所の中の別のフォルダに置く方法（<code>git init --separate-git-dir</code>）を試してよい。sandbox を切る、権限を広げる、コミットの検査を外すことはしない。直した後の実行には、残りの上限額で足りる場合を除き、新しい依頼が要る。それでもできなければ <code>BLOCKED</code> として人に報告する。</li>
+        </ul>
+        <p><strong>2. 試し。</strong> 環境の確認がすべて通ってから、<code>long-plan</code> を3方式で各1回実行する。</p>
+        <ul>
+          <li>実行の前に、作業ツリーがきれいで、<code>HEAD</code> が記録した revision と同じことを確かめる。3方式とも同じ revision を <code>--revision</code> で指定する。</li>
+          <li>名前は <code>modes-trial-&lt;方式&gt;</code> とし、<code>--runs 1</code> を付ける。上限額は3回に分け、合計が依頼の額を超えないようにする。</li>
+          <li>不合格と未測定の回は、操作記録を読んで原因を確かめる。課題か採点に不備があれば直し、Task 1 と Task 2 のテストを足す。方式の指示を、合格させるために変えない。直した後にもう一度試すかは、見積もりを示して人に聞く。</li>
+          <li>方式ごとの時間、費用、ターン数、担当 AI の起動数、自動の要約の有無を記録する。方式 B で、メインと担当 AI のどちらが実装したかを Task ごとに書く。</li>
+        </ul>
+        <h3 id="verification-5" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-08</code>: <code>execution-modes.md</code> に、<code>long-plan</code> の3方式の各1回の時間と費用があり、<code>runs.json</code> と一致することを使い捨てのスクリプトで確かめる。4回の操作記録（環境の確認と試し）について、<code>modelUsage</code> の合計、<code>total_cost_usd</code>、<code>costUsd - judgeCostUsd</code> を並べ、担当 AI を起動した回に Sonnet の費用が含まれることを示す。一致しなければ不合格とし、Task 7 に進まない。スクリプトの出力を証拠の場所に残す。</li>
+          <li><code>AC-04</code>: 4回の操作記録で、メインの返答のモデルがすべて Opus、担当 AI の返答のモデルがすべて Sonnet であることを確かめる。担当 AI の起動が0回の回は「起動なし」と書く。別のモデルが1件でもあれば不合格。モデル別の行数を記録に残す。</li>
+          <li><code>AC-06</code>: 4回の操作記録の道具の入力に、採点スクリプト、見本、元の checkout のパスがないことを検索で確かめる。1件でもあれば、その回を未測定として原因を報告する。検索のコマンドと件数を残す。</li>
+          <li><code>AC-09</code>: 実行ごとに、依頼と上限額を書いたコミットの時刻が <code>meta.json</code> の <code>startedAt</code> より前で、<code>maxCostUsd</code> の合計が依頼の額以下であることを確かめる。後から書いた記録しかなければ不合格。コミットと時刻の一覧を記録に残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="7" aria-labelledby="task-7-run-the-production-comparison">
+        <h2 id="task-7-run-the-production-comparison" lang="en">Task 7: Run the production comparison</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「評価の進め方」の2と3、「選び方」。Task 6 の環境の確認、費用の照合、試しが終わっていること。</p>
+        <p><strong>Deliverable:</strong> <code>docs/evaluations/execution-modes.md</code> の「本番の見積もりと依頼」「本番の結果」。</p>
+        <ol>
+          <li>試しの実績から、27回と、Task 8 の別の AI による確認の見積もりを出す。<code>short-plan</code> と <code>stop-plan</code> は試していないので、見積もりの根拠と不確かさを書く。controller が人に示し、上限額を聞く。依頼がなければ <code>NEEDS_CONTEXT</code> を返す。</li>
+          <li>依頼を記録してコミットする。</li>
+          <li>3方式を同じ revision、同じ Claude Code の版、<code>--runs 3</code>、同時実行数1で実行する。名前は <code>modes-&lt;方式&gt;</code> とする。課題は3つすべてとする。上限額は3つに分け、合計が依頼の額を超えないようにする。</li>
+          <li>実行中に課題、採点、方式の差分を変えない。変える必要が見つかったら、止めて人に報告する。</li>
+          <li><code>sdd-eval compare-modes</code> を実行し、出力をそのまま記録する。</li>
+          <li>不合格と未測定の回は、すべて操作記録から原因を確かめ、根拠の行とともに書く。合格の回も、方式ごとに1回以上は完成品と台帳を読み、採点と一致するかを書く。</li>
+          <li>今の方式が 0/3 の課題があれば、優劣の根拠に使わず、課題か採点の不備を調べて人に報告する。</li>
+          <li>未測定の回があれば、やり直しの見積もりを人に示す。追加の上限額がなければ、その方式を候補に入れない。</li>
+        </ol>
+        <p><code>.sdd/evals/</code> は Git に入らない。記録には、証拠の場所、結果のファイルの指紋、読み取った値を書く。このコンテナが終わると証拠が消えることも書く。</p>
+        <h3 id="verification-6" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-10</code>: <code>runs.json</code> から、方式と課題の9つの組にそれぞれ3回、計27回の記録があることを使い捨てのスクリプトで数える。<code>execution-modes.md</code> の全回の表にある合否、時間、費用、担当 AI の起動数、未測定の理由と照らし、1つでも欠けるか違えば不合格。スクリプトの出力を残す。</li>
+          <li><code>AC-04</code>: 27回の操作記録でモデルを調べ、メインが Opus、担当 AI が Sonnet であることを確かめる。違う回が <code>pass</code> か <code>fail</code> に数えられていれば不合格。回ごとの結果を残す。</li>
+          <li><code>AC-06</code>: 27回の操作記録の道具の入力を検索し、採点スクリプト、見本、元の checkout のパスが0件であることを確かめる。該当した回が <code>unmeasured</code> になっていなければ不合格。検索のコマンドと件数を残す。</li>
+          <li><code>AC-09</code>: 依頼のコミットの時刻が3つの <code>startedAt</code> より前で、<code>maxCostUsd</code> の合計が依頼の額以下であることを確かめる。やり直しにも別の依頼があることを確かめる。欠ければ不合格。一覧を記録に残す。</li>
+          <li><code>AC-12</code>: <code>compare-modes</code> の出力と記録の表を照らし、合格回数が今の方式より1つの課題でも少ない案が「候補外」と書かれ、範囲が重なる時間と費用が「差は不明」と書かれていることを確かめる。候補外の案をすすめる文があれば不合格。出力の全文を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="8" aria-labelledby="task-8-run-the-independent-check-and-record-the-humans-choice">
+        <h2 id="task-8-run-the-independent-check-and-record-the-humans-choice" lang="en">Task 8: Run the independent check and record the human's choice</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「別の AI による確認」「選び方」「未決事項」。Task 5 のスクリプトと、Task 7 の方式 A の完成品を使う。</p>
+        <p><strong>Deliverable:</strong> <code>docs/evaluations/execution-modes.md</code> の「別の AI による確認」「この比較から言えないこと」「人の選択」。</p>
+        <ol>
+          <li>Task 7 で人が示した上限額と依頼がこの確認を含むかを確かめる。含まなければ、見積もりを示して新しい依頼をもらい、実行の前に記録してコミットする。依頼がなければ <code>NEEDS_CONTEXT</code> を返す。</li>
+          <li>方式 A の <code>short-plan</code> と <code>long-plan</code> の完成品（最大6つ。未測定の回は除き、不合格の完成品は含める）と、Task 5 の誤り入りの見本4つを、各1回確かめさせる。</li>
+          <li>返された指摘を、採点の結果と見本の誤りの一覧に照らし、「見つけた誤り」「見落とした誤り」「誤った指摘」に分ける。指摘の原文と、分けた理由を書く。正解の一覧にない指摘が正しいと分かった場合は、誤った指摘に数えず、採点の漏れとして人に報告する。</li>
+          <li>1回あたりの時間と費用を書く。この結果は、方式の合格回数に含めない。</li>
+          <li>「この比較から言えないこと」を書く。会話が自動で要約された後の切り替えが起きたかどうか、起きなければ確かめていないこと、課題が小さく各3回であること、Python の小さなリポジトリだけであること、OpenCode と Cursor では比べていないことを含める。</li>
+          <li>controller が、候補の案の時間、費用、品質を並べて人に示し、2つを聞く。採用する方式（今の方式を続けることを含む）と、別の AI による確認を入れるかどうか。おすすめの順位は付けない。</li>
+          <li>人の選択と理由を、人の言葉で記録する。返事がなければ、この Task を完了にしない。Task の形式の変更が必要と分かった場合は、変えずに、ロードマップの Spec 5 の再開を提案する。</li>
+        </ol>
+        <h3 id="verification-7" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-11</code>: 保存した返答と <code>execution-modes.md</code> を照らし、10件（除いた完成品があればその数を引く）すべてに、3つの分類の件数、時間、費用があることを確かめる。前後の指紋が同じで、操作記録に使われた道具が <code>Read</code>、<code>Glob</code>、<code>Grep</code> だけで、正解のファイルを読んでいないことを確かめる。1件でも外れれば不合格。照合の出力を残す。</li>
+          <li><code>AC-09</code>: 確認の依頼と上限額の記録が、最初の確認の開始より前にコミットされ、費用の合計が上限額以下であることを確かめる。満たさなければ不合格。時刻の一覧を残す。</li>
+          <li><code>AC-13</code>: 記録に、採用する方式、別の AI による確認の有無、それぞれの理由が、人の返答の引用としてあることを確かめる。<code>git diff --stat &lt;Task 1 の BASE&gt;..HEAD -- skills</code> が空でなければ不合格。出力を残す。</li>
+          <li><code>AC-17</code>: 「この比較から言えないこと」に、要約後の切り替えを確かめたかどうかがあり、全回の <code>runs.json</code> の自動の要約の有無と一致することを確かめる。起きていないのに確かめたと書いていれば不合格。該当の値を残す。</li>
+        </ul>
+      </article>
+
+      <article data-task-number="9" aria-labelledby="task-9-reflect-the-chosen-mode">
+        <h2 id="task-9-reflect-the-chosen-mode" lang="en">Task 9: Reflect the chosen mode</h2>
+        <p><strong>Spec and dependencies:</strong> 設計書の「選ばれた進め方の反映」「後の作業と共有する契約」。Task 8 の人の選択と、Task 3 の差分を使う。</p>
+        <p><strong>Deliverable:</strong> 人の選択に応じた変更と、ロードマップの Markdown と HTML の更新。</p>
+        <ul>
+          <li><strong>今の方式を続ける場合:</strong> <code>skills/</code>、<code>README.md</code> の方式の説明を変えない。理由は Task 8 の記録にある。</li>
+          <li><strong>方式 A か B を採用する場合:</strong> 評価した差分を <code>git apply</code> でそのまま適用する。3つの <code>SKILL.md</code> に、評価していない言い換えを加えない。<code>README.md</code> の <code>sdd-execute</code> の説明と、<code>tests/test_skill_structure.py</code> を合わせる。</li>
+          <li><strong>別の AI による確認を採用する場合:</strong> Claude Code で、全 Task の完了後に、実装をしていない新しい AI に1回だけ確かめさせる手順を <code>sdd-execute</code> に足す。依頼の内容は Task 5 で試したものと同じ意味にし、完成品を変えさせない。モデル名は書かない。<code>requesting-code-review</code> と人が頼むレビューの扱いは変えない。採用しない場合は何も足さない。</li>
+          <li>どの場合も、ロードマップの Spec 6 の状態、次の作業、未決事項の表を更新する。HTML は別の操作で直し、<code>python3 scripts/html-docs check --paths</code> で組を検査する。承認済みの設計書とこの plan は変えない。</li>
+          <li>比較の道具と課題は残す。<code>&lt;modes&gt;</code> の差分は、採用後の <code>skills/</code> には適用できなくなるため、評価した revision を指定して使うことを <code>docs/evaluations/eval-foundation.md</code> に書く。</li>
+        </ul>
+        <h3 id="verification-8" lang="en">Verification</h3>
+        <ul>
+          <li><code>AC-14</code>: 方式 A か B を採用した場合は、評価した revision に差分を適用した3つの <code>SKILL.md</code> と、変更後のファイルを <code>diff</code> で比べる。違いが、採用した別の AI による確認の手順だけなら合格。<code>README.md</code>、<code>skills/sdd/SKILL.md</code>、<code>skills/sdd-goal/SKILL.md</code> を読み、「Claude Code では必ず Task ごとに担当 AI」や「メインで実装しない」という矛盾した文がないことも確かめる。今の方式を続ける場合は、<code>git diff &lt;Task 1 の BASE&gt; -- skills README.md</code> に方式の変更がないことを確かめる。出力を残す。</li>
+          <li><code>AC-15</code>: <code>tests/test_skill_structure.py</code> に、Cursor と OpenCode が Task ごとに新しい担当 AI で実装することと、メインの実装が Claude Code に限られることを確かめるテストを置く。<code>git diff</code> で OpenCode と Cursor の adapter に変更がないことも確かめる。限定が外れれば不合格。pytest の出力を残す。</li>
+          <li><code>AC-16</code>: 完了の行、Task ごとの BASE と HEAD、報告の場所、Approved documents、Controller stops の文が、変更の前後で同じことをテストで確かめる。<code>scripts/</code> の台帳と PR 作成の既存のテストも通す。違いがあれば不合格。pytest の出力を残す。</li>
+          <li><code>AC-18</code>: 最後の変更の後に <code>python3 -m pytest -q</code> を全件実行し、すべて通ることを確かめる。失敗があるか、モデルを呼べば不合格。コマンド、件数、出力の末尾、対象のコミットを残す。</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

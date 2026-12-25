@@ -6,10 +6,20 @@ Contract (docs/sdd/specs/2026-12-02-skill-restructure-design.md):
 - sdd-design keeps its approval and saving gates as headings in SKILL.md.
 
 The interview-alignment contract also keeps the new interview rules inline.
+
+Who implements plan Tasks, and the independent check
+(docs/sdd/specs/2026-12-25-execution-mode-comparison-design.md): the adopted text is
+the evaluated one, applies to Claude Code only, and leaves the records and stops alone.
 """
 
 from pathlib import Path
 import re
+import shutil
+
+import pytest
+
+from gitutil import git, init_repo
+from sddlib.ledger import extract_baseline, extract_plan, parse_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 SDD_DESIGN_SKILL = ROOT / "skills" / "sdd-design" / "SKILL.md"
@@ -599,3 +609,204 @@ def test_readme_states_the_cost_of_auto_authoring_and_the_limits_of_its_check():
     )
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "There is no automatic HTML generation" not in readme
+
+
+# -- who implements plan Tasks, and the independent check ----------------------------
+
+MODES_DIR = ROOT / "docs" / "evaluations" / "fixtures" / "execution-modes"
+# The three skills as evaluated, before the adoption. test_execution_modes.py checks them
+# against the patches.
+EVALUATED = MODES_DIR / "base"
+EXECUTE = "skills/sdd-execute/SKILL.md"
+MODE_SKILLS = (EXECUTE, "skills/sdd-goal/SKILL.md", "skills/sdd/SKILL.md")
+MAIN_SESSION = "## Implementing in the main session (Claude Code only)"
+CHECK = "## Independent check (Claude Code only)"
+CHECK_PROMPT = "skills/sdd-execute/independent-check-prompt.md"
+# The only text that the independent check adds outside its own section.
+CHECK_MENTIONS = {
+    "": " The one check that runs without being asked is the Independent check below, on "
+        "Claude Code only; it is not a review gate.",
+    "## Close": ", and on Claude Code after the Independent check",
+}
+CHECK_IS_NOT_A_REVIEWER = "; the Independent check is not one"
+
+
+def read_pack(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def sections_of(text):
+    """The text before the first ``##`` under "", then each section by its heading line."""
+    parts = re.split(r"(?m)^(?=## )", text)
+    return {"": parts[0], **{part.partition("\n")[0]: part for part in parts[1:]}}
+
+
+@pytest.fixture
+def evaluated_main_default(tmp_path):
+    """The evaluated skills with the evaluated main-default patch applied."""
+    shutil.copytree(EVALUATED / "skills", tmp_path / "skills")
+    init_repo(tmp_path)
+    git(tmp_path, "apply", str(MODES_DIR / "modes" / "main-default.patch"))
+    return {name: (tmp_path / name).read_text(encoding="utf-8") for name in MODE_SKILLS}
+
+
+# The one sentence outside the independent check that the evaluation did not cover.
+# The human agreed to it after the check found the rule missing for subagents.
+SUBAGENT_DECISIONS = (
+    " Before marking a Task that a subagent implemented complete, record its decisions in the ledger as in step 5 of Implementing in the main session."
+)
+
+
+def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
+    evaluated_main_default,
+):
+    for name in MODE_SKILLS[1:]:
+        assert read_pack(name) == evaluated_main_default[name], name
+    adopted = sections_of(read_pack(EXECUTE))
+    assert adopted.pop(CHECK)
+    for heading, mention in CHECK_MENTIONS.items():
+        assert adopted[heading].count(mention) == 1, heading
+        adopted[heading] = adopted[heading].replace(mention, "")
+    adopted["## Close"] = adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "")
+    assert adopted["## Host"].count(SUBAGENT_DECISIONS) == 1
+    adopted["## Host"] = adopted["## Host"].replace(SUBAGENT_DECISIONS, "")
+    assert "".join(adopted.values()) == evaluated_main_default[EXECUTE]
+
+
+def unscoped_main_session_lines(text, before):
+    """Lines added since *before* that let the main session implement a plan Task without
+    naming Claude Code. What a Claude Code bullet or section holds is scoped by its place."""
+    text = "".join(
+        body for heading, body in sections_of(text).items()
+        if not heading.endswith("(Claude Code only)")
+    )
+    text = re.sub(r"(?m)^- Claude Code:.*\n(?:  .*\n)*", "", text)
+    old = before.splitlines()
+    return [
+        line for line in text.splitlines()
+        if line not in old and "Claude Code" not in line
+        and re.search(r"main session|The exception", line)
+    ]
+
+
+def test_only_claude_code_implements_in_the_main_session():
+    execute = read_pack(EXECUTE)
+    host = sections_of(execute)["## Host"]
+    assert "- Cursor: Task tool, fresh subagent, no inherited chat.\n" in host
+    assert (
+        "On hosts other than Claude Code, every Task requires a subagent and the controller "
+        "session does not implement." in host
+    )
+    assert "When a subagent implements it, which on other hosts is every Task" in execute
+    assert MAIN_SESSION in sections_of(execute)
+    for name in MODE_SKILLS:
+        before = (EVALUATED / name).read_text(encoding="utf-8")
+        assert unscoped_main_session_lines(read_pack(name), before) == [], name
+    assert_phrases(
+        read_pack("README.md"),
+        "## Pipeline",
+        "On Claude Code the main session implements the Tasks itself",
+        "On Cursor and OpenCode it dispatches one isolated subagent per plan Task.",
+        "Cursor and OpenCode do not run this check.",
+        path="README.md",
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "scoped", "unscoped"),
+    [
+        (EXECUTE, MAIN_SESSION, "## Implementing in the main session"),
+        (EXECUTE, "- Claude Code: the main session", "- Every host: the main session"),
+        (MODE_SKILLS[1], "The exception is Claude Code running", "The exception is running"),
+        (MODE_SKILLS[2], "Claude Code its main session", "every host its main session"),
+    ],
+)
+def test_a_lost_limit_to_claude_code_is_found(name, scoped, unscoped):
+    text = read_pack(name)
+    assert text.count(scoped) == 1
+    before = (EVALUATED / name).read_text(encoding="utf-8")
+    assert unscoped_main_session_lines(text.replace(scoped, unscoped), before)
+
+
+def test_the_records_and_the_stops_did_not_change():
+    before = sections_of((EVALUATED / EXECUTE).read_text(encoding="utf-8"))
+    after = sections_of(read_pack(EXECUTE))
+    for heading in ("## Preconditions", "## Approved documents", "## Workspace",
+                    "## Branch baseline", "## Controller stops"):
+        assert after[heading] == before[heading], heading
+
+    def steps(loop):
+        return re.split(r"(?m)^(?=\d\. )", loop)
+
+    old, new = steps(before["## Loop"]), steps(after["## Loop"])
+    assert [i for i, (a, b) in enumerate(zip(old, new, strict=True)) if a != b] == [3]
+    for kept in ("`Task N: complete (commits <base7>..<head7>)`", "Do not dispatch a reviewer."):
+        assert kept in after["## Loop"], kept
+    assert "`[REPORT_FILE]` (`.sdd/reports/task-N-report.md`)" in new[3]
+
+
+def test_the_independent_check_runs_once_after_all_tasks_and_before_finish():
+    execute = read_pack(EXECUTE)
+    headings = list(sections_of(execute))
+    assert headings.index("## Loop") < headings.index(CHECK) < headings.index("## Close")
+    assert headings[-1] == "## Close"
+    assert_phrases(
+        sections_of(execute)[CHECK],
+        CHECK,
+        "When every Task in the plan has its completion line, and before sdd-finish",
+        "a new subagent that implemented none of this plan",
+        "Do this once per plan. On other hosts, skip this section.",
+        "If one says `done` or `not run`, the check is over",
+        "`git rev-parse HEAD`, `git status --porcelain`, and `git hash-object .sdd/progress.md`",
+        "Run the three commands again. If any output differs, tell the human",
+        "Judge each finding yourself against the approved spec and the code",
+        "would change the approved spec or plan:** do not fix it. Ask the human",
+        "Do not rewrite a completion line",
+        "Tell the human every finding and what you did about it.",
+        "Do not run a second check, even after fixes.",
+        "tell the human that nobody has independently checked the finished work",
+        "does not replace a review the human asks for (requesting-code-review)",
+        path=EXECUTE,
+    )
+    assert "Independent check: done, fixes <base7>..<head7>" in read_pack(
+        "skills/sdd-finish/SKILL.md"
+    )
+
+
+def test_the_ledger_lines_of_the_check_are_not_read_as_anything_else():
+    lines = re.findall(r"`(Independent check: [^`]+)`", sections_of(read_pack(EXECUTE))[CHECK])
+    assert len(lines) == 4, lines
+    for line in lines:
+        written = re.sub(r"<(?:base7|head7)>", "abc1234", line).replace("<n>", "2") + "\n"
+        assert parse_ledger(written) == []
+        assert extract_plan(written) is None and extract_baseline(written) is None
+
+
+def test_the_check_prompt_asks_for_what_was_tested():
+    def words(text):
+        return " ".join(text.replace("`", "").split())
+
+    tested = words((MODES_DIR / "review-prompt.md").read_text(encoding="utf-8"))
+    for old, new in (
+        ("is your working directory.", "is your working directory: [WORKDIR]"),
+        ("{spec}", "[SPEC_FILE]"),
+        ("{plan}", "[PLAN_FILE]"),
+        # The trial took the findings as JSON fields; here the reply is text.
+        ("- requirement:", "- Requirement:"),
+        ("- file:", "- File:"),
+        ("- reason:", "- Reason:"),
+        ("return an empty list.", 'reply "No findings".'),
+    ):
+        assert tested.count(old) == 1, old
+        tested = tested.replace(old, new)
+    # The trial offered only these tools; a subagent has to be told.
+    tested += (
+        " Use only tools that read or search files (Read, Glob, Grep); do not run commands."
+    )
+    template = read_pack(CHECK_PROMPT).partition("  prompt: |\n")[2].partition("\n```")[0]
+    assert words(template) == tested
+
+
+def test_the_execute_skill_names_no_model():
+    for name in (EXECUTE, "skills/sdd-execute/implementer-prompt.md", CHECK_PROMPT):
+        assert not re.search(r"(?i)\b(opus|sonnet|haiku|fable)\b", read_pack(name)), name

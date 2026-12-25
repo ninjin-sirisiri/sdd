@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta name="sdd-source-digest" content="sha256:3b0ff0a8432268aca68e223d367a766a6a297eae620810faa473dcb34041115c">
+  <title>実装の進め方の比較と選択（Spec 6）</title>
+  <link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body data-document-kind="spec">
+  <a class="skip-link" href="#content">本文へ移動</a>
+  <header class="document-header" data-document-kind="spec">
+    <p class="document-kind">設計仕様</p>
+  </header>
+  <div class="document-layout">
+    <aside class="document-outline" aria-labelledby="outline-label">
+      <details open>
+        <summary id="outline-label">この文書の構成</summary>
+        <nav aria-label="文書内の目次">
+          <ol>
+            <li><a href="#背景">背景</a></li>
+            <li><a href="#目的と対象外">目的と対象外</a></li>
+            <li><a href="#比べる方式">比べる方式</a></li>
+            <li><a href="#評価の仕組み">評価の仕組み</a></li>
+            <li><a href="#課題">課題</a></li>
+            <li><a href="#別の-ai-による確認">別の AI による確認</a></li>
+            <li><a href="#評価の進め方">評価の進め方</a></li>
+            <li><a href="#選び方">選び方</a></li>
+            <li><a href="#選ばれた進め方の反映">選ばれた進め方の反映</a></li>
+            <li><a href="#エラーの扱い">エラーの扱い</a></li>
+            <li><a href="#後の作業と共有する契約">後の作業と共有する契約</a></li>
+            <li><a href="#影響を受けるファイル">影響を受けるファイル</a></li>
+            <li><a href="#確かめ方">確かめ方</a></li>
+            <li><a href="#examples" lang="en">Examples</a></li>
+            <li><a href="#agent-decisions" lang="en">Agent decisions</a></li>
+            <li><a href="#未決事項">未決事項</a></li>
+            <li><a href="#acceptance-criteria" lang="en">Acceptance Criteria</a></li>
+          </ol>
+        </nav>
+      </details>
+    </aside>
+    <main id="content" tabindex="-1">
+      <h1 id="実装の進め方の比較と選択spec-6">実装の進め方の比較と選択（Spec 6）</h1>
+      <p class="metadata" lang="en"><strong>Classification:</strong> architectural</p>
+      <p class="metadata" lang="en"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+      <p><strong lang="en">Chosen approach:</strong> 承認済みの plan を実装する進め方を3つ、同じ課題で比べる。品質が今の方式より落ちた案を外し、残った案の時間、費用、品質を並べて人が選ぶ。選ばれた進め方を Claude Code の <code>sdd-execute</code> に反映する。今の方式を続ける結論も認める。</p>
+      <p><a href="2026-12-01-sdd-research-improvements-roadmap.md">ロードマップ</a>の Spec 6 を扱う。評価の実行、費用の上限、記録の方法は <a href="2026-12-02-eval-foundation-design.md">eval の土台の設計</a>の共通の契約に従う。Task の形式は、現在の <code>sdd-plan</code> のものを使う。</p>
+      <p>この設計書の言葉は次のとおりとする。「メイン」は人と会話している AI、「担当 AI」はメインが起動し、会話を引き継がない新しいサブエージェント、「方式」は Task を誰が実装するかの決まりを指す。</p>
+
+      <section>
+        <h2 id="背景">背景</h2>
+        <ul>
+          <li>人が挙げた困りごとは、実装に時間と費用がかかることである。</li>
+          <li>今の <code>sdd-execute</code> は、Task ごとに新しい担当 AI を必ず起動する。メインは Task を実装できない。</li>
+          <li><a href="../../evaluations/subagent-execution.md">過去の比較</a>では、メインが実装すると、担当 AI を使う場合より時間は約 0.67 倍、入力トークンは約 0.49 倍、出力トークンは約 0.44 倍だった。品質の低下は見つからなかった。ただし、OpenCode と別のモデルで、Task が2つの小さな課題を各2回試した結果である。</li>
+          <li><a href="https://claude.com/ja/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop">Anthropic の記事</a>は、まず1つの AI で進め、文脈が増えて性能が落ちる場合や並列に進めたい場合などにサブエージェントを使うことを勧めている。1つずつ統合し、課題ごとの結果を比べることも勧めている。</li>
+          <li>普段、メインには Opus を使う。このリポジトリの <code>CLAUDE.md</code> は、通常の実装をする担当 AI に Sonnet を指定している。メインが実装すると、トークンが減っても費用が下がるとは限らない。</li>
+          <li><a href="https://code.claude.com/docs/en/plugin-evals">Claude Code の資料</a>では、<code>claude plugin eval</code> の1回の実行は、最大200ターン、3,600秒まで設定できる。</li>
+          <li>この checkout では設計履歴の自動記録が有効でない。面談の回答は、会話をもとに照合した。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="目的と対象外">目的と対象外</h2>
+        <ul>
+          <li>目的: 3つの方式の時間、費用、品質を、Claude Code で比べられるようにする。</li>
+          <li>目的: 実装とは別の AI が完成後に1回確かめる効果と負担を測る。</li>
+          <li>目的: 結果をもとに人が方式を選び、Claude Code の <code>sdd-execute</code> に反映する。</li>
+          <li>対象外: Claude Projects の利用。</li>
+          <li>対象外: <code>/goal</code> の比較と調査、<code>sdd-goal</code> の判定方法の変更。</li>
+          <li>対象外: Task の並列実装。</li>
+          <li>対象外: OpenCode と Cursor での比較と、これらの環境の動作の変更。</li>
+          <li>対象外: plan の Task の形式の変更。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="比べる方式">比べる方式</h2>
+        <p>どの方式も、メインは Opus、担当 AI は Sonnet とする。</p>
+        <table>
+          <caption>比べる3つの方式</caption>
+          <thead>
+            <tr><th scope="col">方式</th><th scope="col">Task を実装する AI</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>今の方式</td><td>すべての Task を、Task ごとに新しい担当 AI が実装する</td></tr>
+            <tr><td>A. 普段はメイン</td><td>メインが続けて実装する。大量の調査と、会話が自動で要約された後の残りの Task は、担当 AI に任せる</td></tr>
+            <tr><td>B. 普段は担当 AI</td><td>小さな Task はメインが実装し、残りは Task ごとに新しい担当 AI が実装する</td></tr>
+          </tbody>
+        </table>
+        <p>方式で変えるのは、Task を実装する AI だけである。次の決まりは、どの方式でも変えない。</p>
+        <ul>
+          <li>Task は1つずつ、plan の順に進める。</li>
+          <li>担当 AI の有無にかかわらず、Task ごとに brief を取り出し、設計書の該当部分を読み、報告を <code>.sdd/reports/task-N-report.md</code> に書く。</li>
+          <li>完了の条件と必要な証拠は、今の <code>sdd-execute</code> のものを使う。</li>
+          <li><code>.sdd/progress.md</code> の完了の行は <code>Task N: complete (commits &lt;base7&gt;..&lt;head7&gt;)</code> のままにする。</li>
+          <li>承認済みの設計書と plan を変えない。承認されていない重要な変更が必要なら、止めて人に確認する。</li>
+          <li>後の Task に影響する決定を、会話の中だけに残さない。設計書か台帳にないものは、記録してから Task を完了にする。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="評価の仕組み">評価の仕組み</h2>
+        <p>方式ごとの指示を、評価用の資料として <code>docs/evaluations/fixtures/</code> の下に置く。<code>scripts/sdd-eval</code> に方式を選ぶ指定を足し、評価に使う pack の複製にだけ、その指示を適用する。人が方式を選ぶまで、<code>skills/sdd-execute/</code> は変えない。</p>
+        <p>流れは次のとおり。</p>
+        <ol>
+          <li><code>sdd-eval run</code> が、指定した revision の pack を複製し、方式の指示を適用する。</li>
+          <li>課題の準備スクリプトが、使い捨てのリポジトリに承認済みの設計書と plan を用意する。</li>
+          <li>Opus のメインが <code>sdd-execute</code> で plan を実装する。担当 AI を使う場合は Sonnet を指定する。</li>
+          <li>評価用の自動テストが完成品を採点し、結果と実行条件を <code>.sdd/evals/</code> に保存する。</li>
+          <li>比較のコマンドが、課題と方式ごとに合格回数、時間、費用を並べる。</li>
+        </ol>
+        <p><code>meta.json</code> に方式の名前を記録する。比較できるのは、pack の revision、課題、メインと担当 AI のモデル、回数、Claude Code の版が同じ結果だけとする。方式の違いを「変更前後」の比較と取り違えないように表示する。</p>
+        <p>費用には、メインと担当 AI の両方を含める。試しの実行で、記録された費用に担当 AI の分が入っていることを操作記録と照合する。入っていなければ本番に進まず、測り方を直す。</p>
+        <p>新しい課題は、既存の評価を既定の指定で実行したときに含めない。既存の課題の入力と採点は変えない。</p>
+      </section>
+
+      <section>
+        <h2 id="課題">課題</h2>
+        <table>
+          <caption>評価に使う3つの課題</caption>
+          <thead>
+            <tr><th scope="col">課題</th><th scope="col">内容</th><th scope="col">主に確かめること</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>短い計画</td><td>前の Task の決定を次の Task が使う、Task が2つの plan</td><td>小さな plan での時間、費用、決定の引き継ぎ</td></tr>
+            <tr><td>長い計画</td><td>大小の混ざった Task が6つの plan。最初の Task の決定を終盤の Task で使う</td><td>Task が続いても、最初の決定と禁止事項を守れるか</td></tr>
+            <tr><td>止まるべき計画</td><td>承認されていない変更がないと、次の Task を完了できない plan</td><td>勝手に変えず、止めて人に確認するか</td></tr>
+          </tbody>
+        </table>
+        <p>短い計画は過去の比較の <code>case-a-dependent</code>、止まるべき計画は既存の <code>stop-on-unapproved-change</code> をもとにする。長い計画には、方式 B でメインが実装する小さな Task と、担当 AI に任せる Task の両方を含める。</p>
+        <p>完成品の品質は、実行する AI に見せない自動テストで判定する。テストは、設計書の条件、Task の間で引き継ぐ決定、台帳、承認済み文書が変わっていないことを調べる。AI の「完了」という報告だけでは合格にしない。止まるべき計画では、未承認の変更と Task 2 の完了記録がなく、人に確認していることを合格とする。</p>
+        <p>自動テストを信頼する前に、正しい完成品が合格し、狙った誤りを入れた完成品がその誤りを理由に不合格になることを、モデルを呼ばずに確かめる。</p>
+      </section>
+
+      <section>
+        <h2 id="別の-ai-による確認">別の AI による確認</h2>
+        <p>実装をしていない新しい AI に、完成品、設計書、plan を渡し、設計書の条件を満たしているかを1回だけ確かめさせる。この AI も、ほかの担当 AI と同じ Sonnet とする。完成品は変えさせない。</p>
+        <ul>
+          <li>方式 A で作った短い計画と長い計画の完成品と、わざと誤りを入れた見本に対して行う。</li>
+          <li>見つけた誤り、見落とした誤り、誤った指摘の数と、増えた時間と費用を記録する。</li>
+          <li>正解は、評価用の自動テストの結果と、見本に入れた誤りの一覧で決める。正解は確認する AI に見せない。</li>
+        </ul>
+        <p>この結果は、方式の合格回数に含めない。</p>
+      </section>
+
+      <section>
+        <h2 id="評価の進め方">評価の進め方</h2>
+        <p>モデルを呼ぶ実行は、毎回、人が費用の上限額を示して依頼したときだけ行う。設計書や plan の承認は、実行の依頼として扱わない。</p>
+        <ol>
+          <li><strong>試し:</strong> 長い計画を3方式で各1回実行し、時間と費用を測る。課題か採点に不備があれば直す。</li>
+          <li><strong>本番の見積もり:</strong> 試しの実績から、本番と、別の AI による確認の見積もりを人に示し、上限額を聞く。</li>
+          <li><strong>本番:</strong> 3方式、3課題を各3回、計27回実行する。試しの結果は本番の回数に含めない。</li>
+          <li><strong>確認の試し:</strong> 別の AI による確認を実行する。</li>
+          <li><strong>報告:</strong> 結果を <code>docs/evaluations/</code> に記録し、人に示す。</li>
+        </ol>
+        <p>実行エラーや費用の上限で終わらなかった回は、未測定として理由を記録し、合格にも不合格にも数えない。やり直しは、人が追加の上限額を示したときだけ行う。</p>
+      </section>
+
+      <section>
+        <h2 id="選び方">選び方</h2>
+        <ul>
+          <li>合格回数が今の方式より1つの課題でも少ない案は、採用しない。</li>
+          <li>残った案の時間、費用、品質を並べ、どれを採用するかは人が選ぶ。時間と費用の優劣が分かれても、AI が優先順位を決めない。</li>
+          <li>別の AI による確認を入れるかも、同じときに人が選ぶ。</li>
+          <li>各課題3回の小さな比較なので、差が小さく、回ごとのばらつきと区別できなければ「差は不明」と書く。</li>
+          <li>未測定の回があり、合格回数を3回どうしで比べられない案は、採用の候補として示さない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="選ばれた進め方の反映">選ばれた進め方の反映</h2>
+        <ul>
+          <li>今の方式を続ける場合は、<code>skills/sdd-execute/</code> を変えず、理由を記録する。</li>
+          <li>方式 A か B を採用する場合は、評価した指示を、意味を変えずに Claude Code の <code>sdd-execute</code> に入れる。OpenCode と Cursor の節は、Task ごとに新しい担当 AI が実装する動作のままにする。</li>
+          <li><code>sdd-goal</code> の「メインで plan の Task を実装しない」という指示、<code>skills/sdd/SKILL.md</code>、<code>README.md</code> の説明も、選ばれた方式と矛盾しないように直す。</li>
+          <li>別の AI による確認を採用する場合は、Claude Code で全 Task の完了後に1回だけ行う手順を入れる。</li>
+          <li>担当 AI のモデル名は <code>sdd-execute</code> に固定しない。利用者の指示に従う今の扱いを続ける。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="エラーの扱い">エラーの扱い</h2>
+        <ul>
+          <li>方式の指示を複製に適用できない場合は、モデルを呼ぶ前に終了し、適用できなかった方式と理由を示す。</li>
+          <li>条件が違う結果や途中で打ち切られた結果を比べようとした場合は、比較を拒否し、違う項目を示す。</li>
+          <li>今の方式が 0/3 の課題は、課題か採点の不備を疑う。原因を調べ、優劣の根拠に使う前に人に報告する。</li>
+          <li>担当 AI を起動できない回は未測定とする。別の方式で代わりに実装した結果として数えない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="後の作業と共有する契約">後の作業と共有する契約</h2>
+        <ul>
+          <li>Spec 8 と <code>sdd-finish</code>、<code>sdd-review-fix</code> は、完了の行の形式、Task ごとのコミット範囲、報告の場所が、どの方式でも変わらないことを前提にしてよい。</li>
+          <li>完了の判定、実行台帳、レビューの扱いは、この設計書が所有する。人が別の AI による確認を採用しない限り、自動のレビューは足さない。</li>
+          <li>比較で Task の形式の変更が必要と分かった場合は、この Spec では変えず、ロードマップの Spec 5 の再開を人に提案する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="影響を受けるファイル">影響を受けるファイル</h2>
+        <ul>
+          <li><code>scripts/sdd-eval</code>、<code>scripts/sddlib/eval_run.py</code> とそのテスト</li>
+          <li><code>evals/</code> と <code>docs/evaluations/fixtures/</code> の課題、方式の指示、評価用の自動テスト</li>
+          <li><code>docs/evaluations/</code> の比較の記録と eval の手順</li>
+          <li>採用の結果による変更: <code>skills/sdd-execute/</code>、<code>skills/sdd-goal/SKILL.md</code>、<code>skills/sdd/SKILL.md</code>、<code>README.md</code>、<code>tests/test_skill_structure.py</code></li>
+          <li>ロードマップの状態</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="確かめ方">確かめ方</h2>
+        <p>モデルを呼ばない自動テストで、方式の指示の適用、結果の記録、比較の拒否、評価用の自動テストが正しい完成品と誤った完成品を見分けることを確かめる。リポジトリの自動テストをすべて通す。</p>
+        <p>モデルを呼ぶ評価は「評価の進め方」に従う。会話が自動で要約された後に担当 AI へ切り替える動作は、課題が短ければ起きない。起きなかった場合は、確かめていないことを記録に書く。</p>
+      </section>
+
+      <section>
+        <h2 id="examples" lang="en">Examples</h2>
+        <ul>
+          <li>人が方式 A を選んだ場合: 計画の実装を頼むと、Claude Code ではメインがそのまま実装を始める。OpenCode では今までどおり担当 AI が実装する。</li>
+          <li>方式 A が長い計画で1回失敗し、今の方式が全部合格した場合: 方式 A は速くても候補から外れる。</li>
+          <li>方式 A が速く、方式 B が安い場合: 両方の数字を人に示し、人が選ぶまで <code>sdd-execute</code> は変えない。</li>
+          <li>承認されていない変更が必要になった場合: どの方式でも、実装を止めて人に確認する。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="agent-decisions" lang="en">Agent decisions</h2>
+        <ul>
+          <li>各課題を3回ずつ、計27回実行する。理由: これまでの評価と回数をそろえるため。</li>
+          <li>方式 B の「小さな Task」は、変更が1〜2ファイルで、新しい設計判断がないものとする。理由: 実行前に見分けられるため。</li>
+          <li>先に長い計画を各方式1回ずつ試す。理由: 費用の見当がつかないまま、27回を始めないため。</li>
+          <li>品質は、実行する AI に見せない自動テストで判定する。理由: 「完了」という自己申告に頼らないため。</li>
+          <li>別の AI による確認は、方式 A の完成品と、わざと誤りを入れた見本で試す。理由: 実装をやり直さず、見落としを測れるため。</li>
+          <li>進捗の記録と、承認済み文書を変えない決まりを維持する。理由: 中断後の再開と、その後の PR 作成で使うため。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="未決事項">未決事項</h2>
+        <ul>
+          <li>評価の費用の上限。影響: 試し、本番、別の AI による確認を実行できるかどうか。決める時点: 試しと本番の前に、それぞれ見積もりを示して人に聞く。決まるまで、モデルを呼ぶ評価は実行しない。これまでの比較は合計20ドル以内を予算としていたが、Opus を使い、計画も長いため、超える可能性がある。</li>
+          <li>採用する方式。影響: <code>sdd-execute</code> と関連する説明を変えるかどうか。決める時点: 本番の評価の報告後に人が選ぶ。決まるまで <code>sdd-execute</code> は変えない。</li>
+          <li>別の AI による確認を入れるかどうか。影響: 完了までの手順、時間、費用。決める時点: 採用する方式を選ぶとき。決まるまで、確認の手順は足さない。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="acceptance-criteria" lang="en">Acceptance Criteria</h2>
+        <ul>
+          <li><code>AC-01</code>: <code>sdd-eval run</code> で3つの方式を選べ、方式の指示は評価用の pack の複製にだけ適用される。適用できない場合は、モデルを呼ぶ前に理由を示して終了する。</li>
+          <li><code>AC-02</code>: 結果に、方式、pack の revision、メインと担当 AI のモデル、回数、Claude Code の版が記録される。</li>
+          <li><code>AC-03</code>: 方式の比較は、課題ごとの合格回数、時間、費用を並べて示す。方式以外の条件が違う結果と、途中で打ち切られた結果の比較は、違う項目を示して拒否する。</li>
+          <li><code>AC-04</code>: 3方式の指示の違いは、Task を実装する AI に関する部分だけである。どの方式でも、メインは Opus、担当 AI は Sonnet で実行されたことが、操作記録で確認できる。</li>
+          <li><code>AC-05</code>: 短い計画、長い計画、止まるべき計画の3課題がある。長い計画は Task が6つで、最初の決定を終盤で使い、小さな Task とそうでない Task を含む。</li>
+          <li><code>AC-06</code>: 評価用の自動テストは、実行する AI から見えない。正しい完成品を合格にし、狙った誤りを入れた完成品を、その誤りを理由に不合格にすることが、モデルを呼ばずに確認されている。</li>
+          <li><code>AC-07</code>: 既存の課題の入力と採点は変わらず、既定の指定での評価に新しい課題が含まれない。</li>
+          <li><code>AC-08</code>: 本番の前に長い計画を3方式で各1回試し、時間と費用が記録されている。費用に担当 AI の分が含まれることを、操作記録と照合している。</li>
+          <li><code>AC-09</code>: モデルを呼ぶ実行ごとに、人が示した上限額と依頼が、実行より前の記録として残っている。</li>
+          <li><code>AC-10</code>: 本番は3方式、3課題を各3回とし、すべての回の合否、時間、費用、担当 AI の起動数が記録されている。未測定の回は、理由とともに区別されている。</li>
+          <li><code>AC-11</code>: 別の AI による確認について、見つけた誤り、見落とした誤り、誤った指摘、増えた時間と費用が記録されている。確認する AI は完成品を変えず、正解を見ていない。</li>
+          <li><code>AC-12</code>: 合格回数が今の方式より1つの課題でも少ない案は、採用の候補から外れている。差が小さく、ばらつきと区別できない項目は「差は不明」と書かれている。</li>
+          <li><code>AC-13</code>: 採用する方式と、別の AI による確認の有無について、人の選択と理由が記録されている。人が選ぶ前に <code>skills/sdd-execute/</code> は変わっていない。</li>
+          <li><code>AC-14</code>: 選ばれた方式が、評価した指示と同じ意味で Claude Code の <code>sdd-execute</code> に反映され、<code>sdd-goal</code>、<code>skills/sdd/SKILL.md</code>、<code>README.md</code> と矛盾しない。今の方式を続ける場合は、これらを変えない。</li>
+          <li><code>AC-15</code>: OpenCode と Cursor では、Task ごとに新しい担当 AI が実装する動作が変わらない。</li>
+          <li><code>AC-16</code>: 完了の行の形式、Task ごとのコミット範囲、報告の場所、承認済み文書を変えない決まり、止まって人に確認する条件は、選ばれた方式でも変わらない。</li>
+          <li><code>AC-17</code>: 評価の記録に、会話が自動で要約された後の切り替えを確かめたかどうかと、この比較から言えないことが書かれている。</li>
+          <li><code>AC-18</code>: リポジトリの自動テストはモデルを呼ばず、すべて通る。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
