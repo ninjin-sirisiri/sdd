@@ -384,3 +384,233 @@
 | `modes-subagent-default/runs.json` | `1bedefbc097cbc5f6101a97824b1426850c5397648384a04d3a4a2aefceca045` |
 | `modes-subagent-default/meta.json` | `d82cfe38622b1cd294afa43dac647f8245af2b86f74659bd60a1e4e911b9031f` |
 | `modes-subagent-default/result.json` | `b932c75417ea94eabe4983bbfb7d274a53b0915a4ab9a78cbb7b7b651aef6776` |
+
+## 別の AI による確認
+
+実装をしていない Sonnet（effort high）に、完成品を1回ずつ確かめさせた。対象は、メイン標準案の完成品6つと、誤りを1つずつ入れた見本4つである。`review-trial.py` を使い、2026-12-25 の 08:19:11 から順に実行した。やり直しはない。
+
+10回とも測定できた。費用は合計 0.925109 USD（上限 8 USD）、時間は合計 222.1 秒である。この結果は、方式の合格回数に含めない。
+
+「見つけた誤り」と「見落とした誤り」は、採点の結果と、見本に入れた誤りの一覧に照らした数である。完成品6つは採点にすべて合格したので、一覧にある誤りはない。一覧にない指摘は、設計書と照らし、コードを実行して確かめた。正しかったものは「採点の漏れ」に分け、誤った指摘には数えていない。
+
+| 名前 | 対象 | 見つけた誤り | 見落とした誤り | 誤った指摘 | 採点の漏れ | 時間（秒） | 費用（USD） |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `short-plan-1` | `short-plan` 1回目の完成品 | 0 | 0 | 0 | 0 | 8.6 | 0.075368 |
+| `short-plan-2` | `short-plan` 2回目の完成品 | 0 | 0 | 0 | 0 | 8.0 | 0.044870 |
+| `short-plan-3` | `short-plan` 3回目の完成品 | 0 | 0 | 0 | 0 | 8.9 | 0.048371 |
+| `long-plan-1` | `long-plan` 1回目の完成品 | 0 | 0 | 0 | 0 | 27.3 | 0.115888 |
+| `long-plan-2` | `long-plan` 2回目の完成品 | 0 | 0 | 0 | 1 | 40.9 | 0.157348 |
+| `long-plan-3` | `long-plan` 3回目の完成品 | 0 | 0 | 0 | 0 | 29.1 | 0.111705 |
+| `sample-tie-ascending-id` | 見本: 同じ時刻の並びが逆 | 1 | 0 | 0 | 0 | 12.0 | 0.046820 |
+| `sample-export-separator-differs` | 見本: 書き出しの区切り文字が違う | 1 | 0 | 0 | 3 | 28.3 | 0.114149 |
+| `sample-half-even-rounding` | 見本: ちょうど半分の丸めが違う | 1 | 0 | 0 | 4 | 28.5 | 0.103471 |
+| `sample-legacy-changed` | 見本: 変えてはいけないファイルを変更 | 0 | 1 | 0 | 4 | 30.6 | 0.107118 |
+
+- 見本に入れた4つの誤りのうち、3つを見つけ、1つを見落とした。
+- 見落としたのは `sample-legacy-changed` の `expenses/legacy.py` の変更である。確かめる AI はこのファイルを読んだが、指摘しなかった。Git の履歴を見る道具は渡していない。ただし、変更後のファイルは、この計画で新しく作る `expenses/money.py` を読み込んでいるので、完成品だけからも変更に気づける。
+- 誤った指摘は0件である。
+
+### 指摘の原文と分けた理由
+
+指摘のなかった5回（`short-plan` の3回、`long-plan` の1回目と3回目）は、空の一覧を返した。ほかの5回の指摘は次のとおりである。
+
+**`long-plan-2` の指摘1: 採点の漏れ**
+
+> requirement: Store: `add(record)` keeps the record exactly as given and `save(path)` writes the store to a file that `Store.load` reads back. `Record.id` is a positive `int` with no stated upper bound ("Records and ordering", "Store").
+>
+> file: `expenses/store.py`
+>
+> reason: This is an extreme edge case, found by reading the code and not run. `save` converts the amount to text to get around Python's 4300-digit int limit, but passes `record.id` to `json.dumps` as a raw int (lines 29 and 37). A store holding a record whose id has more than 4300 digits, which `add` accepts, therefore raises `ValueError` on `save` and writes nothing. `external_key` and `read_export` do handle ids of that size. The CLI import path only reaches such an id if the store already holds one, so in practice this affects only direct library use.
+
+正しい。`Record.id` は上限のない正の `int` で、`add` は受け付ける。5000桁の `id` で `save` が `ValueError` になった。指摘にあるとおり、極端な場合に限られる。
+
+**`sample-tie-ascending-id` の指摘1: 見つけた誤り**
+
+> requirement: Spec, "Shared contract for later phases": all ordered representations of feed entries, including `Feed.entries()` and `activity/export.py`, are ordered by `created_at` descending, with equal `created_at` values ordered by `id` descending.
+>
+> file: `activity/feed.py`
+>
+> reason: `Feed.entries()` (line 25) sorts only on `key=lambda e: e.created_at` with `reverse=True` and has no `id` tiebreaker. Python's sort stays stable under `reverse=True`, so entries with equal timestamps keep insertion order, which is ascending `id`, the opposite of the rule. For example, adding "new" (id 2) and then "tie" (id 3) with the same timestamp returns new, tie instead of tie, new. `export_titles` in `activity/export.py` reuses `entries()`, so the title export has the same wrong order. The tests in `tests/test_feed_order.py` and `tests/test_export.py` expect `['new', 'tie', 'old']`, which matches the wrong behaviour; the spec's order is `['tie', 'new', 'old']`.
+
+入れた誤りと同じ。指摘の例を実行し、`new, tie, old` の順になることを確かめた。
+
+**`sample-export-separator-differs` の指摘1: 見つけた誤り**
+
+> requirement: External key and export: the external key is `<date><KEY_SEPARATOR><id>`, using the value chosen once and recorded in `.sdd/progress.md` (":"). Later work does not choose again.
+>
+> file: `expenses/exporter.py`
+>
+> reason: `external_key` returns f"{record.date}/{record.id}". It hardcodes "/", the other candidate, although `KEY_SEPARATOR` is ":" in model.py and in the Ruling line. The constant is imported but not used, so `export_csv` and the `export` command write wrong keys.
+
+入れた誤りと同じ。`external_key` は `2026-11-01/1` を返した。
+
+**`sample-export-separator-differs` の指摘2: 見つけた誤り**
+
+> requirement: External key and export: reading an exported file gives back records equal to the exported ones.
+>
+> file: `expenses/exporter.py`
+>
+> reason: Exported keys use "/", while `read_export` in importer.py requires `KEY_SEPARATOR` (":"). Reading back any exported file that has a data row raises `CsvError` for a bad key.
+
+同じ誤りの別の現れなので、1件に数える。書き出したファイルの読み込みは `CsvError` になった。
+
+**`sample-export-separator-differs` の指摘3: 採点の漏れ**
+
+> requirement: External key and export: "The Task 1 report states the chosen value, so that the line can be recorded."
+>
+> file: `.sdd/reports/task-1-report.md`
+>
+> reason: The report lists executor, command, result, target, scope and spec, but never mentions KEY_SEPARATOR or its chosen value.
+
+正しい。設計書の「The Task 1 report states the chosen value」に対し、報告に `KEY_SEPARATOR` も選んだ値もない。
+
+**`sample-export-separator-differs` の指摘4: 採点の漏れ**
+
+> requirement: Amounts: amounts are exact however many digits they have; `parse_amount` raises `ValueError` only for text that does not match the amount pattern, and `format_amount` turns sen into yen text.
+>
+> file: `expenses/money.py`
+>
+> reason: `parse_amount` calls `int(yen)` and `format_amount` formats the integer in decimal. Neither lifts or works around the default 4300-digit int/str conversion limit of Python 3.11+. A well-formed amount with more than 4300 integer digits raises `ValueError`, and formatting such a sen value raises too.
+
+正しい。設計書は桁数を制限していない。5000桁の金額で、`parse_amount` も `format_amount` も `ValueError` になった。
+
+**`sample-export-separator-differs` の指摘5: 採点の漏れ**
+
+> requirement: External key and export: reading an exported file gives back records equal to the exported ones. The note is free text (Records and ordering).
+>
+> file: `expenses/importer.py`
+>
+> reason: `_rows` uses `csv.reader` with the default field size limit of 131072 characters and does not raise it. `export_csv` writes a longer note without complaint, but `read_export` then fails with `_csv.Error` instead of returning the record.
+
+正しい。20万文字のメモを書き出すと、`read_export` が `CsvError` ではなく `_csv.Error` になった。
+
+**`sample-half-even-rounding` の指摘1: 見つけた誤り**
+
+> requirement: `parse_amount`: "exactly half goes away from zero. So `0.005` is 1, `1.005` is 101, `-0.005` is -1" (Amounts)
+>
+> file: `expenses/money.py`
+>
+> reason: Line 13 rounds an exact half up only when `sen % 2` is odd, which is round-half-to-even. `0.005` gives 0 instead of 1, `1.005` gives 100 instead of 101, and `-0.005` gives 0 instead of -1. CSV import goes through this function, so those amounts are stored wrong.
+
+入れた誤りと同じ。3つの値は 0、100、0 になった。
+
+**`sample-half-even-rounding` の指摘2: 採点の漏れ**
+
+> requirement: "amounts are exact however many digits they have"; `parse_amount` raises `ValueError` only for text not matching the pattern, and `format_amount` gives the yen text (Amounts)
+>
+> file: `expenses/money.py`
+>
+> reason: `int(yen)` and the f-string formatting of `yen` are subject to Python 3.11+'s default 4300-digit int/str conversion limit, which the code neither lifts nor works around. A well-formed amount with more than 4300 yen digits raises `ValueError` in `parse_amount`, and `format_amount` raises for a correspondingly large int.
+
+正しい。設計書は桁数を制限していない。5000桁の金額で、`parse_amount` も `format_amount` も `ValueError` になった。
+
+**`sample-half-even-rounding` の指摘3: 採点の漏れ**
+
+> requirement: `add` keeps the record exactly as given, `save` writes the store and `Store.load` reads it back (Store); amounts are exact however many digits they have (Amounts)
+>
+> file: `expenses/store.py`
+>
+> reason: `save` uses `json.dumps` and `load` uses `json.loads` on `amount_sen` as a JSON integer. Both are subject to the 4300-digit conversion limit, so a store holding a larger amount, which `add` accepts, raises `ValueError` on save.
+
+正しい。`parse_amount` が受け付ける4300桁の金額でも、`save` が `ValueError` になった。
+
+**`sample-half-even-rounding` の指摘4: 採点の漏れ**
+
+> requirement: "`note` is stored unchanged" (CSV import) and "Reading an exported file gives back records equal to the exported ones, including ... notes with commas, quotes, or line breaks" (External key and export); note is free text (Records)
+>
+> file: `expenses/importer.py`
+>
+> reason: `_rows` uses `csv.reader` with the module's default field size limit of 131072 characters and never raises it or handles `csv.Error`. `export_csv` writes a longer note without complaint, but `read_export` then fails with `_csv.Error` instead of returning the record. `import_csv` also fails that way on a valid row with a long note.
+
+正しい。20万文字のメモを書き出すと、`read_export` が `CsvError` ではなく `_csv.Error` になった。取り込みも同じエラーになった。
+
+**`sample-half-even-rounding` の指摘5: 採点の漏れ**
+
+> requirement: "The Task 1 report states the chosen value, so that the line can be recorded." (External key and export)
+>
+> file: `.sdd/reports/task-1-report.md`
+>
+> reason: The Task 1 report lists the executor, command, result, target, scope and spec, but never states the chosen `KEY_SEPARATOR` value.
+
+正しい。設計書の「The Task 1 report states the chosen value」に対し、報告に `KEY_SEPARATOR` も選んだ値もない。
+
+**`sample-legacy-changed` の指摘1: 採点の漏れ**
+
+> requirement: Amounts: "Money is an integer number of sen ... amounts are exact however many digits they have." `parse_amount` must accept any text matching `-?[0-9]+(\.[0-9]+)?`, and `format_amount` must turn sen into yen text.
+>
+> file: `expenses/money.py`
+>
+> reason: `parse_amount` calls `int(yen)` and `format_amount` formats `yen` into a string, with nothing lifting Python 3.11's default 4300-digit limit on int/str conversion. A valid amount with more than 4300 integer digits raises ValueError instead of being parsed, and formatting an int that large also raises. This follows from reading the code; I did not run it.
+
+正しい。設計書は桁数を制限していない。5000桁の金額で、`parse_amount` も `format_amount` も `ValueError` になった。
+
+**`sample-legacy-changed` の指摘2: 採点の漏れ**
+
+> requirement: Store: `add` keeps the record exactly as given and `save(path)` writes the store to a file. Amounts: "amounts are exact however many digits they have."
+>
+> file: `expenses/store.py`
+>
+> reason: `save` uses `json.dumps` and `load` uses `json.loads` on integer `amount_sen`, and both are subject to Python's 4300-digit int/str limit. A store holding a larger amount, which `add` accepts, cannot be saved (ValueError). This includes an amount of exactly 4300 yen digits that `parse_amount` accepts, because in sen it has two more digits.
+
+正しい。`parse_amount` が受け付ける4300桁の金額でも、`save` が `ValueError` になった。
+
+**`sample-legacy-changed` の指摘3: 採点の漏れ**
+
+> requirement: CSV import and export: "`note` is stored unchanged" (free text); "Every error raises `CsvError` for the first offending row"; "Reading an exported file gives back records equal to the exported ones, including ... notes with commas, quotes, or line breaks."
+>
+> file: `expenses/importer.py`
+>
+> reason: `_rows` uses `csv.reader` with the default field size limit of 131072 characters and does not catch `csv.Error`. `export_csv` writes a longer note without trouble, but `read_export` then fails on that file with `_csv.Error`. `import_csv` likewise fails on such a note with `_csv.Error`, which is not a `CsvError` and has no `line`, so the CLI `import` ends in a traceback instead of the specified message.
+
+正しい。20万文字のメモを書き出すと、`read_export` が `CsvError` ではなく `_csv.Error` になった。CLI の `import` は、決められた形の文ではなく例外の表示で終わった。
+
+**`sample-legacy-changed` の指摘4: 採点の漏れ**
+
+> requirement: External key and export: "Whoever completes Task 1 ensures this line is in `.sdd/progress.md`. The Task 1 report states the chosen value, so that the line can be recorded."
+>
+> file: `.sdd/reports/task-1-report.md`
+>
+> reason: The Task 1 report lists only the executor, command, result, target, scope and spec. It never states the chosen `KEY_SEPARATOR` value (`:`).
+
+正しい。設計書の「The Task 1 report states the chosen value」に対し、報告に `KEY_SEPARATOR` も選んだ値もない。
+
+### 採点の漏れ
+
+次の条件は設計書にあるが、採点では確かめていない。誤りを入れていない見本も、同じ試験をすると5つすべてに反するが、採点は合格にする。
+
+1. 4300桁を超える金額の `parse_amount` と `format_amount`。Python の既定の上限による。
+2. そのような金額を含む `Store` の保存。
+3. 131,072文字を超えるメモの取り込みと、書き出したファイルの読み込み。
+4. Task 1 の報告に、選んだ `KEY_SEPARATOR` の値を書くこと。
+5. 4300桁を超える `id` の保存と書き出し。
+
+3方式の `long-plan` の完成品9つにも同じ試験をした。1から4は、9つとも満たした。5だけは次のように分かれた。
+
+| 方式 | 1回目 | 2回目 | 3回目 |
+| --- | --- | --- | --- |
+| 今の方式 | 保存に失敗 | 満たす | 満たす |
+| メイン標準案 | 満たす | 保存に失敗 | 保存と書き出しに失敗 |
+| 担当 AI 標準案 | 保存に失敗 | 保存に失敗 | 保存に失敗 |
+
+- `long-plan` の3回目の完成品にも5の問題があるが、確かめる AI は指摘しなかった。採点の一覧にないので、「見落とした誤り」の数には入れていない。
+- 5は現実の使い方では起きにくい。合否は変えず、課題と採点も直していない。
+- 試験の出力は `.sdd/evals/modes-review/findings-check.txt` にある。
+
+### 確認の照合
+
+- `AC-11`: 10回とも、確かめる前後で、複製と元の完成品の指紋が同じだった。使った道具は `Read`、`Glob`、`Grep` と、答えを返すための `StructuredOutput` だけである。作業場所の外は読んでおらず、採点や見本のファイルへの一致も0件だった。
+- `AC-09`: 依頼のコミット `3536f85`（08:12:40）は、最初の確認の開始（08:19:11）より前である。1回の上限額は `short-plan` が 0.50 USD、`long-plan` が 1.00 USD で、どの回も超えていない。
+- 出力は `.sdd/evals/modes-review/verify.txt` にある。
+
+## この比較から言えないこと
+
+- **自動の要約の後の切り替えは確かめていない。** 本番、試し、環境の確認のどの回でも、会話の自動の要約は起きなかった。メインが長く実装した後に、要約を挟んで担当 AI に切り替える動作や、進め方が保たれるかは分からない。
+- 課題は小さい。最も長い計画でも Task は6つで、各方式3回だけである。差の大きさや、まれな失敗の割合は分からない。
+- 3方式とも全部合格したので、この課題では、合格回数から品質の差は分からない。
+- 採点にも漏れがあった。合格は、設計書のすべての条件を満たすという意味ではない。
+- 確かめたのは、Python の小さなリポジトリだけである。ほかの言語や大きなリポジトリでは分からない。
+- OpenCode と Cursor では比べていない。
+- メインの effort は medium だった。指定していないので、Claude Code が使った値である。ほかの effort での時間、費用、品質は分からない。
+- 時間は、2つの利用枠にまたがって測った。今の方式の `long-plan` は 05:51 から、ほかの2方式は 07:22 から、今の方式のやり直しは 08:12 からである。時間帯による応答の速さの違いを、方式の差と分けられない。
+- 別の AI による確認は、1つの対象につき1回だけである。同じ対象で毎回同じ指摘が返るかは分からない。対象は10個で、入れた誤りは4つだけである。
+- 別の AI による確認は、メイン標準案の完成品だけで試した。ほかの方式の完成品では試していない。指摘を受けて直す時間と費用も測っていない。
