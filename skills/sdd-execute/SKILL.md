@@ -150,6 +150,8 @@ This check does not replace a review the human asks for (requesting-code-review)
 
 After every task is complete, and on Claude Code after the Independent check, use sdd-finish. Do not run a final-reviewer subagent; the Independent check is not one. If the human asks for a review, use requesting-code-review.
 
+On Claude Code, once per plan, after the Independent check and before sdd-finish, follow `End of a plan` in `<pack-root>/skills/sdd-retro/SKILL.md`: it decides whether there is a failure to offer the human for a retrospective. On other hosts, skip this paragraph.
+
 If sdd-goal (or the host `/goal` / CreateGoal) is already active, keep working this loop until that condition holds. Do not yield just to report progress.
 
 `<pack-root>` is the directory containing `skills/` and `scripts/` — the same definition as the `sdd` skill.

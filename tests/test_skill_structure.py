@@ -629,6 +629,12 @@ CHECK_MENTIONS = {
     "## Close": ", and on Claude Code after the Independent check",
 }
 CHECK_IS_NOT_A_REVIEWER = "; the Independent check is not one"
+# The one paragraph that sdd-retro added to Close.
+RETRO_OFFER = (
+    "On Claude Code, once per plan, after the Independent check and before sdd-finish, follow "
+    "`End of a plan` in `<pack-root>/skills/sdd-retro/SKILL.md`: it decides whether there is a "
+    "failure to offer the human for a retrospective. On other hosts, skip this paragraph.\n\n"
+)
 
 
 def read_pack(path):
@@ -689,7 +695,10 @@ def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     for heading, mention in CHECK_MENTIONS.items():
         assert adopted[heading].count(mention) == 1, heading
         adopted[heading] = adopted[heading].replace(mention, "")
-    adopted["## Close"] = adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "")
+    assert adopted["## Close"].count(RETRO_OFFER) == 1
+    adopted["## Close"] = (
+        adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "").replace(RETRO_OFFER, "")
+    )
     assert adopted["## Host"].count(SUBAGENT_DECISIONS) == 1
     adopted["## Host"] = adopted["## Host"].replace(SUBAGENT_DECISIONS, "")
     assert "".join(adopted.values()) == evaluated_main_default[EXECUTE]

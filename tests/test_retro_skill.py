@@ -177,3 +177,31 @@ def test_the_router_and_the_readme_name_the_skill():
     readme = read("README.md")
     for name in ("`/sdd:sdd-retro`", "`/sdd-retro`", "| sdd-retro |"):
         assert name in readme, name
+
+
+# ---------- the pointer in sdd-execute ----------
+
+OFFER = {
+    "Claude Code only": "On Claude Code, once per plan",
+    "after the check, before finish": "after the Independent check and before sdd-finish",
+    "the procedure": "follow `End of a plan` in `<pack-root>/skills/sdd-retro/SKILL.md`",
+    "other hosts": "On other hosts, skip this paragraph.",
+}
+
+
+def offer_problems(text):
+    paragraphs = [p for p in section(text, "## Close").split("\n\n") if "sdd-retro" in p]
+    if len(paragraphs) != 1:
+        return ["one paragraph"]
+    return [name for name, phrase in OFFER.items() if phrase not in paragraphs[0]]
+
+
+def test_execute_uses_the_offer_on_claude_code_only():
+    text = read("skills/sdd-execute/SKILL.md")
+    assert offer_problems(text) == []
+    assert text.count("sdd-retro") == 1
+    assert section(read(RETRO), END)
+    for name, phrase in OFFER.items():
+        assert offer_problems(text.replace(phrase, "")) in ([name], ["one paragraph"]), name
+    for path in ("skills/sdd-finish/SKILL.md", "skills/sdd-goal/SKILL.md"):
+        assert "sdd-retro" not in read(path)
