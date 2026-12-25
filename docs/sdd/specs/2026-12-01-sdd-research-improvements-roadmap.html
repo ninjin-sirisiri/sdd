@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:561c351871729c00b1559d357264fbce027fbfe1bc9b1cc15bdff851f3460a59">
+  <meta name="sdd-source-digest" content="sha256:a7bfe3ce462f1fb730dba3fafc532df7441e5627db4f9ca8e80deea900380f9e">
   <title>調査をもとに SDD を改良するロードマップ</title>
   <link rel="stylesheet" href="../assets/sdd.css">
 </head>
@@ -98,7 +98,7 @@
       </section>
       <section aria-labelledby="先行修正と-spec-の分割">
         <h2 id="先行修正と-spec-の分割">先行修正と Spec の分割</h2>
-        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 と Spec 4a は完了した。Spec 4 の合格の条件は、Spec 4a で AI 採点の対象を操作記録から保存された設計書に変えた後の再評価で満たした。Spec 5 は見送る。Spec 6 から Spec 8 の設計書はまだ作成していない。</p>
+        <p>先行修正は小さな変更として扱い、spec と plan は作らない。先行修正、Spec 1、Spec 2 は実装済み。Spec 3、3a、3b、3c、3d は完了した。Spec 3 から 3c の合格の条件は、Spec 3d の評価で全11課題がそれぞれ 2/3 以上だったことで満たしたとみなす。Spec 4 と Spec 4a は完了した。Spec 4 の合格の条件は、Spec 4a で AI 採点の対象を操作記録から保存された設計書に変えた後の再評価で満たした。Spec 5 は見送る。Spec 6 は設計書を作成し、レビュー待ち。Spec 7 と Spec 8 の設計書はまだ作成していない。</p>
         <section>
           <h3 id="先行修正--実行台帳を-plan-ごとに分ける">先行修正 — 実行台帳を plan ごとに分ける</h3>
           <ul>
@@ -194,9 +194,9 @@
         <section>
           <h3 id="spec-6--実行方式と完了検証">Spec 6 — 実行方式と完了検証</h3>
           <ul>
-            <li>目的と範囲: メインのエージェントでの実装、別の検証者、Claude Code と OpenCode の <code>/goal</code> の活用を比較する。OpenCode は <code>/goal</code> の仕組みの調査と動作確認まで行う。</li>
-            <li>完了の目安: <code>/goal</code> を使う案を含めて比較し、採否と根拠が残る。現状維持も結論にできる。</li>
-            <li>現時点の確認: Claude Code の <code>/goal</code> は小型の別モデルが会話を読んで達成を判定し、コマンドは実行しない。OpenCode は v2.2.1 から <code>/goal</code> を標準で持つが、判定の仕組みは確認できていない。</li>
+            <li>目的と範囲: 承認済みの plan を実装する時間と費用を減らすため、Task ごとに担当 AI が実装する今の方式、普段はメインが実装する方式、小さな Task だけメインが実装する方式を Claude Code で比べる。完成後に別の AI が1回確かめる効果も測る。結果を見て人が選び、Claude Code の <code>sdd-execute</code> に反映する。Claude Projects と <code>/goal</code> は扱わない。</li>
+            <li>完了の目安: 3方式の時間、費用、品質の比較と、人の選択と理由が残る。現状維持も結論にできる。</li>
+            <li>状態: <a href="2026-12-25-execution-mode-comparison-design.md">Spec 6 の設計書</a>を作成し、レビュー待ち。</li>
           </ul>
         </section>
         <section>
@@ -216,7 +216,7 @@
       </section>
       <section aria-labelledby="依存関係と設計順">
         <h2 id="依存関係と設計順">依存関係と設計順</h2>
-        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、4a、6、7、8 の順。Spec 5 は見送り、再開するときに順番を決め直す。次の作業は Spec 6 の設計。</p>
+        <p>提案する順番は、先行修正、Spec 1、2、3、3a、3b、3c、3d、4、4a、6、7、8 の順。Spec 5 は見送り、再開するときに順番を決め直す。次の作業は Spec 6 の設計書のレビューと plan の作成。</p>
         <table>
           <caption>依存関係と前提の一覧</caption>
           <thead>
@@ -272,7 +272,7 @@
             <tr><td>認識のずれの実例</td><td>Spec 3 の課題</td><td>Spec 3 の設計</td></tr>
             <tr><td>最初の質問までに何を確認するか、どの保存承認を引き継ぐか、何を評価の証拠として残すか</td><td>Spec 3a</td><td>Spec 3a の設計</td></tr>
             <tr><td>質問に使う言葉、合意と AI の決定の照合、未決事項がある場合の保存手順をどう見直し、どの条件で比較するか</td><td>Spec 3b</td><td>Spec 3b の設計</td></tr>
-            <tr><td>実行方式と自動レビューを実際に変えるか、<code>/goal</code> をどの場面で使うか</td><td>Spec 6</td><td>Spec 6 の設計</td></tr>
+            <tr><td>実行方式を変えるか、完成後に別の AI の確認を入れるか</td><td>Spec 6</td><td>Spec 6 の評価の報告後</td></tr>
           </tbody>
         </table>
       </section>
@@ -281,6 +281,7 @@
         <ul>
           <li>内容を要約や省略に置き換える HTML。冒頭の要点の追加は対象外にしない。</li>
           <li>Markdown を正式版とする扱いの変更。</li>
+          <li>Claude Projects と <code>/goal</code> を使う実行方式の比較。</li>
           <li>CI などで eval を自動実行すること。</li>
           <li>OpenCode での変更前後の効果の比較と、Cursor の効果測定。</li>
           <li>Task の並列実装。</li>
