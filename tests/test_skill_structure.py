@@ -657,11 +657,33 @@ SUBAGENT_DECISIONS = (
 )
 
 
+# What sdd-retro added to the evaluated router (adopted text, evaluated text).
+RETRO_ROUTES = (
+    ("sdd-finish, sdd-review-fix, or sdd-retro, and", "sdd-finish, or sdd-review-fix, and"),
+    (" a branch finish, a retrospective on a failure, TDD,", " a branch finish, TDD,"),
+    ("| Look back on a failure of the agent or this pack, at any time | sdd-retro |\n", ""),
+    (
+        "| Work on an Issue of the pack that reports such a failure (the human names it) "
+        "| sdd-retro |\n", "",
+    ),
+)
+
+
+def without_retro_routes(text):
+    for added, evaluated in RETRO_ROUTES:
+        assert text.count(added) == 1, added
+        text = text.replace(added, evaluated)
+    return text
+
+
 def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     evaluated_main_default,
 ):
     for name in MODE_SKILLS[1:]:
-        assert read_pack(name) == evaluated_main_default[name], name
+        text = read_pack(name)
+        if name == "skills/sdd/SKILL.md":
+            text = without_retro_routes(text)
+        assert text == evaluated_main_default[name], name
     adopted = sections_of(read_pack(EXECUTE))
     assert adopted.pop(CHECK)
     for heading, mention in CHECK_MENTIONS.items():
