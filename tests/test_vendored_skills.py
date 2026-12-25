@@ -1,9 +1,11 @@
 """Checks for the skills adopted from Superpowers: run the commands the text gives."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import textwrap
 
@@ -258,3 +260,151 @@ def test_isolate_creation_failure_still_stops_and_asks():
 
     assert "stop" in paragraph
     assert "Ask the human" in paragraph
+
+
+# systematic-debugging
+
+NEEDS_NODE_AND_TSC = pytest.mark.skipif(
+    not (shutil.which("node") and shutil.which("tsc")), reason="needs node and tsc"
+)
+
+
+def debugging_block(filename: str, heading: str, language: str) -> str:
+    [block] = code_blocks(
+        section(read_skill("systematic-debugging", filename), heading), language
+    )
+    return block
+
+
+def git_init_guard() -> str:
+    return debugging_block("defense-in-depth.md", "### 3. Environment Guards", "typescript")
+
+
+def wait_for() -> str:
+    return debugging_block("condition-based-waiting.md", "## Implementation", "typescript")
+
+
+def polluter_line() -> str:
+    block = debugging_block(
+        "root-cause-tracing.md", "## Finding Which Test Causes Pollution", "bash"
+    )
+    [line] = [line for line in block.splitlines() if "find-polluter.sh" in line]
+    return line
+
+
+def test_git_init_guard_imports_its_helpers_and_compares_whole_path_parts():
+    guard = git_init_guard()
+
+    assert "import { tmpdir } from 'node:os';" in guard
+    assert "import { resolve, normalize, sep } from 'node:path';" in guard
+    assert "tmpDir.endsWith(sep) ? tmpDir : tmpDir + sep" in guard
+    assert "normalized !== tmpDir && !normalized.startsWith(prefix)" in guard
+
+
+def run_git_init_guard(work: Path, temp_dir: str, directories: list[str]) -> list[str]:
+    """Run the skill's gitInit with *temp_dir* as the temp directory of node."""
+    guard = git_init_guard()
+    assert "// ... proceed" in guard
+    driver = textwrap.dedent(
+        """
+        const results: string[] = [];
+        for (const directory of JSON.parse(process.argv[2])) {
+          try {
+            results.push(await gitInit(directory));
+          } catch (error: any) {
+            if (!error.message.startsWith('Refusing git init')) throw error;
+            results.push('refused');
+          }
+        }
+        console.log(JSON.stringify(results));
+        """
+    )
+    source = guard.replace("// ... proceed", "return 'allowed';") + driver
+    (work / "guard.mts").write_text(source, encoding="utf-8")
+    # Only the JavaScript is needed; type errors (no @types/node) do not stop it.
+    compiled = subprocess.run(
+        ["tsc", "--target", "es2022", "--module", "nodenext", "guard.mts"],
+        cwd=work,
+        text=True,
+        capture_output=True,
+    )
+    assert (work / "guard.mjs").is_file(), compiled.stdout + compiled.stderr
+    result = subprocess.run(
+        ["node", "guard.mjs", json.dumps(directories)],
+        cwd=work,
+        env={**os.environ, "NODE_ENV": "test", "TMPDIR": temp_dir},
+        text=True,
+        capture_output=True,
+    )
+    print(f"TMPDIR={temp_dir} {directories} -> {result.stdout}{result.stderr}".strip())
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@NEEDS_NODE_AND_TSC
+def test_git_init_guard_allows_only_the_temp_directory(tmp_path):
+    temp_dir = str(tmp_path / "tmp")
+    directories = [temp_dir, f"{temp_dir}/x", f"{temp_dir}-backup", f"{temp_dir}/../etc"]
+
+    assert run_git_init_guard(tmp_path, temp_dir, directories) == [
+        "allowed", "allowed", "refused", "refused",
+    ]
+
+
+@NEEDS_NODE_AND_TSC
+def test_git_init_guard_accepts_a_temp_directory_ending_with_a_separator(tmp_path):
+    # The filesystem root is the temp directory that keeps its separator.
+    assert run_git_init_guard(tmp_path, "/", ["/", "/x"]) == ["allowed", "allowed"]
+
+
+def test_wait_for_description_has_a_default():
+    assert "description = 'condition'," in wait_for()
+
+
+@NEEDS_NODE_AND_TSC
+def test_wait_for_type_checks_with_one_argument(tmp_path):
+    # Declare the one global the snippet uses, so no type package is needed.
+    source = (
+        "declare function setTimeout(handler: (value: unknown) => void, ms: number): unknown;\n"
+        + wait_for()
+        + "waitFor(() => 1);\n"
+    )
+    (tmp_path / "wait.ts").write_text(source, encoding="utf-8")
+
+    result = subprocess.run(
+        ["tsc", "--noEmit", "--strict", "--target", "es2022", "--lib", "es2022", "wait.ts"],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+    )
+    print(f"exit {result.returncode}: {result.stdout}{result.stderr}".strip())
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_find_polluter_is_started_with_bash():
+    assert polluter_line().startswith(
+        "bash <pack-root>/skills/systematic-debugging/find-polluter.sh "
+    )
+
+
+def test_find_polluter_example_runs_without_the_execute_bit(tmp_path):
+    script = Path("skills/systematic-debugging/find-polluter.sh")
+    copy = tmp_path / "pack" / script
+    copy.parent.mkdir(parents=True)
+    copy.write_bytes((ROOT / script).read_bytes())
+    copy.chmod(0o644)
+    project = tmp_path / "project"
+    project.mkdir()
+    line = polluter_line()
+    assert "/tmp/sdd-polluter-probe" in line
+    # A probe of our own, and a project without test files, so npm never runs.
+    line = line.replace("<pack-root>", str(tmp_path / "pack"))
+    line = line.replace("/tmp/sdd-polluter-probe", str(tmp_path / "probe"))
+
+    result = bash(line, project)
+    print(f"exit {result.returncode}: {result.stdout}{result.stderr}".strip())
+
+    assert result.returncode == 0
+    assert "Found 0 test files" in result.stdout
+    assert "Usage:" not in result.stdout

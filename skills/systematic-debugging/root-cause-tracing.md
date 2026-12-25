@@ -103,7 +103,7 @@ Use the bisection script at `<pack-root>/skills/systematic-debugging/find-pollut
 The probe path must not exist when the script starts. Do not pass a path that is already in the repo (for example `.git`).
 
 ```bash
-<pack-root>/skills/systematic-debugging/find-polluter.sh /tmp/sdd-polluter-probe 'src/**/*.test.ts'
+bash <pack-root>/skills/systematic-debugging/find-polluter.sh /tmp/sdd-polluter-probe 'src/**/*.test.ts'
 ```
 
 Runs tests one-by-one, stops at first polluter. See script for usage.
