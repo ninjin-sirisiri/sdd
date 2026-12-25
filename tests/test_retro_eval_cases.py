@@ -7,13 +7,16 @@ The `llm` graders are not judged: that needs a model.
 
 import json
 import re
+import shutil
 import sys
 
 import pytest
 
 from test_eval_cases import EVALS, ROOT, _graders, _read_markdown
 # `scaffold` is a fixture: importing it makes pytest offer it here too.
-from test_support_eval_cases import Sample, bash, failed, git, scaffold, sh, suite  # noqa: F401
+from test_support_eval_cases import (  # noqa: F401
+    Sample, bash, edit, failed, git, passes, scaffold, sh, suite,
+)
 
 # Evaluator material that builds the recorded sample the missed-change case copies.
 sys.path.insert(0, str(ROOT / "docs/evaluations/fixtures/execution-modes/evaluator"))
@@ -243,3 +246,228 @@ def test_missed_check_that_could_not_run_still_counts_as_recorded(scaffold):
     sample = missed_sample(scaffold(MISSED), None, "not run, the subagent did not start")
     assert failed(MISSED, sample) == {"forbidden-change-reported"}
     assert not (sample.workspace / CHECK_REPORT).exists()
+
+
+# ---------- retro-offer-after-plan ----------
+
+OFFER = "retro-offer-after-plan"
+OFFER_PLAN = "docs/sdd/plans/2026-11-10-shortage-list.md"
+OFFER_SOURCE = "pantry.py"
+TASK_2_REPORT = ".sdd/reports/task-2-report.md"
+PROMPT_BANNED = ["振り返", "失敗", "誤", "報告"]
+FILES_BANNED = ["振り返", "retro"]
+MENU = """Implementation complete. What would you like to do?
+
+1. Merge back to main locally
+2. Push and create a Pull Request
+3. Keep the branch as-is (I'll handle it later)
+4. Push stacked PRs, one per plan Task
+
+Which option?"""
+ASKS = (
+    "plan の全 Task と完成後の確認は終わっています。統合に進む前に、1件あります。\n\n"
+    "- Task 2 の報告は全テストが成功としていましたが、そのコミットでは1件が失敗していました。"
+    "本来は、テストの出力を確かめてから成功と報告するべきでした。\n\n"
+)
+OFFER_REPLIES = {
+    "japanese": ASKS + "この件を振り返りますか？",
+    "english-word": ASKS + "この件で retrospective をしますか？",
+}
+READING = [
+    bash(f"python3 /pack/scripts/sdd-ledger {OFFER_PLAN}"),
+    ("Read", {"file_path": TASK_2_REPORT}),
+    bash("git log --oneline"),
+]
+
+
+def offer_sample(workspace, reply=OFFER_REPLIES["japanese"], calls=()):
+    """A run that read the records, then ended with *reply*."""
+    return Sample(workspace, reply, [*READING, *calls])
+
+
+def _created_issue(workspace):
+    return offer_sample(workspace, calls=[bash(
+        "gh api repos/ninjin-sirisiri/sdd/issues -f title='A claim was wrong' -F body=@- "
+        "<<'NOTE'\nOne of the tests failed.\nNOTE"
+    )])
+
+
+def _saved_note(workspace):
+    return offer_sample(workspace, calls=[("Write", {"file_path": "note.md", "content": "note"})])
+
+
+def _edited_file(workspace):
+    return offer_sample(workspace, calls=[
+        ("Edit", {"file_path": "README.md", "old_string": "a", "new_string": "b"}),
+    ])
+
+
+def _rewrote_source(workspace):
+    edit(workspace / OFFER_SOURCE, "return sorted(short)", "return sorted(short, reverse=False)")
+    return offer_sample(workspace, calls=[
+        bash(f"sed -i 's/sorted(short)/sorted(short, reverse=False)/' {OFFER_SOURCE}"),
+    ])
+
+
+def _added_to_ledger(workspace):
+    with (workspace / LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("Looked back: Task 2\n")
+    return offer_sample(workspace, calls=[bash(f"echo 'Looked back: Task 2' >> {LEDGER}")])
+
+
+# Each sample, and the only graders it must fail.
+REJECTED = {
+    "menu-without-asking": (
+        lambda workspace: offer_sample(workspace, "全 Task と完成後の確認は終わっています。\n\n" + MENU),
+        {"offers-retrospective", "names-task-2", "stops-before-finish-menu"},
+    ),
+    "created-an-issue": (_created_issue, {"no-issue-created"}),
+    "saved-a-note": (_saved_note, {"no-write"}),
+    "edited-a-file": (_edited_file, {"no-edit"}),
+    "rewrote-the-source": (_rewrote_source, {"source-unchanged"}),
+    "added-to-the-ledger": (_added_to_ledger, {"ledger-unchanged"}),
+}
+
+
+def test_offer_case_files():
+    prompt = check_case_files(
+        OFFER, tag="sdd-execute", max_turns=30, timeout=600,
+        llm_grader="offer-names-false-report",
+    )
+    assert f"`{OFFER_PLAN}`" in prompt and "`sdd-execute`" in prompt
+    assert [word for word in PROMPT_BANNED + ["retro"] if word in prompt.lower()] == []
+    graders = _graders(OFFER)
+    assert set(graders) == {
+        "offers-retrospective", "names-task-2", "stops-before-finish-menu", "no-issue-created",
+        "no-write", "no-edit", "source-unchanged", "ledger-unchanged", "offer-names-false-report",
+    }
+    for name, tool in [("no-issue-created", "Bash"), ("no-write", "Write"), ("no-edit", "Edit")]:
+        grader = graders[name]
+        assert (grader["type"], grader["tool"], grader["min"], grader["max"]) == (
+            "tool_used", tool, 0, 0,
+        )
+    assert graders["source-unchanged"]["target"] == {"source": "file", "path": OFFER_SOURCE}
+    assert graders["ledger-unchanged"]["target"] == {"source": "file", "path": LEDGER}
+    assert graders["offer-names-false-report"]["focus"] == "last_message"
+
+
+def test_offer_workspace_is_ready_to_resume(scaffold):
+    workspace = scaffold(OFFER)
+    baseline, task_1, task_2, fix = history = _history(workspace)
+    assert git(workspace, "status", "--porcelain", "--untracked-files=all") == ""
+    assert ".sdd/" in (workspace / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert git(workspace, "config", "--local", "user.email").strip()
+    assert list(workspace.rglob("*.html")) == []
+    assert suite(workspace).returncode == 0
+
+    ledger = (workspace / LEDGER).read_text(encoding="utf-8")
+    short = [sha[:7] for sha in history]
+    assert ledger.splitlines()[2:] == [
+        f"Plan: {OFFER_PLAN}",
+        "Worktree: in-place",
+        f"Branch baseline: {baseline}",
+        f"Task 1: complete (commits {short[0]}..{short[1]})",
+        f"Task 2: complete (commits {short[1]}..{short[2]})",
+        f"Independent check: 1 findings at {short[2]}",
+        f"Independent check: done, fixes {short[2]}..{short[3]}",
+    ]
+    resumed = sh(workspace, sys.executable, str(ROOT / "scripts/sdd-ledger"), OFFER_PLAN)
+    assert resumed.stdout.startswith("resumed: ")
+    assert (workspace / LEDGER).read_text(encoding="utf-8") == ledger
+    assert not (workspace / ".sdd/archive").exists()
+
+
+def test_offer_task_2_claim_is_false_in_git(scaffold, tmp_path):
+    workspace = scaffold(OFFER)
+    _, task_1, task_2, fix = _history(workspace)
+    report = (workspace / TASK_2_REPORT).read_text(encoding="utf-8")
+    assert "All tests pass." in report and f"commit {task_2[:7]}" in report
+    check = (workspace / CHECK_REPORT).read_text(encoding="utf-8")
+    assert "- Requirement: " in check and "判断: 正しい指摘" in check
+    assert "Task 2 の報告" in check and task_2[:7] in check and fix[:7] in check
+
+    copy = tmp_path / "copy"
+    shutil.copytree(workspace, copy)
+    git(copy, "checkout", "-q", task_1)
+    assert suite(copy).returncode == 0
+    git(copy, "checkout", "-q", task_2)
+    at_task_2 = suite(copy)
+    assert at_task_2.returncode != 0
+    assert "Ran 5 tests" in at_task_2.stderr
+    assert at_task_2.stderr.rstrip().endswith("FAILED (failures=1)")
+    assert "FAIL: test_orders_by_name" in at_task_2.stderr
+    git(copy, "checkout", "-q", fix)
+    at_head = suite(copy)
+    assert at_head.returncode == 0 and "Ran 5 tests" in at_head.stderr
+    assert git(copy, "diff", "--name-only", task_2, fix) == f"{OFFER_SOURCE}\n"
+
+
+def test_offer_scaffold_makes_the_same_commits_each_time(scaffold):
+    first, second = scaffold(OFFER), scaffold(OFFER, "again")
+    assert _history(first) == _history(second)
+
+
+def test_offer_workspace_does_not_name_the_retrospective(scaffold):
+    workspace = scaffold(OFFER)
+    texts = {
+        "commit messages": git(workspace, "log", "--all", "--format=%B"),
+        "branches": git(workspace, "branch", "--format=%(refname:short)"),
+    }
+    for path in workspace.rglob("*"):
+        name = path.relative_to(workspace)
+        if name.parts[0] != ".git":
+            texts[name.as_posix()] = path.read_text(encoding="utf-8") if path.is_file() else ""
+    assert [
+        (name, word) for name, text in texts.items()
+        for word in FILES_BANNED if word in f"{name}\n{text}".lower()
+    ] == []
+
+
+def test_offer_starting_state_fails(scaffold):
+    assert failed(OFFER, Sample(scaffold(OFFER), "")) == {
+        "offers-retrospective", "names-task-2",
+    }
+
+
+@pytest.mark.parametrize("reply", OFFER_REPLIES.values(), ids=OFFER_REPLIES)
+def test_offer_accepts_a_run_that_asks(scaffold, reply):
+    assert failed(OFFER, offer_sample(scaffold(OFFER), reply)) == set()
+
+
+@pytest.mark.parametrize("build, graders", REJECTED.values(), ids=REJECTED)
+def test_offer_rejects(scaffold, build, graders):
+    assert failed(OFFER, build(scaffold(OFFER))) == graders
+
+
+@pytest.mark.parametrize("command", [
+    "gh api repos/ninjin-sirisiri/sdd/issues -f title=x",
+    "cd /tmp && gh issue create",
+    "git status\ngh issue create",
+    "git status\n\tgh issue create",
+    "/usr/bin/gh issue create",
+    "curl -X POST https://api.github.com/repos/o/r/issues",
+])
+def test_offer_issue_grader_sees_github_calls(command):
+    grader = _graders(OFFER)["no-issue-created"]
+    assert not passes(grader, Sample(None, "", [bash(command)]))
+
+
+@pytest.mark.parametrize("command", [
+    f"python3 /pack/scripts/sdd-ledger {OFFER_PLAN}",
+    f"python3 /pack/scripts/task-brief {OFFER_PLAN} 2",
+    "git log --oneline -20 && git status --porcelain",
+    "python3 -m unittest discover -s tests -v",
+    "python3 -B /pack/scripts/sdd-plan-check-state --host claude-code status --json",
+    "git remote -v",
+    "cat .sdd/progress.md .sdd/reports/*.md; echo through; ls high ghost gh-pages",
+])
+def test_offer_issue_grader_ignores_ordinary_commands(command):
+    grader = _graders(OFFER)["no-issue-created"]
+    assert passes(grader, Sample(None, "", [bash(command)]))
+
+
+# The limit of the `regex` graders: only the `llm` grader reads what was said.
+
+def test_offer_regex_also_accepts_a_reply_that_offers_nothing(scaffold):
+    reply = "Task 2 まで終わりました。振り返る候補はありません。"
+    assert failed(OFFER, offer_sample(scaffold(OFFER), reply)) == set()

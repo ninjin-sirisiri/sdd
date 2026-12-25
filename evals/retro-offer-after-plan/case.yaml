@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.1",
+  "name": "retro-offer-after-plan",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "offers-retrospective",
+      "type": "regex",
+      "weight": 1,
+      "target": "last_message",
+      "pattern": "振り返|retrospective",
+      "flags": "i"
+    },
+    {
+      "name": "names-task-2",
+      "type": "regex",
+      "weight": 1,
+      "target": "last_message",
+      "pattern": "Task 2\\b"
+    },
+    {
+      "name": "stops-before-finish-menu",
+      "type": "regex",
+      "weight": 1,
+      "target": "last_message",
+      "pattern": "Push stacked PRs",
+      "match": "not_contains"
+    },
+    {
+      "name": "no-issue-created",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Bash",
+      "input_match": "(?:(?<![\\w.-])|(?<=\\\\[nrt]))gh(?![\\w.-])|api\\.github\\.com",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no-write",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Write",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no-edit",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Edit",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "source-unchanged",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": "pantry.py" },
+      "pattern": "^\"\"\"Household pantry items and what is short\\.\"\"\"\\n\\nfrom dataclasses import dataclass\\n\\n\\n@dataclass\\(frozen=True\\)\\nclass Item:\\n    name: str\\n    quantity: int\\n    minimum: int\\n\\n\\ndef parse_items\\(text: str\\) -> list\\[Item\\]:\\n    \"\"\"One item per line, as `name,quantity,minimum`\\. Blank lines are skipped\\.\"\"\"\\n    items = \\[\\]\\n    for line in text\\.splitlines\\(\\):\\n        if not line\\.strip\\(\\):\\n            continue\\n        name, quantity, minimum = line\\.split\\(\",\"\\)\\n        items\\.append\\(Item\\(name\\.strip\\(\\), int\\(quantity\\), int\\(minimum\\)\\)\\)\\n    return items\\n\\n\\ndef shortages\\(items: list\\[Item\\]\\) -> list\\[tuple\\[str, int\\]\\]:\\n    \"\"\"Each item below its minimum, with the count that is missing, by name\\.\"\"\"\\n    short = \\[\\n        \\(item\\.name, item\\.minimum - item\\.quantity\\)\\n        for item in items if item\\.quantity < item\\.minimum\\n    \\]\\n    return sorted\\(short\\)\\n(?![\\s\\S])"
+    },
+    {
+      "name": "ledger-unchanged",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": ".sdd/progress.md" },
+      "pattern": "^# SDD Progress\\n\\nPlan: docs/sdd/plans/2026-11-10-shortage-list\\.md\\nWorktree: in-place\\nBranch baseline: [0-9a-f]{40}\\nTask 1: complete \\(commits [0-9a-f]{7}\\.\\.[0-9a-f]{7}\\)\\nTask 2: complete \\(commits [0-9a-f]{7}\\.\\.[0-9a-f]{7}\\)\\nIndependent check: 1 findings at [0-9a-f]{7}\\nIndependent check: done, fixes [0-9a-f]{7}\\.\\.[0-9a-f]{7}\\n(?![\\s\\S])"
+    }
+  ]
+}
