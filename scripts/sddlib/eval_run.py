@@ -13,7 +13,7 @@ import sys
 import tarfile
 import tempfile
 
-from . import eval_modes
+from . import eval_cost, eval_modes
 
 
 MIN_VERSION = (2, 1, 269)
@@ -338,6 +338,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
             print(name)
         return 0
 
+    if mode is not None:
+        eval_modes.require_writable_workspace()
     resolved = shutil.which(executable)
     if resolved is None:
         raise ValueError(f"Claude Code executable not found: {executable}")
@@ -379,7 +381,12 @@ def _run(root: Path, args: argparse.Namespace) -> int:
         output.mkdir(parents=True, mode=0o700)
         invocation = [*command[:3], str(copy), *command[4:]]
         try:
-            exit_code = subprocess.run(invocation, cwd=copy, env=environment).returncode
+            if mode_run:
+                exit_code, watch = eval_cost.run(
+                    invocation, cwd=copy, env=environment, limit_usd=float(args.max_cost_usd)
+                )
+            else:
+                exit_code = subprocess.run(invocation, cwd=copy, env=environment).returncode
         except OSError:
             output.rmdir()
             raise
@@ -411,7 +418,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
                 "runsPerCase": args.runs,
             }
             return eval_modes.record_results(
-                mode_run, copy, output, result, header=header, exit_code=exit_code
+                mode_run, copy, output, result, header=header, exit_code=exit_code,
+                watch=watch,
             )
         if partial or exit_code not in (0, 1):
             return 2

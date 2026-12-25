@@ -27,6 +27,9 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
+
+from .eval_cost import Watch
 
 
 MODES = ("current", "main-default", "subagent-default")
@@ -48,12 +51,28 @@ PATCH_TARGETS = (
     "skills/sdd-goal/SKILL.md",
     "skills/sdd/SKILL.md",
 )
+# `claude plugin eval` denies the sandboxed Bash writes to these, above its permission
+# to write to the workspace: with a workspace under one of them, no commit is possible.
+WRITE_DENIED = ("/tmp", "/var/tmp", "/dev/shm")
 UNAVAILABLE = "HOST_SUBAGENT_UNAVAILABLE"
 CHECK_TIMEOUT_SECONDS = 900
 _GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
 # -- before the model is called -----------------------------------------------
+
+
+def require_writable_workspace() -> None:
+    """Refuse a temporary directory in which the evaluated AI could not commit."""
+
+    temporary = Path(tempfile.gettempdir()).resolve()
+    for denied in WRITE_DENIED:
+        if temporary.is_relative_to(Path(denied).resolve()):
+            raise ValueError(
+                f"the temporary directory {temporary} is under {denied}, where the sandbox of "
+                "`claude plugin eval` denies writes; set TMPDIR to an existing directory "
+                f"outside {', '.join(WRITE_DENIED)}"
+            )
 
 
 def _case_source(root: Path, name: str) -> Path:
@@ -422,9 +441,14 @@ def _check(run: ModeRun, name: str, evidence: Path) -> tuple[list[str], str | No
     return failed, None
 
 
-def _score(run: ModeRun, copy: Path, output: Path, name: str, number: int, data: dict) -> dict:
+def _score(
+    run: ModeRun, copy: Path, output: Path, name: str, number: int, data: dict,
+    stopped: str | None = None,
+) -> dict:
     record = _blank(name, number, name in run.checked)
     reasons = record["reasons"]
+    if data.get("error") == "interrupted" and stopped:
+        reasons.append(stopped)
     if data.get("error"):
         reasons.append(f"run error: {data['error']}")
     if data.get("aborted"):
@@ -531,7 +555,8 @@ def _result_runs(result: dict | None) -> dict[str, list]:
 
 
 def record_results(
-    run: ModeRun, copy: Path, output: Path, result: dict | None, *, header: dict, exit_code: int
+    run: ModeRun, copy: Path, output: Path, result: dict | None, *, header: dict, exit_code: int,
+    watch: Watch,
 ) -> int:
     """Score every planned run into ``runs.json`` and return the exit code.
 
@@ -548,6 +573,9 @@ def record_results(
     else:
         absent = "not run: the result has no record of this run"
 
+    if watch.stopped:
+        absent = f"{absent}; {watch.stopped}"
+
     found = _result_runs(result)
     records = []
     for name in run.cases:
@@ -555,7 +583,7 @@ def record_results(
         for number in range(1, max(header["runsPerCase"], len(runs)) + 1):
             data = runs[number - 1] if number <= len(runs) else None
             if isinstance(data, dict):
-                record = _score(run, copy, output, name, number, data)
+                record = _score(run, copy, output, name, number, data, watch.stopped)
             else:
                 record = _blank(name, number, name in run.checked)
                 record["reasons"].append(absent)
@@ -568,6 +596,7 @@ def record_results(
         "cases": run.cases,
         "partial": partial if isinstance(partial, bool) else None,
         "partialReason": partial_reason,
+        "costWatch": watch.fields(),
         "requested": {
             "mainModel": MAIN_MODEL,
             "subagentModel": SUBAGENT_MODEL,
@@ -585,7 +614,7 @@ def record_results(
         print(f"{line} ({detail})" if detail else line)
 
     verdicts = {record["verdict"] for record in records}
-    if partial is not False or exit_code not in (0, 1) or "unmeasured" in verdicts:
+    if watch.stopped or partial is not False or exit_code not in (0, 1) or "unmeasured" in verdicts:
         return 2
     return 1 if "fail" in verdicts else 0
 

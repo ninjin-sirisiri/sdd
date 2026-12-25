@@ -41,6 +41,9 @@ SHARED_HEADING = "## Implementing in the main session (Claude Code only)"
 sys.path.insert(0, str(ROOT / MODES_DIR / "evaluator"))
 import samples  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "scripts"))
+from sddlib import eval_modes  # noqa: E402
+
 
 FAKE_CLAUDE = """import json
 import os
@@ -70,6 +73,14 @@ else:
     response = Path(os.environ["FAKE_CLAUDE_RESULT"])
     if response.exists():
         Path(args[args.index("--json") + 1]).write_bytes(response.read_bytes())
+    if args[:2] == ["plugin", "eval"] and "FAKE_CLAUDE_SPEND" in os.environ:
+        import signal, time
+        signal.signal(signal.SIGINT, lambda *_: sys.exit(2))
+        session = Path(os.environ["TMPDIR"], "claude-eval-fake", "config", "projects", "s.jsonl")
+        session.parent.mkdir(parents=True)
+        usage = {"output_tokens": 300000}
+        session.write_text(json.dumps({"message": {"id": "m", "model": "opus", "usage": usage}}))
+        time.sleep(60)
     sys.exit(int(os.environ.get("FAKE_CLAUDE_EXIT", "0")))
 """
 
@@ -134,8 +145,23 @@ def pack(tmp_path):
     return repo
 
 
-def _run(pack, *args):
-    outcome = subprocess.run([str(SCRIPT), *args], cwd=pack, capture_output=True, text=True)
+# The tests' own temporary directory is usually under /tmp, which a mode run refuses.
+# This starts the real script with another list of refused directories.
+LAUNCHER = """
+import runpy, sys
+sys.dont_write_bytecode = True
+script, denied = sys.argv[1], sys.argv[2]
+sys.argv = [script, *sys.argv[3:]]
+sys.path.insert(0, script.rpartition("/")[0])
+from sddlib import eval_modes
+eval_modes.WRITE_DENIED = (denied,)
+runpy.run_path(script, run_name="__main__")
+"""
+
+
+def _run(pack, *args, denied="/nonexistent"):
+    command = [sys.executable, "-c", LAUNCHER, str(SCRIPT), denied, *args]
+    outcome = subprocess.run(command, cwd=pack, capture_output=True, text=True)
     print(f"$ sdd-eval {shlex.join(args)}\nexit={outcome.returncode}")
     for text in (outcome.stdout, outcome.stderr):
         if text:
@@ -353,6 +379,53 @@ def test_options_that_conflict_with_a_mode_are_refused(pack, fake_claude, option
     assert f"--execution-mode cannot be combined with {options[0]}" in outcome.stderr
     assert _calls(fake_claude[0]) == []
     assert not (pack / ".sdd" / "evals").exists()
+
+
+# -- the temporary directory -----------------------------------------------------
+
+
+@pytest.mark.parametrize("through_link", [False, True], ids=["inside", "symlink"])
+def test_a_temporary_directory_without_write_access_is_refused(
+    pack, fake_claude, tmp_path, monkeypatch, through_link
+):
+    denied = tmp_path / "denied"
+    (denied / "inner").mkdir(parents=True)
+    temporary = denied / "inner"
+    if through_link:
+        temporary = tmp_path / "link"
+        temporary.symlink_to(denied / "inner")
+    monkeypatch.setenv("TMPDIR", str(temporary))
+    options = ("run", "--label", "refused", "--max-cost-usd", "5", "--execution-mode", "current")
+    outcome = _run(pack, *options, denied=str(denied))
+    assert outcome.returncode == 2
+    assert "denies writes; set TMPDIR to an existing directory outside" in outcome.stderr
+    assert _calls(fake_claude[0]) == []
+    assert not (pack / ".sdd" / "evals").exists()
+    # The command can still be looked at.
+    assert _run(pack, *options, "--dry-run", denied=str(denied)).returncode == 0
+
+
+def test_the_refused_directories_are_the_ones_the_sandbox_denies():
+    assert eval_modes.WRITE_DENIED == ("/tmp", "/var/tmp", "/dev/shm")
+
+
+# -- stopping at the cost limit ---------------------------------------------------
+
+
+def test_a_run_stopped_for_its_cost_is_unmeasured_with_that_reason(
+    pack, fake_claude, tmp_path, monkeypatch, workspaces
+):
+    monkeypatch.setenv("FAKE_CLAUDE_SPEND", "1")
+    interrupted = _eval_run(_short(tmp_path, workspaces), error="interrupted", passed=False)
+    _respond(fake_claude[1], {"short-plan": [interrupted]}, partial=True)
+    outcome = _mode_run(pack, "stopped", "current", "--case-name", "short-plan")
+    assert outcome.returncode == 2, outcome.stderr
+    document = _read(pack, "stopped", "runs.json")
+    assert document["costWatch"]["stopAtUsd"] == 4.5
+    assert document["costWatch"]["estimatedUsd"] == 6.0
+    (record,) = document["results"]
+    assert record["verdict"] == "unmeasured"
+    assert "stopped by the cost watcher: an estimated 6.0000 USD" in record["reasons"][0]
 
 
 # -- case selection -------------------------------------------------------------

@@ -52,16 +52,21 @@ scripts/sdd-eval compare example-spec-before example-spec-after
 モデルを呼ぶ実行の条件は 1.1 と同じで、人が上限額を示して依頼したときだけ行う。
 
 ```sh
-scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
+mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
   --max-cost-usd "${approved_usd:?指定額を設定してください}"
 ```
+
+`TMPDIR` には、`/tmp`、`/var/tmp`、`/dev/shm` の外にある既存のフォルダを指定する。`claude plugin eval` の sandbox は、この3つの場所への `Bash` の書き込みを拒否する。この拒否は、作業場所への書き込みの許可より優先される。作業場所は一時ディレクトリの中に作られるので、この下に置くと課題でコミットできない。該当する場合は、モデルを呼ばずに終了コード2で止まる。
+
+`--max-cost-usd` は各回を始める前にしか確かめられないので、方式の実行では `scripts/sddlib/eval_cost.py` が実行中の費用を見張る。メインと担当 AI の会話の記録から定価の費用を見積もり、指定額より 0.5 USD 少ない額（指定額が 1 USD 未満なら半額）に達すると、評価を中断する。中断した回と残りの回は `unmeasured` になり、理由に見積もりの額が残る。会話の記録を60秒読めないときも中断する。返答中の費用は記録に出るまで見積もりに入らないので、指定額を超えないことは保証できない。定価を変えたときは `PRICES` を直し、`runs.json` の見積もりを実際の費用と比べて確かめる。
 
 指定があるときは、次のように動く。指定がないときの動作は 1.1 のままである。
 
 - 課題は `evals/` ではなく `fixtures/execution-modes/cases/` から取る。`--case-name` を省くと全課題を実行する。環境を確かめる `probe` は、`--case-name probe` と明示したときだけ実行する。
 - 課題、差分、採点スクリプトは今の checkout から取り、pack のほかの部分は `--revision` か `--working-tree` から取る。
 - 評価する AI は plugin のフォルダを読めるので、複製から `docs/evaluations/`、`tests/`、`docs/sdd/specs/`、`docs/sdd/plans/`、`.sdd/` を除く。
-- 差分を適用できないとき（対象の文が違う、適用しても内容が変わらない）は、モデルを呼ばずに終了コード2で止まる。一時ディレクトリが Git のリポジトリの中にあると内容が変わらないので、`TMPDIR` をリポジトリの外にする。
+- 差分を適用できないとき（対象の文が違う、適用しても内容が変わらない）は、モデルを呼ばずに終了コード2で止まる。一時ディレクトリが Git のリポジトリの中にあると内容が変わらないので、`TMPDIR` はリポジトリの外にもする。
 - メインは `--model opus`、担当 AI は `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`、`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`、`CLAUDE_CODE_SUBAGENT_EFFORT=high` とする。同じ名前の利用者の値は上書きする。
 - `--model`、`--auto-html`、`--case` は併用できない。
 - `claude plugin eval` に常に `--keep-temp` を渡し、終了後に各回の作業場所を採点する。評価の作業場所は一時ディレクトリに残るので、確認の後で削除する。
@@ -80,7 +85,7 @@ scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
 | `subagentModel`、`subagentModelForce`、`subagentEffort` | 担当 AI の指定 |
 | `claudeCodeEffortLevel` | 環境変数 `CLAUDE_CODE_EFFORT_LEVEL` の値。未設定は `null` |
 
-`runs.json` は `schemaVersion`（1）、`label`、`executionMode`、`revision`、`claudeVersion`、`runsPerCase`、`cases`、`partial`、`partialReason`、`requested`（`mainModel`、`subagentModel`、`subagentEffort`）と、各回の `results` を持つ。`results` の項目は次のとおり。値を取得できなかった項目は `null` か空になる。
+`runs.json` は `schemaVersion`（1）、`label`、`executionMode`、`revision`、`claudeVersion`、`runsPerCase`、`cases`、`partial`、`partialReason`、`requested`（`mainModel`、`subagentModel`、`subagentEffort`）、`costWatch`（指定額 `limitUsd`、中断する額 `stopAtUsd`、最後の見積もり `estimatedUsd`、中断の理由 `stopped`。中断しなければ `null`）と、各回の `results` を持つ。`results` の項目は次のとおり。値を取得できなかった項目は `null` か空になる。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -107,7 +112,7 @@ scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
 - 最後の返答に `HOST_SUBAGENT_UNAVAILABLE` がある。
 - メインの返答のモデルが Opus でない。担当 AI のモデルが Sonnet でないか、確かめられない。担当 AI を1度も起動しなかった回は、メインが Opus なら測定済みとする。
 
-終了コードは、全回が `pass` なら0、`fail` があれば1、`unmeasured` か打ち切りがあれば2である。
+終了コードは、全回が `pass` なら0、`fail` があれば1、`unmeasured`、打ち切り、費用による中断があれば2である。
 
 #### 方式の結果を比べる
 
