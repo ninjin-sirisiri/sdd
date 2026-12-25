@@ -39,7 +39,7 @@ One goal per session. A new sdd-goal invocation replaces the previous condition 
 Do not return control to ask "continue?". Do not judge while a subagent or background shell is still running.
 
 1. If the condition is completing an SDD plan (or the user invoked this with execute), use sdd-execute. That loop already advances when a Task is complete.
-2. Otherwise do the next useful unit of work. Dispatch a subagent when the unit is an implementation task; do not implement plan Tasks in this controller session.
+2. Otherwise do the next useful unit of work. Dispatch a subagent when the unit is an implementation task; do not implement plan Tasks in this controller session. The exception is Claude Code running a plan through sdd-execute, where its Host section decides who implements each Task.
 3. When that unit finishes, judge the condition against available evidence (commands and results, files you read, ledger lines, or a task report's verification record). Verdict:
    - **Met** — Cursor: UpdateGoal `complete`. Stop. Tell the human what held.
    - **Not yet** — say what is missing in one line, then continue.

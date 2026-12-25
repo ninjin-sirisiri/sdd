@@ -39,6 +39,8 @@ Which option?
 
 Detached HEAD: omit 1. Bounded work, or no complete lines in a `.sdd/progress.md` whose `Plan:` line names this plan or is absent: omit 4.
 
+If `.sdd/progress.md` has an `Independent check: done, fixes <base7>..<head7>` line, say with the menu that option 4 publishes only the recorded Task ranges, so those fix commits would not be in any of its PRs. Options 1 and 2 include them.
+
 Wait for the human. Do not add extra options.
 
 ## Execute

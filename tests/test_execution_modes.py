@@ -28,6 +28,10 @@ SKILLS = (
     "skills/sdd-goal/SKILL.md",
     "skills/sdd/SKILL.md",
 )
+# The evaluated revision's skills, which the patches are written against. The pack has
+# since adopted main-default, so the patches no longer fit skills/. The files are
+# stored because a shallow clone does not hold that revision.
+EVALUATED = ROOT / MODES_DIR / "base"
 OPUS = "claude-opus-test"
 SONNET = "claude-sonnet-test"
 HAIKU = "claude-haiku-test"
@@ -114,7 +118,8 @@ def _commit(repo, message):
 
 @pytest.fixture
 def pack(tmp_path):
-    """A pack checkout holding this checkout's skills, evals, and mode material."""
+    """A pack checkout holding the evaluated skills, and this checkout's evals and mode
+    material."""
 
     repo = tmp_path / "pack"
     repo.mkdir()
@@ -122,6 +127,7 @@ def pack(tmp_path):
     ignore = shutil.ignore_patterns("__pycache__")
     for directory in ("skills", "evals", str(MODES_DIR)):
         shutil.copytree(ROOT / directory, repo / directory, ignore=ignore)
+    shutil.copytree(EVALUATED / "skills", repo / "skills", dirs_exist_ok=True)
     for relative, text in {
         ".gitignore": ".sdd/\n",
         ".claude-plugin/plugin.json": '{"name": "example"}',
@@ -285,7 +291,7 @@ def _patched(tmp_path, mode):
     work = tmp_path / f"expected-{mode}"
     for name in SKILLS:
         (work / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / name, work / name)
+        shutil.copy(EVALUATED / name, work / name)
     if mode != "current":
         init_repo(work)
         git(work, "apply", str(ROOT / MODES_DIR / "modes" / f"{mode}.patch"))
@@ -310,10 +316,49 @@ def test_each_mode_patches_only_the_copy(pack, fake_claude, tmp_path, mode, sour
 
     (call,) = _eval_calls(log)
     assert call["skills"] == _patched(tmp_path, mode)
-    changed = {name for name in SKILLS if call["skills"][name] != (ROOT / name).read_text()}
+    changed = {name for name in SKILLS if call["skills"][name] != (EVALUATED / name).read_text()}
     assert changed == (set() if mode == "current" else set(SKILLS))
     assert _digest(pack) == before
     print(f"original checkout unchanged: {len(before)} files")
+
+
+def _blob_id(content):
+    return hashlib.sha1(b"blob %d\0" % len(content) + content).hexdigest()
+
+
+@pytest.mark.parametrize("mode", PATCHED)
+def test_the_stored_skills_are_the_ones_each_patch_was_made_from(tmp_path, mode):
+    patch = (ROOT / MODES_DIR / "modes" / f"{mode}.patch").read_text()
+    ids = re.findall(r"(?m)^diff --git a/(\S+) .*\nindex ([0-9a-f]+)\.\.([0-9a-f]+)", patch)
+    assert {name for name, _, _ in ids} == set(SKILLS)
+    patched = _patched(tmp_path, mode)
+    for name, before, after in ids:
+        assert _blob_id((EVALUATED / name).read_bytes()).startswith(before), name
+        assert _blob_id(patched[name].encode()).startswith(after), name
+
+
+def test_after_the_adoption_the_modes_need_the_evaluated_revision(
+    pack, fake_claude, tmp_path
+):
+    log, response = fake_claude
+    _respond(response, {})
+    evaluated = git(pack, "rev-parse", "HEAD").strip()
+    for name in SKILLS:
+        shutil.copy(ROOT / name, pack / name)
+    _commit(pack, "adopt")
+
+    outcome = _mode_run(pack, "head", "main-default")
+    assert outcome.returncode == 2 and "cannot be applied" in outcome.stderr
+    assert _eval_calls(log) == []
+
+    for mode in MODES:
+        _mode_run(pack, f"evaluated-{mode}", mode, "--revision", evaluated)
+        assert _eval_calls(log)[-1]["skills"] == _patched(tmp_path / mode, mode)
+    # On the adopted revision, current is what the pack does now.
+    _mode_run(pack, "head-current", "current")
+    assert _eval_calls(log)[-1]["skills"] == {
+        name: (ROOT / name).read_text() for name in SKILLS
+    }
 
 
 def _mismatched_revision(pack, monkeypatch):
@@ -732,7 +777,7 @@ def _steps(loop):
 
 @pytest.mark.parametrize("mode", PATCHED)
 def test_the_patch_changes_only_who_implements(tmp_path, mode):
-    original = _sections((ROOT / SKILLS[0]).read_text())
+    original = _sections((EVALUATED / SKILLS[0]).read_text())
     patched = _sections(_patched(tmp_path, mode)[SKILLS[0]])
     assert set(patched) - set(original) == {SHARED_HEADING}
     assert set(original) - set(patched) == set()
@@ -778,7 +823,7 @@ def test_other_hosts_keep_a_subagent_for_every_task(tmp_path, mode):
         "and the controller session does not implement." in host
     )
     for name, text in patched.items():
-        original = (ROOT / name).read_text().splitlines()
+        original = (EVALUATED / name).read_text().splitlines()
         # Set aside what is scoped by its place: the Claude Code bullet with its
         # indented lines, and the section named for Claude Code.
         outside = re.sub(r"(?m)^- Claude Code:.*\n(?:  .*\n)*", "", text)

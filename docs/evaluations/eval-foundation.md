@@ -45,7 +45,7 @@ scripts/sdd-eval compare example-spec-before example-spec-after
 
 | 指定 | 複製に適用する指示 |
 | --- | --- |
-| `current` | なし（今の `sdd-execute`） |
+| `current` | なし（指定した revision の `sdd-execute` のまま） |
 | `main-default` | `fixtures/execution-modes/modes/main-default.patch`（普段はメインが実装する） |
 | `subagent-default` | `fixtures/execution-modes/modes/subagent-default.patch`（小さな Task はメインが実装する） |
 
@@ -54,8 +54,16 @@ scripts/sdd-eval compare example-spec-before example-spec-after
 ```sh
 mkdir -p /srv/sdd-eval-tmp
 TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label modes-main-default --execution-mode main-default \
+  --revision dc4bfbed740ef2f4dfb244c98d49dbea1c597e20 \
   --max-cost-usd "${approved_usd:?指定額を設定してください}"
 ```
+
+**評価した revision を指定する。** `main-default` を [Spec 6 の評価](execution-modes.md#人の選択)の後に採用し、`skills/` を変えたので、2つの差分は今の `HEAD` には適用できない。方式を比べるときは、`current` も含めて、評価した revision `dc4bfbed740ef2f4dfb244c98d49dbea1c597e20` を `--revision` に指定する。省くと、`main-default` と `subagent-default` は、モデルを呼ばずに終了コード2で止まる。浅い clone にこの revision がなければ、先に `git fetch origin dc4bfbed740ef2f4dfb244c98d49dbea1c597e20` で取得する。自動テストは、この revision の3つの `SKILL.md` を複製した `fixtures/execution-modes/base/` を使う。
+
+`current` の意味は、指定した revision で変わる。
+
+- 評価した revision では、採用前の方式（Task ごとに担当 AI が実装する）である。Spec 6 の記録の `current` はこれを指す。
+- 採用後の revision では、pack の今の動作（普段はメインが実装し、最後に別の AI が1回確かめる）である。確認が行われた回は、その時間、費用、起動数も含む。確認の後の修正のコミットは最後の Task の範囲に入らないので、範囲が `HEAD` で終わることを調べる採点では不合格になる。Spec 6 の結果とは条件が違うので、`compare-modes` は比較を拒否する。
 
 `TMPDIR` には、`/tmp`、`/var/tmp`、`/dev/shm` の外にある既存のフォルダを指定する。`claude plugin eval` の sandbox は、この3つの場所への `Bash` の書き込みを拒否する。この拒否は、作業場所への書き込みの許可より優先される。作業場所は一時ディレクトリの中に作られるので、この下に置くと課題でコミットできない。該当する場合は、モデルを呼ばずに終了コード2で止まる。
 
