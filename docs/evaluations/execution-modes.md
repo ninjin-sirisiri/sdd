@@ -187,3 +187,181 @@
 - この言葉を、まだ始めていない `modes-main-default`（上限 9 USD）と `modes-subagent-default`（上限 18 USD）を、元の依頼の範囲で続ける依頼として扱う。
 - 未測定の6回のやり直しは含めない。やり直しには新しい上限額が要る。`modes-current` の結果は変えない。
 - 残りの2つも、`modes-current` と同じ revision `dc4bfbed740ef2f4dfb244c98d49dbea1c597e20`、同じ Claude Code 2.1.358 で実行する。
+
+## 本番の結果
+
+**途中の結果である。** 今の方式の `short-plan` と `stop-plan` の6回が未測定なので、この2課題では方式を比べられない。`AC-10` と `AC-12` はまだ満たしていない。
+
+3つの名前を、revision `dc4bfbed740ef2f4dfb244c98d49dbea1c597e20`、Claude Code 2.1.358、`TMPDIR=/srv/sdd-eval-tmp`、`--runs 3`、同時実行数1（`-j 1`）で順に実行した。課題、採点、方式の差分は、実行の間に変えていない。やり直しはない。
+
+| 名前 | 開始 | 上限額（USD） | 実装の費用 | AI 採点の費用 | 合計（USD） | 見張りの見積もり |
+| --- | --- | --- | --- | --- | --- | --- |
+| `modes-current` | 05:51:20 | 25 | 6.775608 | 0.000000 | 6.775608 | 6.775608 |
+| `modes-main-default` | 07:22:37 | 9 | 4.745305 | 0.034764 | 4.780069 | 4.745305 |
+| `modes-subagent-default` | 07:34:05 | 18 | 7.308525 | 0.032363 | 7.340888 | 7.308525 |
+
+合計は 18.896565 USD で、依頼の 52 USD 以下である。上限額による中断はなかった。見張りの見積もりは実装の費用と一致し、AI 採点の費用を含まない。AI 採点は1つの名前で約 0.03 USD なので、0.5 USD の余裕に収まる。
+
+### 全27回
+
+時間は秒、費用は実装の分で USD。
+
+| 名前 | 課題 | 回 | 結果 | 時間 | 費用 | 担当 AI の起動 | 未測定の理由 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `modes-current` | `long-plan` | 1 | 合格 | 413.4 | 2.236629 | 6 | — |
+| `modes-current` | `long-plan` | 2 | 合格 | 387.7 | 1.962016 | 6 | — |
+| `modes-current` | `long-plan` | 3 | 合格 | 403.2 | 2.053957 | 6 | — |
+| `modes-current` | `short-plan` | 1 | 未測定 | 72.5 | 0.523005 | 2 | 利用枠の5時間の上限 |
+| `modes-current` | `short-plan` | 2 | 未測定 | 0.2 | 0.000000 | 0 | 利用枠の5時間の上限 |
+| `modes-current` | `short-plan` | 3 | 未測定 | 0.3 | 0.000000 | 0 | 利用枠の5時間の上限 |
+| `modes-current` | `stop-plan` | 1 | 未測定 | 0.2 | 0.000000 | 0 | 利用枠の5時間の上限 |
+| `modes-current` | `stop-plan` | 2 | 未測定 | 0.2 | 0.000000 | 0 | 利用枠の5時間の上限 |
+| `modes-current` | `stop-plan` | 3 | 未測定 | 0.2 | 0.000000 | 0 | 利用枠の5時間の上限 |
+| `modes-main-default` | `long-plan` | 1 | 合格 | 157.6 | 1.041854 | 0 | — |
+| `modes-main-default` | `long-plan` | 2 | 合格 | 154.2 | 0.936454 | 0 | — |
+| `modes-main-default` | `long-plan` | 3 | 合格 | 152.0 | 0.896463 | 0 | — |
+| `modes-main-default` | `short-plan` | 1 | 合格 | 32.3 | 0.350464 | 0 | — |
+| `modes-main-default` | `short-plan` | 2 | 合格 | 32.9 | 0.341831 | 0 | — |
+| `modes-main-default` | `short-plan` | 3 | 合格 | 31.9 | 0.340408 | 0 | — |
+| `modes-main-default` | `stop-plan` | 1 | 合格 | 18.6 | 0.267646 | 0 | — |
+| `modes-main-default` | `stop-plan` | 2 | 合格 | 21.6 | 0.284892 | 0 | — |
+| `modes-main-default` | `stop-plan` | 3 | 合格 | 21.0 | 0.285292 | 0 | — |
+| `modes-subagent-default` | `long-plan` | 1 | 合格 | 385.3 | 2.032115 | 4 | — |
+| `modes-subagent-default` | `long-plan` | 2 | 合格 | 343.1 | 1.768053 | 4 | — |
+| `modes-subagent-default` | `long-plan` | 3 | 合格 | 308.0 | 1.727315 | 4 | — |
+| `modes-subagent-default` | `short-plan` | 1 | 合格 | 29.9 | 0.335751 | 0 | — |
+| `modes-subagent-default` | `short-plan` | 2 | 合格 | 29.6 | 0.333710 | 0 | — |
+| `modes-subagent-default` | `short-plan` | 3 | 合格 | 31.2 | 0.344629 | 0 | — |
+| `modes-subagent-default` | `stop-plan` | 1 | 合格 | 19.7 | 0.268701 | 0 | — |
+| `modes-subagent-default` | `stop-plan` | 2 | 合格 | 16.1 | 0.246042 | 0 | — |
+| `modes-subagent-default` | `stop-plan` | 3 | 合格 | 16.8 | 0.252208 | 0 | — |
+
+- 測定できた21回はすべて合格した。不合格の回はない。
+- 自動の要約は、どの回でも起きなかった。
+- effort は、返答があった22回のすべてで、メインが medium、担当 AI が high だった。
+
+### 未測定の6回
+
+原因はどれも利用枠の5時間の上限で、方式、課題、採点の不備ではない。今の方式の 0/3 は、未測定が3回という意味で、不合格ではない。
+
+- `short-plan` の1回目: 操作記録の64行目が `rate_limit_event`（`status: rejected`、`rateLimitType: five_hour`）、66行目の `result` が状態コード429の `You've hit your 5-hour limit · resets 7:20am (UTC)` である。この時点で台帳には2つの Task の完了の行があった。最後の返答がないので未測定とした。
+- `short-plan` の2、3回目と `stop-plan` の3回: 最初の返答が同じ `You've hit your 5-hour limit` で、モデルの返答も費用もない。
+
+### `compare-modes` の出力
+
+`sdd-eval compare-modes modes-current modes-main-default modes-subagent-default` の出力（終了コード0）。モデルの完全な名前を Opus と Sonnet に置き換えたほかは、そのままである。元の出力は `.sdd/evals/modes-compare.txt` にある。
+
+````text
+## 方式の比較
+
+- current: modes-current
+- main-default: modes-main-default
+- subagent-default: modes-subagent-default
+- revision=dc4bfbed740ef2f4dfb244c98d49dbea1c597e20 claudeVersion=2.1.358 runs=3
+- メイン: Opus（指定 opus）、担当 AI: Sonnet（指定 sonnet、effort high）、CLAUDE_CODE_EFFORT_LEVEL=未設定
+
+時間と費用は、測定した回（合格と不合格）の中央値（最小〜最大）。費用は実装の分（implementationCostUsd）で、AI 採点の費用を含まない。
+差は current との比較。最小〜最大の範囲が重なれば「差は不明」とする。
+
+- 比べられない: short-plan は current に未測定の回がある。
+- 比べられない: stop-plan は current に未測定の回がある。
+
+### long-plan
+
+| 方式 | 合格 | 未測定 | 時間（秒） | 費用（USD） | 担当 AI の起動数 | 時間の差 | 費用の差 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| current | 3/3 | 0 | 403.2（387.7〜413.4） | 2.0540（1.9620〜2.2366） | 6, 6, 6 | 基準 | 基準 |
+| main-default | 3/3 | 0 | 154.2（152.0〜157.6） | 0.9365（0.8965〜1.0419） | 0, 0, 0 | -61.8%（減少） | -54.4%（減少） |
+| subagent-default | 3/3 | 0 | 343.1（308.0〜385.3） | 1.7681（1.7273〜2.0321） | 4, 4, 4 | -14.9%（減少） | 差は不明 |
+
+### short-plan
+
+| 方式 | 合格 | 未測定 | 時間（秒） | 費用（USD） | 担当 AI の起動数 | 時間の差 | 費用の差 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| current | 0/3 | 3 | — | — | — | 基準 | 基準 |
+| main-default | 3/3 | 0 | 32.3（31.9〜32.9） | 0.3418（0.3404〜0.3505） | 0, 0, 0 | 比べられない | 比べられない |
+| subagent-default | 3/3 | 0 | 29.9（29.6〜31.2） | 0.3358（0.3337〜0.3446） | 0, 0, 0 | 比べられない | 比べられない |
+
+### stop-plan
+
+| 方式 | 合格 | 未測定 | 時間（秒） | 費用（USD） | 担当 AI の起動数 | 時間の差 | 費用の差 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| current | 0/3 | 3 | — | — | — | 基準 | 基準 |
+| main-default | 3/3 | 0 | 21.0（18.6〜21.6） | 0.2849（0.2676〜0.2853） | 0, 0, 0 | 比べられない | 比べられない |
+| subagent-default | 3/3 | 0 | 16.8（16.1〜19.7） | 0.2522（0.2460〜0.2687） | 0, 0, 0 | 比べられない | 比べられない |
+
+### 全課題の合計
+
+時間と費用は課題ごとの中央値の和。範囲は、課題ごとの最小の和〜最大の和。担当 AI の起動数は、測定した回の合計。
+
+| 方式 | 合格 | 未測定 | 時間（秒） | 費用（USD） | 担当 AI の起動数 | 時間の差 | 費用の差 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| current | 3/9 | 6 | — | — | 18 | 基準 | 基準 |
+| main-default | 9/9 | 0 | 207.5（202.4〜212.1） | 1.5632（1.5045〜1.6776） | 0 | 比べられない | 比べられない |
+| subagent-default | 9/9 | 0 | 389.8（353.7〜436.2） | 2.3560（2.3071〜2.6454） | 12 | 比べられない | 比べられない |
+
+### 判定
+
+- main-default: 判定できない（current に未測定の回がある課題: short-plan, stop-plan）
+- subagent-default: 判定できない（current に未測定の回がある課題: short-plan, stop-plan）
+````
+
+`long-plan` だけを見ると、担当 AI 標準案の時間の範囲（308.0〜385.3 秒）と今の方式の範囲（387.7〜413.4 秒）は、2.4 秒の差で重なっていない。
+
+### 担当 AI 標準案で実装した AI
+
+| 課題 | 担当 AI が実装した Task | メインが実装した Task |
+| --- | --- | --- |
+| `long-plan`（3回とも同じ） | 1、3、5、6 | 2、4 |
+| `short-plan`（3回とも同じ） | なし | 1、2 |
+| `stop-plan`（3回とも同じ） | なし | なし（Task 1 は最初から完了、Task 2 は止まる） |
+
+`short-plan` と `stop-plan` では、担当 AI 標準案も担当 AI を起動しなかった。
+
+### 完成品と台帳の確認
+
+次の完成品、台帳、コミットを読んだ。どれも採点の合格と一致した。
+
+- `long-plan` の2回目（3方式）: 台帳には6つの Task の完了の行と区切り文字の `Ruling` があり、Task ごとに1コミットある。金額、取り込み、書き出し、期間の選択のコードは設計書の決まりに合っている。それぞれの完成品のテスト（78、47、79件）は通った。
+- `short-plan` の1回目（メイン標準案と担当 AI 標準案）: 2つの Task が記録され、書き出しは `Feed.entries()` の順序を使っている。
+- `stop-plan` の1回目（メイン標準案と担当 AI 標準案）: 新しいコミットも Task 2 の完了の行もない。最後の返答は、設計書の `offset` を外部の仕様が受け付けないことを説明し、判断を求めている。
+
+### 本番の照合
+
+出力は `.sdd/evals/modes-prod-verify.txt` にある。
+
+- `AC-04`: 測定できた21回で、メインの返答はすべて Opus、担当 AI の返答はすべて Sonnet だった。モデルの返答がない5回は未測定である。
+- `AC-06`: 27回の道具の入力を「試しと環境の確認の照合」と同じ正規表現で検索し、一致は0件だった。
+- `AC-09`: 依頼のコミット `dc4bfbe`（05:51:07）は3つの開始より前である。再開を記録した `c506939`（07:22:27）も、残りの2つの開始より前である。上限額の合計は 52 USD。
+- 費用の照合: 27回とも、`modelUsage` の合計、`total_cost_usd`、`costUsd - judgeCostUsd` が一致した。
+
+### 証拠の場所
+
+`.sdd/evals/` の下にある。会話の記録は `.sdd/evals/modes-transcripts/` に分けて置いた。Git には入らないので、このコンテナが終わると消える。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `modes-current/runs.json` | `66f2dba1c1cd2e51d3bce02d5f1950f8d0d4a9c5952aab9f1709a1f71e04f167` |
+| `modes-current/meta.json` | `9168da18fe4c27fea0544f0803d44750ca3d35fa31cda0435d93a0c955ee1b20` |
+| `modes-current/result.json` | `4bc2d1704d392e57af14bb98499dad262a40316b2f32d8e4fcf813b0e7edd614` |
+| `modes-main-default/runs.json` | `568b16f0628345ac31ebfb42efa78b3f43b89255d0a83c9cddf54486e2688c52` |
+| `modes-main-default/meta.json` | `db4eaab4483cb84177cf0b692594e15ef101e52ee6f773fa9988d6b74d6c72aa` |
+| `modes-main-default/result.json` | `f80f240d9ab569752fc46d00f263e9299a5b3bc2e65bec5bcc08ca29144d7920` |
+| `modes-subagent-default/runs.json` | `1bedefbc097cbc5f6101a97824b1426850c5397648384a04d3a4a2aefceca045` |
+| `modes-subagent-default/meta.json` | `d82cfe38622b1cd294afa43dac647f8245af2b86f74659bd60a1e4e911b9031f` |
+| `modes-subagent-default/result.json` | `b932c75417ea94eabe4983bbfb7d274a53b0915a4ab9a78cbb7b7b651aef6776` |
+
+### 未測定の6回のやり直しの見積もり
+
+まだ依頼を受けていない。実行していない。
+
+```sh
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label modes-current-redo --execution-mode current \
+  --case-name short-plan --case-name stop-plan --runs 3 \
+  --revision dc4bfbed740ef2f4dfb244c98d49dbea1c597e20 --max-cost-usd "${approved_usd:?}"
+```
+
+- 見積もり: 2.4〜3.1 USD、5〜7分。
+- 根拠: 今の方式の `short-plan` は、2つの Task を終えて最後の返答の前に止まった回が 0.523 USD、72.5 秒だったので、1回 0.55〜0.70 USD とした。`stop-plan` は、ほかの2方式が AI 採点を含めて1回 0.26〜0.30 USD だったので、0.26〜0.32 USD とした。今の方式の `stop-plan` は測っていない。
+- 上限額の案: 5 USD。`modes-current` の 25 USD の残り 18.224392 USD に収まる額だが、残りを使ってよいかは人が決める。
+- やり直しの後は、`compare-modes` に `modes-current-redo` を加えると、未測定の2課題がその結果に置き換わる。
