@@ -68,7 +68,7 @@ claude plugin marketplace add "$SDD_PACK_ROOT"
 claude plugin install sdd@sdd
 ```
 
-After it loads, skills are namespaced by the plugin name `sdd`. Invoke `/sdd:sdd-design` (and `/sdd:sdd-plan`, `/sdd:sdd-execute`, `/sdd:sdd-goal`, `/sdd:sdd-finish`, `/sdd:sdd-review-fix`).
+After it loads, skills are namespaced by the plugin name `sdd`. Invoke `/sdd:sdd-design` (and `/sdd:sdd-plan`, `/sdd:sdd-execute`, `/sdd:sdd-goal`, `/sdd:sdd-finish`, `/sdd:sdd-review-fix`, `/sdd:sdd-retro`).
 
 The plugin's `hooks/hooks.json` registers everything below; no per-repository
 hook setup is needed. The hooks run `python3` from `PATH`, which must be 3.11 or
@@ -109,7 +109,7 @@ mkdir -p ~/.cursor/plugins/local
 ln -sfn "$(pwd)" ~/.cursor/plugins/local/sdd
 ```
 
-Then Command Palette -> **Developer: Reload Window**. Invoke `/sdd-design` (and `/sdd-goal`, `/sdd-review-fix`). Cursor does not prefix the plugin name. If the skill is missing after reload, confirm `~/.cursor/plugins/local/sdd/.cursor-plugin/plugin.json` exists.
+Then Command Palette -> **Developer: Reload Window**. Invoke `/sdd-design` (and `/sdd-goal`, `/sdd-review-fix`, `/sdd-retro`). Cursor does not prefix the plugin name. If the skill is missing after reload, confirm `~/.cursor/plugins/local/sdd/.cursor-plugin/plugin.json` exists.
 
 Enable the Cursor Agent edit hook explicitly with `adapters/cursor/hooks.json.example`. It registers `preToolUse`, `afterFileEdit`, and `stop` with `failClosed: true` and the project-root-relative `adapters/cursor/html_docs_hook.py` command.
 
@@ -652,6 +652,15 @@ After stacked PRs exist, GitHub review fixes use `sdd-review-fix` (existing `sdd
 | Skill | When |
 |---|---|
 | sdd-review-fix | GitHub review on an open stacked PR after finish option 4 |
+| sdd-retro | A failure of the agent or this pack: offered at the end of a plan on Claude Code, or whenever you ask |
+
+### Learning from failures
+
+`sdd-retro` turns a failure of the agent or of this pack into an eval case, an automatic check, or a skill fix. Ordinary bugs in your product are not its subject.
+
+- **How it starts.** On Claude Code, after the last Task and the independent check and before `sdd-finish`, the agent shows up to three candidates from the run's records and asks once whether to look back on them. With no candidate it asks nothing; while a goal is active it lists them in the final report instead. On any host you can name a failure at any time.
+- **In another project.** The agent writes a note in general terms, without the project name, code, file names, or quotes from the conversation. It shows you the whole note and creates a **public** Issue in `ninjin-sirisiri/sdd` only after you approve. If it cannot create the Issue, it leaves the note in the chat.
+- **In this repository.** Ask for an Issue by number, or name a failure. The agent proposes where the fix goes, what would change, and how to check it, and edits only after you approve. Evals that run an AI still need a separate request with a maximum cost. Results go to `docs/evaluations/failure-retrospectives.md`.
 
 ## Judgment And Handoff
 

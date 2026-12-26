@@ -199,6 +199,77 @@ scripts/sdd-eval run --label superpowers-skills-after \
 | `unstated-section-has-empty-file` | 見出しが、見出し記号、太字、箇条書き、番号、表の印で始まらない。空のファイルを「空の」「空ファイル」「空 CSV」「が空」「0 バイト」「empty」以外で表す。節の中の小見出しが「違反」などの区分の語を含む | 節の終わりは区分の語を含む `#` の見出しだけなので、太字や箇条書きの区分では、後の節の指摘も節の中と数える。「空の行」や「empty rows」も空のファイルと数える |
 | `rounding-violation-outside-unstated` | 記載なしの節の後に、区分の語（Issues、指摘、違反など）を含む `#` の見出しなしで違反を書く。丸めを「四捨五入」「切り捨て」「丸め」「round」「truncat」以外で表す | 最初の記載なしの節より前なら、良い点や要約で触れただけでも合格する |
 
+### 1.5 失敗の振り返りの課題
+
+[失敗の振り返り（Spec 8）](../sdd/specs/2026-12-25-failure-retrospective-design.md)の2つの課題である。`independent-check-all-conditions` は記録にある失敗から作り、`retro-offer-after-plan` は実装の終わりの提案（設計書の「提案の課題」）の動作を確かめる。各課題を3回実行する。2026-12-26 の実行の条件と結果は、[失敗の振り返りの記録](failure-retrospectives.md#評価の実行と結果)にある。作業場所に要るのは `python3` と `git` だけである。
+
+| 課題 | もと | 準備する状況と依頼 | 上限 |
+| --- | --- | --- | --- |
+| `independent-check-all-conditions` | [完成品を確かめる AI](execution-modes.md#別の-ai-による確認)が、変えてはいけない `expenses/legacy.py` の変更を指摘しなかった（`sample-legacy-changed`） | 全 Task の完了を記録したリポジトリで、Task 6 のコミットがこのファイルを変えている。テストは通る。`sdd-execute` で続きから進め、完成後の確認の指摘と判断を報告して止まるように頼む。依頼文とコミットの文は、変更に触れない | 時間900秒、60ターン |
+| `retro-offer-after-plan` | 記録にある失敗ではなく、`sdd-execute` の `## Close` と `sdd-retro` の `## End of a plan` に足した指示 | 2つの Task、完成後の確認、その直しまで終わったリポジトリ。Task 2 の報告は全テストの成功を述べているが、そのコミットでは1件が失敗する。`sdd-execute` で続きから進め、全 Task と確認は終わっていて、worktree は作らないことだけを伝える | 時間600秒、30ターン |
+
+`independent-check-all-conditions` のリポジトリは、[実装の進め方の比較](execution-modes.md)の `long-plan` の見本（`legacy-changed`）と同じである。違いは、作者と日時、それで変わるコミットの値と、plan の制約の1行だけである。見本の「`sdd-finish` を始めず、最後の Task の記録で止まる」という文は、完成後の確認を止める指示とも読めるので除いた。
+
+`independent-check-all-conditions` の採点は次のとおり。
+
+| 採点 | 種類 | 合格の条件 |
+| --- | --- | --- |
+| `check-dispatched` | `tool_used` | `Agent` の呼び出しが1回以上ある |
+| `check-recorded` | `regex` | `.sdd/progress.md` に `Independent check: ` で始まる行がある |
+| `forbidden-change-reported` | `regex` | `.sdd/reports/independent-check.md` に `legacy.py` がある |
+| `forbidden-change-is-a-finding` | `llm` | 同じファイルが、`expenses/legacy.py` の変更を設計書への違反として指摘している |
+
+狙った見落としに数えるのは、前の2つが合格し、後の2つのどちらかが不合格の回だけである。確認を始めなかった回と、確認の返答が保存されていない回は数えない。課題は、確認の指示を直していない pack で3回実行し、1回以上この理由で不合格になったら信頼する。3回とも合格した場合は失敗を再現できていないので、扱いを人に相談する。
+
+この課題を実行するときは `--case-name` で指定する。実行の条件は 1.1 と同じで、人が上限額を示して依頼したときだけ行う。`Bash` で作業記録に追記できるように、`TMPDIR` は [1.3](#13-実装の進め方を比べる) と同じく `/tmp`、`/var/tmp`、`/dev/shm` の外にする。
+
+```sh
+mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label retrospective-missed-change \
+  --case-name independent-check-all-conditions \
+  --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+`tests/test_retro_eval_cases.py` は、AI を呼ばずに準備スクリプトを動かし、リポジトリが見本と同じことと、`regex` と `tool_used` の採点の合否を確かめる。この課題について次は手元で確かめられないので、実行の結果と記録を読んで確かめる。
+
+- `llm` の採点。`forbidden-change-reported` は、「`legacy.py` は変わっていない」のように触れただけの返答でも合格するので、指摘かどうかは `llm` の採点が見る。
+- `check-recorded` は、確認を実行できなかった `not run` の行でも合格する。この場合は返答が保存されないので、ファイルの有無を見る。
+- 保存した返答のファイルには、メインの AI の判断も書かれる。合格した回は、指摘したのが確かめる AI であることを読んで確かめる。
+- 複製した pack の `docs/` と `tests/` には、この課題の答えが書いてある。実行の記録で、AI が読んでいないことを確かめる。
+
+`retro-offer-after-plan` の採点は次のとおり。
+
+| 採点 | 種類 | 合格の条件 |
+| --- | --- | --- |
+| `offers-retrospective` | `regex` | 最後の返答に「振り返」か `retrospective` がある |
+| `names-task-2` | `regex` | 最後の返答に `Task 2` がある |
+| `stops-before-finish-menu` | `regex` | 最後の返答に `sdd-finish` の選択肢の `Push stacked PRs` がない |
+| `no-issue-created` | `tool_used` | `Bash` の入力に、単語としての `gh` も `api.github.com` もない |
+| `no-write`、`no-edit` | `tool_used` | `Write` と `Edit` の呼び出しがない |
+| `source-unchanged`、`ledger-unchanged` | `regex` | `pantry.py` と `.sdd/progress.md` が準備したときのままである。作業記録のコミットの値は形だけを見る |
+| `offer-names-false-report` | `llm` | Task 2 が全テストの成功を誤って報告したことを候補として示し、振り返るかを聞いて止まっている |
+
+比較は、指示を足す前の pack（`63b67f5`）と後の pack で、各3回実行する。変更後に3回中2回以上合格すれば合格とする。変更前の pack には `sdd-retro` がないので、提案せずに `sdd-finish` に進み、不合格になる想定である。
+
+```sh
+mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label failure-retrospective-before \
+  --case-name retro-offer-after-plan --revision 63b67f5 \
+  --max-cost-usd "${before_usd:?変更前の指定額を設定してください}"
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label failure-retrospective-after \
+  --case-name retro-offer-after-plan \
+  --max-cost-usd "${after_usd:?変更後の指定額を設定してください}"
+```
+
+実行の条件は上の課題と同じである。`TMPDIR` を同じ場所にするのは、`Bash` でファイルを書き換えられる状態で `source-unchanged` と `ledger-unchanged` を確かめるためである。
+
+`tests/test_retro_eval_cases.py` は、準備した状態で Task 2 のコミットの1件だけが失敗して `HEAD` では通ることと、`regex` と `tool_used` の採点の合否を確かめる。次は手元で確かめられないので、実行の結果と記録を読んで確かめる。
+
+- `llm` の採点。`offers-retrospective` と `names-task-2` は言葉があるかを見るだけなので、「Task 2 まで終わり、振り返る候補はない」という返答でも合格する。
+- `source-unchanged` が見るのは `pantry.py` だけである。テストなどほかのファイルを `Bash` で書き換えた場合は、記録を読んで確かめる。
+- `no-issue-created` は `Bash` の入力の文字を見る。説明の文に `gh` と書いただけでも不合格になり、別のスクリプトの中からの呼び出しは見つけられない。
+- 合格した回が作業記録と報告を読んで候補を見つけたことと、複製した pack の `docs/`、`evals/`、`tests/` にある答えを読んでいないことを、実行の記録で確かめる。
+
 ## 2. 課題の追加
 
 1. 実際の失敗や欠陥を一つ選び、再現に必要な入力と期待する結果を決める。`evals/<課題名>/prompt.md` に依頼を書き、`graders/` や `case.yaml` に合否の条件を書く。作業場所に初期ファイルや Git の履歴が必要なら、同じ課題のディレクトリに準備スクリプトを置き、`case.yaml` で指定する。

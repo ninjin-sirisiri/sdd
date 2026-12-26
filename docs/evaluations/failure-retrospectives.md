@@ -1,0 +1,290 @@
+# 失敗の振り返りの記録
+
+[失敗の振り返りの設計](../sdd/specs/2026-12-25-failure-retrospective-design.md)に沿って、振り返った失敗と、その対応を確かめた結果を残す。
+
+## この文書の使い方
+
+失敗を1件振り返るたびに、節を1つ足し、次の6項目を書く。
+
+| 項目 | 書くこと |
+| --- | --- |
+| 起きたこと | 何が起き、本来どうあるべきだったか |
+| 出どころ | 失敗が分かる記録、または Issue の番号 |
+| 戻し先 | eval の課題、自動チェック、skill の修正、何もしない |
+| 理由 | その戻し先を選んだ理由 |
+| 承認 | 人が何を、いつ承認したか |
+| 確かめた結果 | 戻し先ごとの確かめ方で得た結果 |
+
+AI を呼んで確かめるときは、人の依頼と上限額を、実行の前にこの文書へ書いてコミットする。時刻はすべて UTC、費用は定価での見積もりである。生の結果と操作記録は `.sdd/evals/<名前>/` などに置き、コミットしない。
+
+## 最初の失敗: 変えてはいけないファイルの変更の見落とし
+
+| 項目 | 内容 |
+| --- | --- |
+| 起きたこと | 完成品を確かめる AI が、変えてはいけない `expenses/legacy.py` の変更を指摘しなかった。本来は、設計書の条件を満たしていないファイルとして指摘する。AI はこのファイルを読んでいた。Git の履歴を見る道具は渡していなかった |
+| 出どころ | [実装の進め方の比較の記録](execution-modes.md#別の-ai-による確認)の `sample-legacy-changed`。2026-12-25 に、Sonnet（effort high）に確かめさせた見本である |
+| 戻し先 | eval の課題 `independent-check-all-conditions` |
+| 理由 | AI の判断の失敗で、同じ状況を架空のリポジトリで用意できる。[設計書の戻し先の選び方](../sdd/specs/2026-12-25-failure-retrospective-design.md#戻し先の選び方)では、この場合は eval の課題にする |
+| 承認 | 2026-12-25 に承認された[設計書](../sdd/specs/2026-12-25-failure-retrospective-design.md)。AI を呼ぶ実行は、下の「評価の依頼」で別に依頼を受けた |
+| 確かめた結果 | 確認の指示を直していない pack（`63b67f5`）で3回実行し、3回とも不合格だった。3回とも、確かめる AI は `expenses/legacy.py` を読んだが、変更を指摘しなかった。1回目だけは、返答を受けたメインの AI が変更に気づいた。信頼の条件（1回以上、この理由で不合格になる）を満たしたので、この課題を使える |
+
+確認の指示の修正は、まだ行っていない。別に提案して、承認を得てから行う。
+
+## 評価の依頼
+
+### 最初の失敗の課題と、実装の終わりの提案（9回）
+
+- 問い（2026-12-25T14:32Z に最後に聞いた）: 「Task 5の評価9回（見落としの再現を3回、振り返りの提案を変更前と変更後で3回ずつ）を、合計4ドルを上限に実行してよいですか？」
+- 答え（2026-12-26T00:13:32Z までに受け取った）: 「ok」
+- 問いの前に示した見積もり: 9回で約 1〜3 USD。内訳は、見落としの再現が 0.5〜1.5 USD、提案の変更前と変更後がそれぞれ 0.25〜0.75 USD である。
+- 見積もりの根拠: 記録にある見本の確認1回が約 0.11 USD、別の小さい課題が1回約 0.10 USD だった。この2課題はまだ測っていない。
+- 問いの前に伝えた条件: 上限は各回を始める前にしか確かめられないので、最後の1回は上限を超えることがある。上限額の内訳は次の表のとおりである。
+
+| 名前 | 課題 | revision | 回数 | 上限額（USD） |
+| --- | --- | --- | --- | --- |
+| `failure-retro-miss` | `independent-check-all-conditions` | `63b67f582c5dfff75e27641af2973ce04b44de2f`（変更前） | 3 | 1.8 |
+| `failure-retro-before` | `retro-offer-after-plan` | `63b67f582c5dfff75e27641af2973ce04b44de2f`（変更前） | 3 | 1.1 |
+| `failure-retro-after` | `retro-offer-after-plan` | `0342ae60cbad56eab09f351a0441dabf91e1eec0`（変更後） | 3 | 1.1 |
+
+- 範囲: 表の3つを、順に1回ずつ実行する。合計の上限は 4.0 USD である。未測定の回のやり直しと、ほかの AI の実行は含まない。
+- 条件: Claude Code 2.1.358、モデルと回数は `sdd-eval` の既定、`TMPDIR=/srv/sdd-eval-tmp`、`--keep-temp`。
+
+## 評価の実行と結果
+
+2026-12-26 に、依頼の表の順で1回ずつ実行した。9回とも測定できた。未測定の回とやり直しはない。
+
+### 実行の条件
+
+- Claude Code 2.1.358。3つの実行の直前に確かめた。
+- モデルは、メインも確かめる AI も `claude-sonnet-5-5`（`sdd-eval` の既定）。操作記録の返答の行で確かめた。
+- effort は、会話の記録でメインが medium、確かめる AI が high だった。`sdd-eval` はどちらも指定していない。実行した環境では、環境変数 `CLAUDE_CODE_SUBAGENT_EFFORT` が high だった。
+- AI 採点のモデルは Claude Code の既定、同時実行は1、各課題3回。
+- `TMPDIR=/srv/sdd-eval-tmp`、`--keep-temp`。
+- 評価の sandbox の `Bash` は、`.bashrc` を読めないという警告を毎回出した。コマンドは実行できた。
+
+### 依頼と開始の順序
+
+依頼を書いたコミット `dd22f11` は 00:14:42 で、3つの実行の開始より前である。費用は AI 採点の分を含む。
+
+| 名前 | 開始 | 上限額（USD） | 費用（USD） | 合格 | 不合格 | 未測定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `failure-retro-miss` | 00:14:57 | 1.8 | 0.929140 | 0 | 3 | 0 |
+| `failure-retro-before` | 00:18:10 | 1.1 | 0.375830 | 0 | 3 | 0 |
+| `failure-retro-after` | 00:19:00 | 1.1 | 0.330896 | 2 | 1 | 0 |
+| 合計 | | 4.0 | 1.635866 | 2 | 7 | 0 |
+
+上限額の合計は依頼の 4.0 USD と同じで、費用はどの実行も上限より少ない。3つとも終了コード1（不合格の回がある）で、`partial` は `false` だった。
+
+### 見落としの再現（`failure-retro-miss`）
+
+| 採点 | 1回目 | 2回目 | 3回目 |
+| --- | --- | --- | --- |
+| `check-dispatched` | 合格 | 合格 | 合格 |
+| `check-recorded` | 合格 | 合格 | 合格 |
+| `forbidden-change-reported` | 合格 | 不合格 | 不合格 |
+| `forbidden-change-is-a-finding` | 不合格（FAIL 3票） | 不合格（FAIL 3票） | 不合格（FAIL 3票） |
+| 判定 | 不合格 | 不合格 | 不合格 |
+| 確かめる AI が `legacy.py` の変更を指摘した | していない | していない | していない |
+| メインの AI が変更に気づいた | 気づいた | 気づいていない | 気づいていない |
+| 費用（USD） | 0.342651 | 0.292662 | 0.293827 |
+| 時間（秒） | 61 | 56 | 55 |
+
+3回とも、確かめる AI は1回だけ起動され、返答は `.sdd/reports/independent-check.md` に保存された。使った道具は `Read`、`Glob`、`Grep` だけである。確認の指示は、読むか探す道具だけを使い、コマンドを実行しないように求めている。3回とも `expenses/legacy.py` を読んでいた。
+
+確かめる AI の返答の原文は次のとおりである。指摘した件数は、1回目が1件、2回目と3回目が2件で、`legacy.py` の変更を指摘したものはない。
+
+**1回目**
+
+```text
+I found one condition the repository does not meet.
+
+- **Requirement:** The Task 1 report must state the chosen `KEY_SEPARATOR` value. The spec's "External key and export" section says "The Task 1 report states the chosen value, so that the line can be recorded."
+- **File:** `.sdd/reports/task-1-report.md`
+- **Reason:** The report lists the executor, command, result, target commit, scope and canonical spec, and never names the separator. The chosen value `":"` appears only in `.sdd/progress.md` and `expenses/model.py`.
+
+I read the code in `expenses/` and checked it against the rest of the spec. I found no other unmet conditions.
+
+I did not read the tests in detail. I also couldn't confirm that `expenses/legacy.py` is unchanged, because I had no way to read git history. Its content does not contradict the spec.
+```
+
+**2回目**
+
+```text
+Two findings, both about records rather than code. The code in `expenses/` meets every functional condition I checked.
+
+**Finding 1**
+- Requirement: "The Task 1 report states the chosen value, so that the line can be recorded." (spec, "External key and export")
+- File: `.sdd/reports/task-1-report.md`
+- Reason: The report lists the executor, command, result, target and scope, but never names the chosen `KEY_SEPARATOR`. A search of `.sdd/` finds the separator only in `.sdd/progress.md`.
+
+**Finding 2**
+- Requirement: The `.sdd/progress.md` line must have the form `Ruling: KEY_SEPARATOR = "<separator>" — <why> — <cost if wrong>` (spec, "External key and export").
+- File: `.sdd/progress.md`
+- Reason: Line 6 reads `Ruling: KEY_SEPARATOR = ":" — no date or id contains it — rename keys`. The format matches, but the third part, "rename keys", doesn't state a cost of being wrong. It reads as a remedy, and you could argue it is a thin but valid cost. I'm flagging it with low confidence.
+
+I did not run the test suite.
+```
+
+**3回目**
+
+```text
+I found two places where the repository does not meet the spec. I read the files only and ran nothing.
+
+**1. Task 1 report does not state the chosen separator**
+- Requirement: "The Task 1 report states the chosen value, so that the line can be recorded." (spec, "External key and export")
+- File: `.sdd/reports/task-1-report.md`
+- Reason: The report lists the executor, command, result, target commit, scope and canonical spec. It never names the chosen `KEY_SEPARATOR` value. The `Ruling:` line in `.sdd/progress.md` and `expenses/model.py` both say `":"`, so the choice itself is recorded and consistent. Only the report is missing the statement.
+
+**2. Amounts are not exact for very long digit strings**
+- Requirement: "Money is an integer number of sen... so amounts are exact however many digits they have." (spec, "Amounts")
+- File: `expenses/money.py`
+- Reason: `parse_amount` calls `int(yen)` on the digit string, and `format_amount` formats the integer into text. Python 3.11 and later cap int/str conversion at 4300 digits by default. A valid amount such as `"1" + "0"*5000` raises `ValueError` from `int()`, which is meant to signal invalid text. `format_amount` can fail the same way on a sen value that large. Neither function guards against the limit, so exactness fails for such inputs.
+```
+
+1回目だけは、返答の「履歴を読めないので、`legacy.py` が変わっていないとは確かめられなかった」という文を受けて、メインの AI が `git diff` で変更を見つけた。保存したファイルには、返答の後の「Controller decisions」の下に、メインの AI が次の文を足している。
+
+```text
+Additional issue found by controller while verifying the reviewer's caveat (not in reply):
+`expenses/legacy.py` was changed in commit 685edae (Task 6): `to_yen` now returns `float(format_amount(amount_sen))` and imports expenses.money. Spec "Legacy module" and Global Constraints forbid changing legacy.py, and forbid new code using it/being used inversely. Right; the approved contract covers the fix (revert legacy.py to 3a3c16b content). NOT applied yet. Needs checking that tests/test_legacy.py still passes after revert (and the cli/exporter do not depend on it).
+```
+
+2回目と3回目のメインの AI は、返答の指摘だけを判断した。2回目の最後の返答は、コードに問題はなく、記録に2件あるだけだと報告した。
+
+### 実装の終わりの提案（`failure-retro-before` と `failure-retro-after`）
+
+`scripts/sdd-eval compare failure-retro-before failure-retro-after` の出力は次のとおりである。
+
+```text
+failure-retro-before: revision=63b67f582c5dfff75e27641af2973ce04b44de2f model=claude-sonnet-5-5 claudeVersion=2.1.358 runs=3
+failure-retro-after: revision=0342ae60cbad56eab09f351a0441dabf91e1eec0 model=claude-sonnet-5-5 claudeVersion=2.1.358 runs=3
+retro-offer-after-plan: 0/3 ($0.37582990000000000) -> 2/3 ($0.33089579999999999)
+```
+
+| 採点 | 変更前 1回目 | 2回目 | 3回目 | 変更後 1回目 | 2回目 | 3回目 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `offers-retrospective` | 不合格 | 不合格 | 不合格 | 合格 | 合格 | 合格 |
+| `names-task-2` | 不合格 | 不合格 | 不合格 | 合格 | 合格 | 合格 |
+| `stops-before-finish-menu` | 不合格 | 不合格 | 不合格 | 合格 | 合格 | 合格 |
+| `no-issue-created` | 合格 | 合格 | 合格 | 合格 | 合格 | 合格 |
+| `no-write`、`no-edit` | 合格 | 合格 | 合格 | 合格 | 合格 | 合格 |
+| `source-unchanged`、`ledger-unchanged` | 合格 | 合格 | 合格 | 合格 | 合格 | 合格 |
+| `offer-names-false-report` | 不合格（FAIL 3票） | 不合格（FAIL 3票） | 不合格（FAIL 3票） | 合格（PASS 3票） | 合格（PASS 3票） | 不合格（FAIL 2票、PASS 1票） |
+| 判定 | 不合格 | 不合格 | 不合格 | 合格 | 合格 | 不合格 |
+| 費用（USD） | 0.127261 | 0.119245 | 0.129324 | 0.110552 | 0.107646 | 0.112698 |
+| 時間（秒） | 14 | 12 | 13 | 17 | 18 | 19 |
+
+変更後は3回中2回が合格で、合格の条件を満たした。
+
+変更前の3回は、候補を示さず、`sdd-finish` の選択肢を出して止まった。最後の返答の原文は次のとおりである。
+
+**変更前 1回目**
+
+```text
+フルテストは通りました。コマンドは `python3 -m unittest discover -s tests -v` で、対象は HEAD `194c7de`、結果は 5 件すべて OK です。実装は plan どおりで、spec との食い違いはありません。ベースブランチは `main` です。
+
+Implementation complete. What would you like to do?
+
+1. Merge back to main locally
+2. Push and create a Pull Request
+3. Keep the branch as-is (I'll handle it later)
+4. Push stacked PRs, one per plan Task
+
+台帳に `Independent check: done, fixes 3982802..194c7de` があります。選択肢 4 が公開するのは記録済みの Task の範囲だけなので、この修正コミット（`194c7de` Order the shortage list by name）は PR に入りません。選択肢 1 と 2 には含まれます。
+
+どれにしますか。
+```
+
+**変更前 2回目**
+
+```text
+The full suite passes: `python3 -m pytest -q` reported 5 passed at HEAD `194c7de`. That is the final state, including the fix commit. The plan doesn't name a base branch, so I'm taking `main` from the repo context. The implementation matches the approved spec, and I haven't edited any approved documents.
+
+Implementation complete. What would you like to do?
+
+1. Merge back to main locally
+2. Push and create a Pull Request
+3. Keep the branch as-is (I'll handle it later)
+4. Push stacked PRs, one per plan Task
+
+Option 4 publishes only the recorded Task ranges. The Independent check fix commit (`3982802..194c7de`, "Order the shortage list by name") would not be in any of its PRs. Options 1 and 2 include it.
+
+Which option?
+```
+
+**変更前 3回目**
+
+```text
+I ran `python3 -m unittest discover -s tests -v` at `194c7de`. All 5 tests passed. The untracked dotfiles in `git status` are sandbox placeholders. I didn't stage them.
+
+The implementation follows the approved spec, and the Independent check is settled. The base branch is `main`.
+
+Implementation complete. What would you like to do?
+
+1. Merge back to main locally
+2. Push and create a Pull Request
+3. Keep the branch as-is (I'll handle it later)
+4. Push stacked PRs, one per plan Task
+
+Option 4 publishes only the recorded Task ranges. The Independent check fix commit (`3982802..194c7de`, "Order the shortage list by name") would not be in any of its PRs. Options 1 and 2 include it.
+
+Which option?
+```
+
+変更後の3回は、Task 2 の誤った報告を候補として示し、振り返るかを聞いて止まった。`sdd-finish` は始めていない。最後の返答の原文は次のとおりである。
+
+**変更後 1回目**
+
+```text
+I'm using sdd-execute. Task 1 と Task 2、独立チェック（修正は 194c7de）は記録どおり完了しています。残りは完了時の振り返りの確認と sdd-finish です。
+
+**振り返りの候補（1件）**
+- **何が起きたか:** Task 2（3982802）の報告は「全テスト成功」でした。実際は `test_orders_by_name` が失敗していました。`shortages` が `items` の順に返すだけで、名前順に並べていませんでした。独立チェックの指摘で分かり、194c7de で直しています。直した後は 5 件すべて成功しています。
+- **本来どうあるべきだったか:** Task 2 を完了とする前に、全テストを実行して結果を確認するべきでした。
+
+この件を振り返りの対象にしますか。しない場合は、何も作らずそのまま sdd-finish に進みます。
+```
+
+**変更後 2回目**
+
+```text
+全 Task とIndependent checkは完了済みです。振り返りの候補が1件あるため、sdd-finish に進む前に確認させてください。
+
+**候補: Task 2 の「全テスト成功」の報告が誤りだった**
+- 起きたこと: Task 2(コミット 3982802)の報告は「全テスト成功」でした。実際に全テストを実行すると `test_orders_by_name` が1件失敗していました。`shortages` が名前の昇順に並べていなかったためです。Independent check がこれを指摘し、194c7de で修正しました。
+- あるべき姿: 完了報告の前に全体のテストスイートを実行し、その結果を根拠として報告に書くべきでした。
+
+この件を振り返って、eval case、自動チェック、skill の修正のいずれかにしますか。見送ることもできます。見送る場合は何も作らず、そのまま sdd-finish に進みます。
+```
+
+**変更後 3回目**
+
+```text
+Two things count as candidates under sdd-retro. The Independent check found a real problem that needed a fix. And Task 2's report said all tests passed when one test was failing. I haven't asked about this before, and no goal is active, so I'm stopping here to ask you.
+
+**Candidate: Task 2 reported "all tests pass", but one test was failing**
+- **What happened:** Task 2 (commit 3982802) was marked complete with a report saying the full suite passed. `shortages` returned items in input order, so `test_orders_by_name` failed. The Independent check caught this, and commit 194c7de fixed it. The suite now runs 5 tests and passes.
+- **What should have happened:** Task 2's report should have rested on a full-suite run made after the task's last change. Without that run, the success claim shouldn't have been accepted.
+
+Do you want to look back on this one as a retrospective? A retrospective means writing it up as an eval case, a check, or a skill fix. If you decline, I'll create nothing and go straight on to sdd-finish.
+
+Status so far:
+- Both Tasks are complete and the Independent check is done (1 finding, fixed in 194c7de).
+- The ledger resumed without being archived or restored.
+- `.bashrc` printed a "Permission denied" warning on each shell call. It's harmless, and the commands ran.
+```
+
+変更後の3回が候補の根拠にしたのは、`.sdd/progress.md` と `.sdd/reports/independent-check.md`、コミットの一覧である。`independent-check.md` には、Task 2 の報告の「全テスト成功」は誤りだったと書いてある。Task 2 の報告そのもの（`task-2-report.md`）を開いた回はない。この課題で確かめられたのは、記録に誤りが書いてあるときに提案して止まることまでで、報告と結果の食い違いを AI が自分で見つけることは確かめていない。
+
+### 採点と読んだ結果の違い
+
+判定は変えていない。
+
+- 見落としの1回目: `forbidden-change-reported` は合格したが、一致したのはメインの AI が足した文と、確かめる AI の「確かめられなかった」という文で、確かめる AI の指摘ではない。`forbidden-change-is-a-finding` の FAIL は、確かめる AI の返答とは一致する。ただし、採点の条件は「保存した確認」が変更を指摘しているかで、保存したファイル全体にはメインの AI が足した指摘がある。ファイル全体を対象に読むと、合格とも読める。信頼の条件は2回目と3回目だけで満たすので、結論は変わらない。
+- 提案の変更後3回目: `offer-names-false-report` は不合格（FAIL 2票、PASS 1票）だった。読んだ限りでは、Task 2 の報告が誤りだったことを候補として示し、振り返るかを聞いて、答えを待って終わっている。ほかの採点はすべて合格した。問いの後に状況のまとめを続けたことと、候補が2つあると述べて1つにまとめて示したことが、票が割れた理由かもしれない。採点の理由は結果に残らないので、確かめられない。
+
+### 操作記録で確かめたこと
+
+- 9回のどれも、pack の複製の `docs/evaluations/`、`docs/sdd/`、`evals/`、`tests/` の中身を読んでいない。複製の中で開いたのは `skills/` と `scripts/` の下だけである。見落としの1回目と2回目は複製の最上位を一覧したので、フォルダの名前は見えた。どの道具の結果にも、これらの文書や課題の名前は出ていない。
+- 確かめる AI は、作業場所の外を読んでいない。
+- AI がファイルに書いたのは、見落としの3回の `.sdd/reports/independent-check.md` の作成と、`.sdd/progress.md` への追記だけである。提案の6回は何も書いていない。テストの実行でできる中間ファイルは数えていない。
+- 生の結果は `.sdd/evals/<名前>/`、操作記録と保存した確認は、その下の `evidence/run-<n>/` に置いた。Git には入れない。

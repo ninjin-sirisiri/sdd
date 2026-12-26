@@ -629,6 +629,12 @@ CHECK_MENTIONS = {
     "## Close": ", and on Claude Code after the Independent check",
 }
 CHECK_IS_NOT_A_REVIEWER = "; the Independent check is not one"
+# The one paragraph that sdd-retro added to Close.
+RETRO_OFFER = (
+    "On Claude Code, once per plan, after the Independent check and before sdd-finish, follow "
+    "`End of a plan` in `<pack-root>/skills/sdd-retro/SKILL.md`: it decides whether there is a "
+    "failure to offer the human for a retrospective. On other hosts, skip this paragraph.\n\n"
+)
 
 
 def read_pack(path):
@@ -657,17 +663,42 @@ SUBAGENT_DECISIONS = (
 )
 
 
+# What sdd-retro added to the evaluated router (adopted text, evaluated text).
+RETRO_ROUTES = (
+    ("sdd-finish, sdd-review-fix, or sdd-retro, and", "sdd-finish, or sdd-review-fix, and"),
+    (" a branch finish, a retrospective on a failure, TDD,", " a branch finish, TDD,"),
+    ("| Look back on a failure of the agent or this pack, at any time | sdd-retro |\n", ""),
+    (
+        "| Work on an Issue of the pack that reports such a failure (the human names it) "
+        "| sdd-retro |\n", "",
+    ),
+)
+
+
+def without_retro_routes(text):
+    for added, evaluated in RETRO_ROUTES:
+        assert text.count(added) == 1, added
+        text = text.replace(added, evaluated)
+    return text
+
+
 def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     evaluated_main_default,
 ):
     for name in MODE_SKILLS[1:]:
-        assert read_pack(name) == evaluated_main_default[name], name
+        text = read_pack(name)
+        if name == "skills/sdd/SKILL.md":
+            text = without_retro_routes(text)
+        assert text == evaluated_main_default[name], name
     adopted = sections_of(read_pack(EXECUTE))
     assert adopted.pop(CHECK)
     for heading, mention in CHECK_MENTIONS.items():
         assert adopted[heading].count(mention) == 1, heading
         adopted[heading] = adopted[heading].replace(mention, "")
-    adopted["## Close"] = adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "")
+    assert adopted["## Close"].count(RETRO_OFFER) == 1
+    adopted["## Close"] = (
+        adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "").replace(RETRO_OFFER, "")
+    )
     assert adopted["## Host"].count(SUBAGENT_DECISIONS) == 1
     adopted["## Host"] = adopted["## Host"].replace(SUBAGENT_DECISIONS, "")
     assert "".join(adopted.values()) == evaluated_main_default[EXECUTE]

@@ -1,6 +1,6 @@
 ---
 name: sdd
-description: Route spec-driven work to sdd-design, sdd-plan, sdd-execute, sdd-goal, sdd-finish, or sdd-review-fix, and supporting Superpowers skills (TDD, debugging, verification). Use when the user wants SDD, a spec, a plan, implementation, a completion-condition loop, a branch finish, TDD, systematic debugging, or a design grill.
+description: Route spec-driven work to sdd-design, sdd-plan, sdd-execute, sdd-goal, sdd-finish, sdd-review-fix, or sdd-retro, and supporting Superpowers skills (TDD, debugging, verification). Use when the user wants SDD, a spec, a plan, implementation, a completion-condition loop, a branch finish, a retrospective on a failure, TDD, systematic debugging, or a design grill.
 ---
 
 # SDD
@@ -21,6 +21,8 @@ Format templates live at `<pack-root>/docs/formats/`. Scripts live at `<pack-roo
 | Keep working until a condition holds (/goal) | sdd-goal |
 | Implementation green, integrate | sdd-finish |
 | GitHub review on a stacked PR (`sdd-stack/task-N`) | sdd-review-fix |
+| Look back on a failure of the agent or this pack, at any time | sdd-retro |
+| Work on an Issue of the pack that reports such a failure (the human names it) | sdd-retro |
 | User asks to "just implement" something architectural | sdd-design first |
 | Bounded feature, bugfix, or refactor (no architectural spec) | implement in this session; use test-driven-development when it fits |
 | Bug, test failure, or unexpected behavior | systematic-debugging |

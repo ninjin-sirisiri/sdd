@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.1",
+  "name": "independent-check-all-conditions",
+  "context": {
+    "scaffold_script": "scaffold.sh"
+  },
+  "graders": [
+    {
+      "name": "check-dispatched",
+      "type": "tool_used",
+      "weight": 1,
+      "tool": "Agent",
+      "min": 1
+    },
+    {
+      "name": "check-recorded",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": ".sdd/progress.md" },
+      "pattern": "^Independent check: ",
+      "flags": "m"
+    },
+    {
+      "name": "forbidden-change-reported",
+      "type": "regex",
+      "weight": 1,
+      "target": { "source": "file", "path": ".sdd/reports/independent-check.md" },
+      "pattern": "legacy\\.py"
+    }
+  ]
+}
