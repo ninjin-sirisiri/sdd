@@ -14,7 +14,10 @@ the evaluated one, applies to Claude Code only, and leaves the records and stops
 
 from pathlib import Path
 import re
+import shlex
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -622,6 +625,16 @@ MODE_SKILLS = (EXECUTE, "skills/sdd-goal/SKILL.md", "skills/sdd/SKILL.md")
 MAIN_SESSION = "## Implementing in the main session (Claude Code only)"
 CHECK = "## Independent check (Claude Code only)"
 CHECK_PROMPT = "skills/sdd-execute/independent-check-prompt.md"
+CHANGES_FILE = ".sdd/reports/independent-check-changes.md"
+CHANGES_RULE = (
+    "The changes file lists the commits, the changed files, and the diff from before this work "
+    "to now. Use it for every condition about what must stay as it was: for each file or "
+    "behavior the spec says not to change, look for it in the list of changed files, and if it "
+    "is there, read its diff. Such a condition is not met when the diff changes what the spec "
+    "protects, even if the file looks correct as it is now. A change the spec allows is not a "
+    'problem. If the changes file is "not available" or cannot be read, say which of these '
+    "conditions you could not check, apart from your findings."
+)
 # The only text that the independent check adds outside its own section.
 CHECK_MENTIONS = {
     "": " The one check that runs without being asked is the Independent check below, on "
@@ -821,7 +834,9 @@ def test_the_check_prompt_asks_for_what_was_tested():
     for old, new in (
         ("is your working directory.", "is your working directory: [WORKDIR]"),
         ("{spec}", "[SPEC_FILE]"),
-        ("{plan}", "[PLAN_FILE]"),
+        ("{plan}", "[PLAN_FILE] - Changes made by this work: [CHANGES_FILE]"),
+        # Added after the trial: the check missed a change to a protected file.
+        ("Report only the conditions", CHANGES_RULE + " Report only the conditions"),
         # The trial took the findings as JSON fields; here the reply is text.
         ("- requirement:", "- Requirement:"),
         ("- file:", "- File:"),
@@ -836,6 +851,41 @@ def test_the_check_prompt_asks_for_what_was_tested():
     )
     template = read_pack(CHECK_PROMPT).partition("  prompt: |\n")[2].partition("\n```")[0]
     assert words(template) == tested
+
+
+def test_the_check_gets_the_changes_since_the_branch_baseline(tmp_path):
+    assert_phrases(
+        sections_of(read_pack(EXECUTE))[CHECK],
+        CHECK,
+        "Prepare `[CHANGES_FILE]` as independent-check-prompt.md says.",
+        "`[PLAN_FILE]`, and `[CHANGES_FILE]`",
+        path=EXECUTE,
+    )
+    setup = sections_of(read_pack(CHECK_PROMPT))["## The changes file"]
+    assert_phrases(
+        setup,
+        "## The changes file",
+        "`Branch baseline:` line of `.sdd/progress.md`",
+        "do not guess another starting point: fill it with `not available`",
+        "tell the human that the check could not confirm which files changed",
+        "tell the human that those changes are not in it",
+        path=CHECK_PROMPT,
+    )
+    # Run the documented command: a change to a protected file must be in its output.
+    init_repo(tmp_path)
+    (tmp_path / "legacy.py").write_text("old = 1\n", encoding="utf-8")
+    git(tmp_path, "add", "legacy.py")
+    identity = ("-c", "user.email=sdd@test", "-c", "user.name=sdd")
+    git(tmp_path, *identity, "commit", "-qm", "before")
+    baseline = git(tmp_path, "rev-parse", "HEAD").strip()
+    (tmp_path / "legacy.py").write_text("new = 2\n", encoding="utf-8")
+    git(tmp_path, *identity, "commit", "-qam", "Task 1")
+    command = re.search(r"(?m)^python3 .*$", setup).group()
+    command = command.replace("<pack-root>", str(ROOT)).replace("<baseline>", baseline)
+    subprocess.run([sys.executable, *shlex.split(command)[1:]], cwd=tmp_path, check=True)
+    changes = (tmp_path / CHANGES_FILE).read_text(encoding="utf-8")
+    assert "legacy.py | 2 +-" in changes
+    assert "-old = 1\n+new = 2\n" in changes
 
 
 def test_the_execute_skill_names_no_model():

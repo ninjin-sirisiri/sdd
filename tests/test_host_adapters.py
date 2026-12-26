@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 
+from gitutil import init_repo
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -37,6 +39,17 @@ def make_repo(tmp_path: Path, *, companion: bool = True) -> Path:
             tmp_path / "CONTEXT.html",
         )
     return tmp_path
+
+
+@pytest.fixture
+def own_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Work in a separate checkout, so a hook called in this process does not read the
+    HTML auto authoring setting of the checkout that runs the tests."""
+
+    repo = make_repo(tmp_path)
+    init_repo(repo)
+    monkeypatch.chdir(repo)
+    return repo
 
 
 def run_hook(path: Path, repo: Path, payload: object) -> dict[str, Any]:
@@ -146,6 +159,7 @@ def test_claude_write_pretool_marks_new_target_source() -> None:
     }
 
 
+@pytest.mark.usefixtures("own_checkout")
 def test_claude_post_tool_use_uses_feedback_schema_for_policy_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -205,6 +219,7 @@ def test_non_target_file_edits_remain_available(tmp_path: Path) -> None:
     assert result["permission"] == "allow"
 
 
+@pytest.mark.usefixtures("own_checkout")
 @pytest.mark.parametrize("module", (cursor, claude))
 def test_policy_timeout_or_failure_denies_html_edit(
     monkeypatch: pytest.MonkeyPatch, module: Any
