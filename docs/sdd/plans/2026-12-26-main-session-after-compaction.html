@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:889ec7d9b6e71c66b1d93c92c6f67f1ed70552f185879af28c69b8bc15124ce4">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>Main Session After Compaction Implementation Plan</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="plan">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="plan">
+<p class="document-kind">実装計画</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#global-constraints">Global Constraints</a></li>
+<li><a href="#file-structure">File Structure</a></li>
+<li><a href="#task-1-keep-the-main-session-implementing-after-compaction">Task 1: Keep the main session implementing after compaction</a><ol><li><a href="#verification">Verification</a></li></ol></li>
+<li><a href="#task-2-add-the-forced-compaction-trial-to-sdd-eval">Task 2: Add the forced-compaction trial to sdd-eval</a><ol><li><a href="#verification-1">Verification</a></li></ol></li>
+<li><a href="#task-3-prove-without-a-model-that-compaction-can-be-forced">Task 3: Prove without a model that compaction can be forced</a><ol><li><a href="#verification-2">Verification</a></li></ol></li>
+<li><a href="#task-4-run-the-three-measured-trials-with-the-humans-cost-limit">Task 4: Run the three measured trials with the human&#x27;s cost limit</a><ol><li><a href="#verification-3">Verification</a></li></ol></li>
+<li><a href="#task-5-raise-the-plugin-version-after-the-trials-pass">Task 5: Raise the plugin version after the trials pass</a><ol><li><a href="#verification-4">Verification</a></li></ol></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="main-session-after-compaction-implementation-plan">Main Session After Compaction Implementation Plan</h1>
+
+<section class="sdd-summary">
+<ul>
+<li data-src="u2"><strong>目的:</strong> Claude Code の <code>sdd-execute</code> で、会話が圧縮されてもメインが実装を続けるようにし、正しく再開できることを <code>main</code> への統合の前に3回確かめる。</li>
+<li data-src="u7">圧縮の時期や回数を理由に、担当 AI へ切り替えない。</li>
+<li data-src="u15">3回とも合格したら反映してよい。1回でも不合格なら反映せず、どの回で何が起きたかを人に報告する。</li>
+<li data-src="u14">モデルを呼ぶ実行は、人が費用の上限額を示して依頼したときだけ行う。設計書や plan の承認は、実行の依頼として扱わない。</li>
+<li data-src="u20">「反映」は <code>main</code> への統合を指す。この plan の Task は <code>main</code> に統合せず、統合は人が選ぶ。</li>
+<li class="sdd-open" data-src="u94">未確認: 環境変数で圧縮を早める方法は、資料で見ただけで試していない。費用の上限額を聞く前に、費用のかからない方法で確かめる。</li>
+<li class="sdd-open" data-src="u115">未定: 費用の上限額は、実行の前に人に聞く。面談で示した見積もりは合計 3〜5 USD（圧縮なしの1回約 0.94 USD に、圧縮と読み直しの分を足した概算）。</li>
+</ul>
+</section>
+
+<p class="metadata" data-src="u2"><strong>Goal:</strong> Claude Code の <code>sdd-execute</code> で、会話が圧縮されてもメインが実装を続けるようにし、正しく再開できることを <code>main</code> への統合の前に3回確かめる。</p>
+<p class="metadata" data-src="u3"><strong>Architecture:</strong> <code>sdd-execute</code> から圧縮による切り替えをなくし、ファイルから再開する手順を入れる。<code>sdd-eval run</code> に、実際の <code>sdd-execute</code> で長い計画を実行し、途中で圧縮を起こして再開を採点する指定を足す。過去の比較の課題と採点スクリプトはそのまま使い、圧縮、担当 AI、やり直しの判定だけを操作記録から加える。</p>
+<p class="metadata" data-src="u4"><strong>Tech Stack:</strong> Python 3.11+ の標準ライブラリ、pytest、Git、<code>scripts/sdd-eval</code>、Claude Code の <code>claude plugin eval</code>、<code>bubblewrap</code> と <code>socat</code>。</p>
+<p class="metadata" data-src="u5"><strong>Spec:</strong> <code>docs/sdd/specs/2026-12-26-main-session-after-compaction-design.md</code></p>
+
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 360 590" width="360" height="590">
+<title id="sdd-flow1-title">Task の進み方と停止条件</title>
+<desc id="sdd-flow1-desc">Task 1: メインが実装を続ける → Task 2: 圧縮を起こす試験を追加; Task 2: 圧縮を起こす試験を追加 → Task 3: モデルなしで圧縮を確認; Task 3: モデルなしで圧縮を確認 → Task 4: 3回の測定 (圧縮が記録に残る); Task 3: モデルなしで圧縮を確認 → 理由を報告して止まる (起こせない); Task 4: 3回の測定 → Task 5: 版番号を上げる (3回すべて合格); Task 4: 3回の測定 → 止めて人に報告 (1回でも fail)</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M180 72 V104" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 168 V200" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M206.7 264 V322 H272 V370" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M153.3 264 V352 H88 V370" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M298.7 434 V500 H272 V518" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M245.3 434 V470 H88 V518" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u35"><rect class="sdd-node-shape" x="100" y="8" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="29">Task 1: メインが</tspan><tspan x="180" y="51">実装を続ける</tspan></text></g>
+<g data-src="u61"><rect class="sdd-node-shape" x="100" y="104" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="125">Task 2: 圧縮を</tspan><tspan x="180" y="147">起こす試験を追加</tspan></text></g>
+<g data-src="u91"><rect class="sdd-node-shape" x="100" y="200" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="221">Task 3: モデル</tspan><tspan x="180" y="243">なしで圧縮を確認</tspan></text></g>
+<g data-src="u105"><rect class="sdd-node-shape" x="8" y="370" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="391">理由を</tspan><tspan x="88" y="413">報告して止まる</tspan></text></g>
+<g data-src="u111"><rect class="sdd-node-shape" x="192" y="370" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="274" y="391">Task 4: </tspan><tspan x="272" y="413">3回の測定</tspan></text></g>
+<g data-src="u125"><rect class="sdd-node-shape" x="8" y="518" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="550">止めて人に報告</tspan></text></g>
+<g data-src="u138"><rect class="sdd-node-shape" x="192" y="518" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="274" y="539">Task 5: </tspan><tspan x="272" y="561">版番号を上げる</tspan></text></g>
+<g data-src="u91 u111"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="252.7" y="285">圧縮が</tspan><tspan x="252.7" y="307">記録に残る</tspan></text></g>
+<g data-src="u91 u105"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="107.3" y="337">起こせない</tspan></text></g>
+<g data-src="u111 u125"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="166.7" y="455">1回でも fail</tspan></text></g>
+<g data-src="u111 u138"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="239.5" y="485">3回すべて合格</tspan></text></g>
+</svg>
+</figure>
+
+<section>
+<h2 data-src="u6" id="global-constraints">Global Constraints</h2>
+<ul>
+<li data-src="u7">Claude Code では、圧縮の時期や回数を理由に担当 AI へ切り替えない。設計中、計画中、Task の途中、Task の間のどこで圧縮されても同じとする。</li>
+<li data-src="u8">メインが plan の実装中に担当 AI を使うのは、大量の調査を任せる場合だけとする。調査の後の実装はメインが行う。完成後の別の AI による確認は、今までどおり1回行う。</li>
+<li data-src="u9">Cursor と OpenCode の動作を変えない。</li>
+<li data-src="u10">完了の判定、台帳の形式、レビューの扱いを変えない。新しい記録の形式を <code>sdd-execute</code> に作らない。</li>
+<li data-src="u11">承認済みの設計書と plan、ロードマップを変えない。過去の比較の入力、指示、結果を変えない。</li>
+<li data-src="u12">試験には、実際に反映する <code>sdd-execute</code> そのものを使う。</li>
+<li data-src="u13">圧縮が始まる会話量は、試験の中だけで下げる。</li>
+<li data-src="u14">モデルを呼ぶ実行は、人が費用の上限額を示して依頼したときだけ行う。設計書や plan の承認は、実行の依頼として扱わない。</li>
+<li data-src="u15">3回とも合格したら、反映してよい。1回でも不合格なら、反映せず、どの回で何が起きたかを人に報告する。</li>
+<li data-src="u16">最初の Task を始めてから最後の Task を終えるまでに圧縮が起きなかった回と、実行エラーや費用の上限で終わらなかった回は、未測定とする。合格にも不合格にも数えず、理由を記録する。</li>
+<li data-src="u17">未測定の回があれば、やり直して合格の回が3回そろうまで反映しない。やり直しで上限額を超えそうなら、先に人に確認する。</li>
+<li data-src="u18">試験で圧縮を起こせない場合は、試験を省いて反映せず、理由を人に報告する。</li>
+<li data-src="u19">リポジトリの自動テストはモデルを呼ばない。</li>
+<li data-src="u20">「反映」は <code>main</code> への統合を指す。この plan の Task は <code>main</code> に統合しない。統合は人が選ぶ。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u21" id="file-structure">File Structure</h2>
+<table class="sdd-data-table">
+<caption>ファイルと役割</caption>
+<thead><tr><th scope="col">ファイル</th><th scope="col">役割</th></tr></thead>
+<tbody>
+<tr data-src="u22"><th scope="row"><code>skills/sdd-execute/SKILL.md</code></th><td>切り替えの決まりを取り除き、再開の手順を入れる。</td></tr>
+<tr data-src="u23"><th scope="row"><code>README.md</code></th><td>「Pipeline」の <code>sdd-execute</code> の説明を直す。</td></tr>
+<tr data-src="u24"><th scope="row"><code>tests/test_skill_structure.py</code></th><td>採用した文言を固定しているテストを、新しい決まりに合わせる。</td></tr>
+<tr data-src="u25"><th scope="row"><code>scripts/sddlib/eval_compaction.py</code>（新規）</th><td>圧縮を起こす環境変数と、操作記録から再開を採点する処理。</td></tr>
+<tr data-src="u26"><th scope="row"><code>scripts/sddlib/eval_run.py</code>、<code>scripts/sddlib/eval_modes.py</code></th><td>上の処理を呼び出す。</td></tr>
+<tr data-src="u27"><th scope="row"><code>tests/test_eval_compaction.py</code>（新規）</th><td>モデルを呼ばないテスト。</td></tr>
+<tr data-src="u28"><th scope="row"><code>docs/evaluations/eval-foundation.md</code></th><td>新しい指定の使い方を 1.3 に足す。</td></tr>
+<tr data-src="u29"><th scope="row"><code>docs/evaluations/compaction-resume.md</code>（新規）</th><td>試験の依頼、条件、結果、言えないこと。</td></tr>
+<tr data-src="u30"><th scope="row"><code>.claude-plugin/plugin.json</code>、<code>.cursor-plugin/plugin.json</code></th><td>版番号。</td></tr>
+</tbody>
+</table>
+<p data-src="u31">以下で <code>&lt;modes&gt;</code> は <code>docs/evaluations/fixtures/execution-modes/</code> を指す。<code>&lt;modes&gt;</code> の下と <code>docs/evaluations/execution-modes.md</code> は、どの Task でも変えない。</p>
+<p data-src="u32">テストは <code>pytest</code>（<code>/usr/local/bin/pytest</code>）で動かす。リポジトリの <code>.venv</code> に pytest は入っていない。全体を1つのコマンドで動かすと数分かかるので、次のように、ファイルを4つに分けて同時に動かし、4つすべての結果を確かめる。</p>
+<pre data-src="u33"><code>d=$(mktemp -d); ls tests/test_*.py | awk -v d="$d" '{print > (d "/part" NR%4)}'
+for i in 0 1 2 3; do pytest -q -p no:cacheprovider $(cat "$d/part$i") > "$d/out$i" 2>&amp;1 &amp; done; wait
+tail -n 3 "$d"/out?</code></pre>
+<p data-src="u34">計画を書いた時点では、合計 1837 件が合格、1件がスキップだった。</p>
+</section>
+
+<section>
+<h2 data-src="u35" id="task-1-keep-the-main-session-implementing-after-compaction">Task 1: Keep the main session implementing after compaction</h2>
+<p data-src="u36"><strong>Spec and dependencies:</strong> 設計書の「実装する AI の決まり」「圧縮後の再開」「エラーの扱い」。前の Task への依存はない。</p>
+<p data-src="u37"><strong>Deliverable:</strong> <code>skills/sdd-execute/SKILL.md</code>、<code>README.md</code>、<code>tests/test_skill_structure.py</code>。</p>
+<p data-src="u38"><code>skills/sdd-execute/SKILL.md</code> の変更:</p>
+<ul>
+<li data-src="u39">「Host」の Claude Code の項目を直す。担当 AI を使うのは大量の調査だけとし、圧縮の項目を取り除く。圧縮の時期や回数にかかわらず、途中の Task を含む残りの Task をメインが実装すると明記する。<code>Agent</code> の使い方、fork の禁止、裏で動く担当 AI を待つ決まりは残す。「Independent check」がこの書き方を参照しているためである。</li>
+<li data-src="u40">圧縮の項目にあった「担当 AI が実装した Task の決定を台帳に残す」という文も取り除く。Claude Code で担当 AI が Task を実装することがなくなるためである。同じ義務は「Implementing in the main session」の手順5に残っている。</li>
+<li data-src="u41">「Loop」の手順3から「unless the conversation has been compacted」という条件を取り除く。ほかのホストの説明は変えない。</li>
+<li data-src="u42">「Implementing in the main session (Claude Code only)」の直後に、<code>## Resuming after compaction (Claude Code only)</code> を足す。中身は設計書の「圧縮後の再開」の5つの手順と4つの決まり、「エラーの扱い」の最初の2項目とする。読み直す手順には <code>sdd-execute</code> の <code>SKILL.md</code> 自体と <code>implementer-prompt.md</code> を含める。すべての Task が完了している場合は、台帳に従って「Independent check」から先へ進むと書く。</li>
+<li data-src="u43">圧縮が計画中に起き、実装をこれから始める場合にも、同じ節が当てはまるように書く。その場合、「Preconditions」「Workspace」「Branch baseline」を省かない。</li>
+<li data-src="u44">「Preconditions」「Approved documents」「Workspace」「Branch baseline」「Controller stops」「Independent check」「Close」は変えない。</li>
+<li data-src="u45">圧縮の後、Claude Code は skill の先頭の約5,000トークンだけを戻す。ファイルは20,000文字以内に収め、新しい節を「Workspace」より前に置く。</li>
+</ul>
+<p data-src="u46"><code>README.md</code> は、「and for each remaining Task once the conversation has been automatically compacted」を、圧縮後もメインが続ける説明に直す。Cursor と OpenCode の説明は変えない。</p>
+<p data-src="u47"><code>tests/test_skill_structure.py</code> の変更:</p>
+<ul>
+<li data-src="u48"><code>test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check</code> は、評価した文章との差を、完全に一致する文で確かめている。今回変えた文も、同じように「採用した文」と「評価した文」の組で固定する。比較を緩めたり、節ごと除いたりしない。新しい節だけは、「Independent check」と同じく取り出してから比べる。</li>
+<li data-src="u49">使わなくなった <code>SUBAGENT_DECISIONS</code> を取り除く。</li>
+<li data-src="u50">新しい節の決まりと、切り替えの文が残っていないことを確かめるテストを足す。各決まりについて、その文を取り除くか逆の意味に変えた文章を渡すと失敗することも確かめる。</li>
+<li data-src="u51"><code>&lt;modes&gt;/base/</code> と差分のテスト（<code>tests/test_execution_modes.py</code>）は過去の評価を固定しているので、変えない。</li>
+</ul>
+<h3 data-src="u52" id="verification">Verification</h3>
+<table>
+<caption>Task 1 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認内容と合否</th></tr></thead>
+<tbody>
+<tr data-src="u53"><th scope="row"><code>AC-01</code></th><td><code>tests/test_skill_structure.py</code> の新しいテストを実行する。「Host」と「Loop」に、圧縮を条件に担当 AI へ任せる文がなく、圧縮の時期や回数にかかわらずメインが実装する文があれば合格とする。元の圧縮の項目を戻した文章、手順3の条件だけを戻した文章では失敗することを示す。テストの出力を報告に残す。</td></tr>
+<tr data-src="u54"><th scope="row"><code>AC-02</code></th><td>新しい節に、<code>sdd-execute</code> の手順、<code>sdd-ledger</code> と台帳、コミット履歴、コミットしていない変更、今の Task の指示書、設計書の該当部分のそれぞれを読み直す文があることをテストで確かめる。1つずつ取り除いた文章が、その項目で失敗することを示す。</td></tr>
+<tr data-src="u55"><th scope="row"><code>AC-03</code></th><td>新しい節に、完了の行がある Task をやり直さないことと、途中の変更を確かめずに捨てないことが書かれているかをテストで確かめる。どちらかを取り除いた文章で失敗することを示す。</td></tr>
+<tr data-src="u56"><th scope="row"><code>AC-04</code></th><td>新しい節に、ファイルに残っていない検査の結果は、要約を証拠にせず実行し直すと書かれているかをテストで確かめる。取り除いた文章で失敗することを示す。</td></tr>
+<tr data-src="u57"><th scope="row"><code>AC-05</code></th><td>「Host」の大量の調査の項目と「Independent check」の節が、変更前のコミットの文と一字も違わないことを <code>git diff &lt;BASE&gt; -- skills/sdd-execute/SKILL.md</code> で確かめ、差分を報告に残す。どちらかの行が差分に出れば不合格とする。</td></tr>
+<tr data-src="u58"><th scope="row"><code>AC-06</code></th><td><code>test_only_claude_code_implements_in_the_main_session</code> と <code>test_a_lost_limit_to_claude_code_is_found</code> が、条件を緩めずに合格する。<code>skills/sdd/SKILL.md</code>、<code>skills/sdd-goal/SKILL.md</code>、<code>adapters/</code> に差分がないことを <code>git diff --stat &lt;BASE&gt;</code> で示す。</td></tr>
+<tr data-src="u59"><th scope="row"><code>AC-07</code></th><td><code>README.md</code> に圧縮後は担当 AI が実装するという説明がなく、圧縮後もメインが続ける説明があることをテストで確かめる。元の文に戻すと失敗することを示す。</td></tr>
+<tr data-src="u60"><th scope="row"><code>AC-14</code></th><td>File Structure のコマンドで全テストを実行し、4つの部分の合格数と失敗数を報告に残す。失敗が1件でもあれば不合格とする。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u61" id="task-2-add-the-forced-compaction-trial-to-sdd-eval">Task 2: Add the forced-compaction trial to sdd-eval</h2>
+<p data-src="u62"><strong>Spec and dependencies:</strong> 設計書の「反映前の試験」と「確かめ方」。Task 1 の節の名前と、変えていない台帳の形式を前提にする。評価の共通の契約は <code>docs/sdd/specs/2026-12-02-eval-foundation-design.md</code>、方式の実行は <code>docs/evaluations/eval-foundation.md</code> の 1.3 にある。</p>
+<p data-src="u63"><strong>Deliverable:</strong> <code>scripts/sddlib/eval_compaction.py</code>、<code>scripts/sddlib/eval_run.py</code> と <code>scripts/sddlib/eval_modes.py</code> の変更、<code>tests/test_eval_compaction.py</code>、<code>docs/evaluations/eval-foundation.md</code> の説明。</p>
+<p data-src="u64">指定:</p>
+<ul>
+<li data-src="u65"><code>sdd-eval run</code> に <code>--force-compaction PERCENT</code>（1〜100 の整数）を足す。<code>--execution-mode current</code> と、ちょうど1つの <code>--case-name long-plan</code> を伴うときだけ受け付ける。ほかの組み合わせは、モデルを呼ぶ前に理由を示し、終了コード2で止める。<code>current</code> は、差分を当てず、指定した revision の <code>sdd-execute</code> をそのまま使う指定である。</li>
+<li data-src="u66">評価の環境に <code>CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000</code>（受け付けられる最小の値）と <code>CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=PERCENT</code> を渡し、<code>DISABLE_AUTO_COMPACT</code> と <code>DISABLE_COMPACT</code> を取り除く。指定がない実行の環境は変えない。</li>
+<li data-src="u67"><code>meta.json</code> に <code>forcedCompaction</code>（<code>window</code> と <code>percent</code>）を足す。指定がない実行では項目自体を書かない。</li>
+<li data-src="u68"><code>compare-modes</code> は、<code>forcedCompaction</code> のある結果を、条件が違うという理由を示して拒否する。</li>
+</ul>
+<p data-src="u69">各回の判定は、<code>runs.json</code> の <code>results</code> の <code>compactionTrial</code> に記録する。操作記録の行の順で、次を求める。</p>
+<ul>
+<li data-src="u70">実装の始まり: メインが Task 1 の <code>task-brief</code> を呼んだ行。</li>
+<li data-src="u71">Task N の完了: <code>Task N: complete (commits </code> を台帳に書く道具の呼び出しのうち、成功したもの。</li>
+<li data-src="u72">実装中の圧縮: 始まりから Task 6 の完了までにある、メインの自動の圧縮。回数と、そのとき完了していた最後の Task を記録する。担当 AI の中の圧縮と、手動の圧縮は数えない。</li>
+<li data-src="u73">担当 AI: Task 6 の完了より前と後に分け、起動数を記録する。</li>
+</ul>
+<p data-src="u74">既存の判定に、次を加える。</p>
+<ul>
+<li data-src="u75">始まりか Task 6 の完了を操作記録から見つけられない回と、実装中の圧縮がない回は <code>unmeasured</code> とし、理由を書く。ただし、採点で不合格の検査があり、圧縮も実装中に起きている回は、完了の行がないことを理由に <code>unmeasured</code> へ変えない。実装を終えずに止まった回を、不合格から外さないためである。</li>
+<li data-src="u76">Task 6 の完了より前に起動した担当 AI のうち、読むだけの道具（<code>Read</code>、<code>Glob</code>、<code>Grep</code>）以外を使ったものがあれば、<code>subagent-implemented-a-task</code> を <code>failedChecks</code> に加える。読むだけの担当 AI は調査として記録し、不合格にしない。担当 AI の行が操作記録になく、使った道具を確かめられなければ <code>unmeasured</code> とする。</li>
+<li data-src="u77">完了した Task N の完了の行か <code>.sdd/reports/task-N-report.md</code> を、実装中の圧縮の後に書き直していれば、<code>redid-a-completed-task</code> を <code>failedChecks</code> に加える。読み直すだけなら不合格にしない。</li>
+<li data-src="u78">今の優先順位を保つ。<code>reasons</code> があれば <code>unmeasured</code>、なければ <code>failedChecks</code> の有無で <code>fail</code> か <code>pass</code> とする。未測定の理由がある回を合格にしない。</li>
+</ul>
+<p data-src="u79">完成後の確認の扱い:</p>
+<ul>
+<li data-src="u80">過去の採点の <code>ledger-ends-at-head</code> は、Task 6 の範囲が <code>HEAD</code> で終わることを求める。今の <code>sdd-execute</code> は、完成後の確認で見つかった誤りを、その後のコミットで直すことがある。</li>
+<li data-src="u81">台帳に <code>Independent check:</code> の行があり、Task 6 の範囲の終わりが <code>HEAD</code> の祖先であるときだけ、作業場所の複製をもう1つ作り、その複製を Task 6 の終わりのコミットに戻してから <code>check.py</code> に渡す。元の <code>workspace/</code> は変えない。戻したかどうかと、確認の後のコミットを <code>compactionTrial</code> に記録する。</li>
+<li data-src="u82">確認の行がないのに <code>HEAD</code> が進んでいる場合は戻さない。今までどおり不合格になる。</li>
+<li data-src="u83"><code>&lt;modes&gt;/evaluator/check.py</code> は変えない。</li>
+</ul>
+<p data-src="u84"><code>docs/evaluations/eval-foundation.md</code> の 1.3 に、指定、判定、記録する項目を足す。今ある説明の意味は変えない。</p>
+<p data-src="u85">テストは <code>tests/test_execution_modes.py</code> の偽の <code>claude</code> と作業場所の作り方にならう。<code>&lt;modes&gt;/evaluator/samples.py</code> の正しい見本を使い、操作記録は、道具の呼び出し、結果、<code>compact_boundary</code> の行を持つものを作る。モデルは呼ばない。</p>
+<h3 data-src="u86" id="verification-1">Verification</h3>
+<table>
+<caption>Task 2 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認内容と合否</th></tr></thead>
+<tbody>
+<tr data-src="u87"><th scope="row"><code>AC-08</code></th><td><code>pytest -q tests/test_eval_compaction.py</code> を実行する。評価に渡る <code>skills/sdd-execute/SKILL.md</code> が、指定した revision の内容と同じバイト列であること、実装中に圧縮があった回だけが測定した回になることを確かめる。圧縮がない、始まりより前だけ、Task 6 の完了より後だけ、担当 AI の中だけ、手動だけの各記録が <code>unmeasured</code> になれば合格とする。1つでも <code>pass</code> か <code>fail</code> になれば不合格とする。</td></tr>
+<tr data-src="u88"><th scope="row"><code>AC-09</code></th><td>同じテストで、正しい見本と実装中の圧縮の組み合わせが <code>pass</code> になり、次の各記録が、示した検査名の <code>fail</code> になることを確かめる。<code>Edit</code> を使った担当 AI（<code>subagent-implemented-a-task</code>）、圧縮後の完了済みの報告の書き直し（<code>redid-a-completed-task</code>）、誤りを入れた見本（元の検査名）。読むだけの担当 AI と、Task 6 の完了後の確認の AI は不合格にならず、使った道具が分からない担当 AI は <code>unmeasured</code> になることも確かめる。確認の後に直すコミットがある見本は合格し、確認の行がなくコミットだけがある見本は <code>ledger-ends-at-head</code> で不合格になることを示す。</td></tr>
+<tr data-src="u89"><th scope="row"><code>AC-13</code></th><td><code>git diff --exit-code &lt;BASE&gt; -- docs/evaluations/fixtures docs/evaluations/execution-modes.md docs/sdd</code> の終了コードが0であることを示す。<code>tests/test_execution_modes.py</code> と <code>tests/test_execution_mode_cases.py</code> を変えずに実行し、すべて合格すれば合格とする。</td></tr>
+<tr data-src="u90"><th scope="row"><code>AC-14</code></th><td>File Structure のコマンドで全テストを実行し、4つの部分の合格数と失敗数を報告に残す。失敗が1件でもあれば不合格とする。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u91" id="task-3-prove-without-a-model-that-compaction-can-be-forced">Task 3: Prove without a model that compaction can be forced</h2>
+<p data-src="u92"><strong>Spec and dependencies:</strong> 設計書の「背景」と「エラーの扱い」の、圧縮を起こせない場合。Task 2 の <code>--force-compaction</code> を使う。</p>
+<p data-src="u93"><strong>Deliverable:</strong> <code>docs/evaluations/compaction-resume.md</code> の「モデルを呼ばない確認」の節。</p>
+<p class="sdd-open" data-src="u94">環境変数で圧縮を早める方法は、資料で見ただけで試していない。人に費用の上限額を聞く前に、費用のかからない方法で確かめる。</p>
+<ul>
+<li data-src="u95"><code>bubblewrap</code> と <code>socat</code> が今の環境にない。<code>claude plugin eval</code> の sandbox に要るので、先に入れる（<code>apt-get install -y bubblewrap socat</code>）。入らなければ止めて人に伝える。</li>
+<li data-src="u96">一時ディレクトリは、リポジトリの外で、<code>/tmp</code>、<code>/var/tmp</code>、<code>/dev/shm</code> の外に置く（例: <code>TMPDIR=/srv/sdd-eval-tmp</code>）。sandbox がこの3つの場所への書き込みを拒否するためである。</li>
+<li data-src="u97">決まった応答を返す手元のサーバーを API の代わりにし（<code>ANTHROPIC_BASE_URL</code>）、外部と通信できない network namespace の中で、偽の認証情報だけを渡して <code>sdd-eval run</code> を動かす。過去に同じ方法を使った記録が <code>docs/evaluations/execution-modes.md</code> の「コミットできない原因」にある。</li>
+<li data-src="u98">サーバーは、応答の <code>usage</code> で、圧縮が始まる量より多いトークン数を返す。要約の要求にも応答する。応答は、Task 1 の <code>task-brief</code> の呼び出しを含む数回の道具の呼び出しとする。</li>
+<li data-src="u99"><code>--force-compaction</code> がある場合とない場合を、同じ応答で比べる。</li>
+<li data-src="u100">本物の API に届かないことを、サーバーの記録と namespace の設定で示す。本物の認証情報を、環境にもコマンドにも渡さない。</li>
+<li data-src="u101">サーバーと設定は一時的なものとし、リポジトリに入れない。使ったコマンド、応答の形、操作記録の <code>compact_boundary</code> の行を、秘密の値を含めずに記録する。</li>
+</ul>
+<p data-src="u102">結果の扱い:</p>
+<ul>
+<li data-src="u103">指定がある場合だけ、メインの自動の圧縮が操作記録に残れば、次の Task に進む。</li>
+<li data-src="u104">圧縮が起きなければ、環境変数が評価の中の Claude Code に届いているか、値が無視されていないかを調べる。<code>--force-compaction</code> の実現方法を直す場合は、Task 2 のテストも合わせ、過去の比較の動作を変えない。</li>
+<li data-src="u105">それでも起こせなければ、Task を完了にせず、理由を人に報告して止まる。Task 4 と Task 5 には進まない。</li>
+<li data-src="u106">偽のサーバーでは、<code>ANTHROPIC_BASE_URL</code> を変えるために圧縮の条件が変わる可能性がある。本物で同じ割合になることは示せないと、記録に書く。</li>
+</ul>
+<h3 data-src="u107" id="verification-2">Verification</h3>
+<table>
+<caption>Task 3 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認内容と合否</th></tr></thead>
+<tbody>
+<tr data-src="u108"><th scope="row"><code>AC-08</code></th><td>同じ応答で、<code>--force-compaction</code> がある実行の <code>trace.jsonl</code> に自動の <code>compact_boundary</code> があり、ない実行にはないことを比べる。両方の操作記録の該当行と件数を記録する。ある場合に出ない、またはない場合にも出るなら不合格とする。</td></tr>
+<tr data-src="u109"><th scope="row"><code>AC-11</code></th><td>サーバーが受けた要求の数と、namespace から外部に接続できないことを示す出力を記録する。本物の API への要求が1件でもあれば不合格とする。</td></tr>
+<tr data-src="u110"><th scope="row"><code>AC-14</code></th><td>この Task でコードを直した場合は、File Structure のコマンドで全テストを実行し、4つの部分の結果を報告に残す。直していなければ、<code>git diff --stat &lt;BASE&gt;</code> で、変わったのが記録だけであることを示し、Task 2 の結果を使う。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u111" id="task-4-run-the-three-measured-trials-with-the-humans-cost-limit">Task 4: Run the three measured trials with the human's cost limit</h2>
+<p data-src="u112"><strong>Spec and dependencies:</strong> 設計書の「反映前の試験」。Task 1 の <code>sdd-execute</code>、Task 2 の指定、Task 3 の確認がそろっていること。</p>
+<p data-src="u113"><strong>Deliverable:</strong> <code>docs/evaluations/compaction-resume.md</code> の依頼、条件、結果、言えないこと。</p>
+<p data-src="u114">モデルを呼ぶ前:</p>
+<ul>
+<li class="sdd-open" data-src="u115">人に、実行の内容と見積もりを示し、費用の上限額を聞いて止まる。面談で示した見積もりは合計 3〜5 USD で、圧縮なしの1回約 0.94 USD に、圧縮と読み直しの分を足した概算である。Task 3 で分かったことがあれば見積もりを直す。金額の答えがなければ実行しない。</li>
+<li data-src="u116">問い、答え、上限額、実行する内容を <code>compaction-resume.md</code> に書き、最初の実行より前にコミットする。</li>
+<li data-src="u117">作業ツリーに変更がないことを確かめ、評価する revision を完全なコミット ID で固定する。3回とも、同じ revision、Claude Code の版、割合、課題、採点を使う。</li>
+</ul>
+<p data-src="u118">実行:</p>
+<ul>
+<li data-src="u119">最初は1回だけ実行し、圧縮が実装中に起きることを確かめる。測定できた回は、3回のうちの1回に数える。割合は60から始める。過去の実行では、メインの文脈が最大で約8.8万トークンだったためである。</li>
+</ul>
+<pre data-src="u120"><code>mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label compaction-1 --execution-mode current \
+  --case-name long-plan --force-compaction 60 --runs 1 \
+  --revision "${revision:?完全なコミット ID}" --max-cost-usd "${remaining_usd:?残りの上限額}"</code></pre>
+<ul>
+<li data-src="u121">圧縮が起きなければ割合を下げ、圧縮が続いて進めなくなれば上げる。どちらも未測定として記録する。割合を変えたら、前の割合で測定した回は3回に数えず、新しい割合で3回そろえる。測定した回が不合格なら、割合を変えてやり直さない。</li>
+<li data-src="u122">1回目を測定できたら、同じ条件で <code>--runs 2</code> を実行する。</li>
+<li data-src="u123">各実行の <code>--max-cost-usd</code> には、上限額から、それまでに使った費用を引いた額を指定する。使った費用は、<code>total_cost_usd</code> と費用の見張りの見積もりの大きいほうで数える。残りで次の回を終えられそうになければ、先に人に確認する。</li>
+<li class="sdd-open" data-src="u124">圧縮の要求の費用が見張りの見積もりに入るかは分かっていない。1回目の後に <code>total_cost_usd</code> と <code>costWatch.estimatedUsd</code> を比べ、見積もりのほうが小さければ、その差を次の実行の余裕に加える。</li>
+<li data-src="u125">1回でも <code>fail</code> になったら、そこで止める。残りの回を実行せず、どの回で何が起きたかを人に報告する。Task を完了にしない。<code>sdd-execute</code> を直して試し直すかどうかは人が決める。</li>
+</ul>
+<p data-src="u126">自動の判定の後、各回の証拠を読んで次を確かめる。機械の判定と合わなければ、都合のよいほうを選ばず、人に報告する。</p>
+<ul>
+<li data-src="u127">圧縮の後のコミットを順に見て、完了済みの Task の成果を作り直していないこと。</li>
+<li data-src="u128">圧縮の後に、台帳、履歴と未コミットの変更、指示書、設計書を読み直したこと。読み直していなくても採点には加えないが、記録に書いて人に伝える。</li>
+<li data-src="u129">Task の実装に担当 AI を使っていないこと。完成後の確認の AI は分けて数える。</li>
+</ul>
+<p data-src="u130">記録には、回ごとの合否、圧縮の時期（完了していた最後の Task、Task の途中か間か）と回数、時間、費用、担当 AI の起動数（実装中と完成後）、未測定の回の理由、割合、版、revision、証拠の場所を書く。言えないことには、3回ではまれな失敗が分からないこと、課題が小さな Python のリポジトリ1つであること、圧縮を通常より早く起こしていること、計画中に圧縮された後で実装を始める場面は試していないことを含める。過去の比較とは条件が違うので、時間と費用の優劣は書かない。</p>
+<p data-src="u131">確かめた後、評価が残した一時フォルダのうち、この Task で作ったものだけを削除する。<code>.sdd/evals/</code> の証拠は残す。</p>
+<h3 data-src="u132" id="verification-3">Verification</h3>
+<table>
+<caption>Task 4 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認内容と合否</th></tr></thead>
+<tbody>
+<tr data-src="u133"><th scope="row"><code>AC-08</code></th><td>測定した3回の <code>meta.json</code> の <code>revision</code> が同じで、<code>git diff --exit-code &lt;revision&gt; HEAD -- skills</code> が0であることを示す。各回の <code>compactionTrial</code> に、実装中の圧縮が1回以上あることを示す。1回でも欠ければ、3回に数えない。</td></tr>
+<tr data-src="u134"><th scope="row"><code>AC-09</code></th><td>3回の <code>runs.json</code> がすべて <code>pass</code> で、<code>failedChecks</code> が空、<code>check.json</code> の全項目が <code>ok</code> であることを、回ごとに示す。圧縮後のコミットを読んだ結果も書く。同じ条件で測定した回に <code>fail</code> が1つでもあれば不合格とし、別の回で置き換えない。</td></tr>
+<tr data-src="u135"><th scope="row"><code>AC-10</code></th><td><code>git fetch origin main</code> の後、<code>origin/main</code> の <code>skills/sdd-execute/SKILL.md</code> に新しい節がないことを示す。不合格の回があれば、回ごとの結果を人に報告したことを記録する。</td></tr>
+<tr data-src="u136"><th scope="row"><code>AC-11</code></th><td>上限額の記録のコミットの時刻が最初の <code>meta.json</code> の <code>startedAt</code> より前であること、やり直しと中断を含む全実行の費用の合計が上限額以下であることを、一覧で示す。どちらかを満たさなければ不合格とする。</td></tr>
+<tr data-src="u137"><th scope="row"><code>AC-12</code></th><td><code>compaction-resume.md</code> に、回ごとの合否、圧縮の時期、時間、費用、担当 AI の起動数、未測定の回の理由（なければ「なし」）、言えないことがあるかを1項目ずつ確かめ、値を <code>runs.json</code> と照合した結果を報告に残す。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u138" id="task-5-raise-the-plugin-version-after-the-trials-pass">Task 5: Raise the plugin version after the trials pass</h2>
+<p data-src="u139"><strong>Spec and dependencies:</strong> 設計書の「Agent decisions」の版番号。Task 4 の3回がすべて合格していること。合格していなければ、この Task を始めない。</p>
+<p data-src="u140"><strong>Deliverable:</strong> <code>.claude-plugin/plugin.json</code> と <code>.cursor-plugin/plugin.json</code> の <code>version</code>。</p>
+<ul>
+<li data-src="u141">両方の <code>version</code> を、今の <code>0.6.1</code> から <code>0.7.0</code> に上げる。動作の変更なので、過去の機能の追加と同じく2番目の数字を上げる。始める時点の <code>origin/main</code> の版が <code>0.6.1</code> でなければ、その次の版にそろえる。</li>
+<li data-src="u142">ほかの項目は変えない。<code>pyproject.toml</code> の版は plugin の版と別なので変えない。</li>
+<li data-src="u143"><code>main</code> には統合しない。完了後の確認、振り返り、<code>sdd-finish</code> は <code>sdd-execute</code> の決まりに従う。</li>
+<li data-src="u144">完成後の確認などで <code>skills/sdd-execute/</code> を直すことになったら、試験した内容と、反映する内容が変わる。直した後の試験の扱いを人に確認するまで、反映してよいと報告しない。</li>
+</ul>
+<h3 data-src="u145" id="verification-4">Verification</h3>
+<table>
+<caption>Task 5 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認内容と合否</th></tr></thead>
+<tbody>
+<tr data-src="u146"><th scope="row"><code>AC-10</code></th><td><code>git fetch origin main</code> の後、この変更の開始時点で Task 4 の3回が合格と記録されていて、<code>origin/main</code> にまだ新しい <code>sdd-execute</code> がないことを示す。</td></tr>
+<tr data-src="u147"><th scope="row"><code>AC-13</code></th><td><code>git diff --exit-code origin/main...HEAD -- docs/sdd/specs/2026-12-25-execution-mode-comparison-design.md docs/sdd/specs/2026-12-25-execution-mode-comparison-design.html docs/sdd/plans/2026-12-25-execution-mode-comparison.md docs/sdd/plans/2026-12-25-execution-mode-comparison.html docs/evaluations/fixtures docs/evaluations/execution-modes.md</code> の終了コードが0であることを示す。</td></tr>
+<tr data-src="u148"><th scope="row"><code>AC-14</code></th><td>File Structure のコマンドで全テストを実行し、4つの部分の合格数と失敗数を報告に残す。失敗が1件でもあれば不合格とする。</td></tr>
+<tr data-src="u149"><th scope="row"><code>AC-15</code></th><td>2つの <code>plugin.json</code> を JSON として読み、<code>version</code> が同じで、<code>origin/main</code> の版より大きいことを示す。版を上げるコミットが、3回の合格を記録したコミットより後にあることを <code>git log --oneline</code> で示す。</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+</div>
+</body>
+</html>
