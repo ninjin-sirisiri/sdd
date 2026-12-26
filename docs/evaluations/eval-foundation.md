@@ -194,7 +194,7 @@ TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label compaction-1 --execution-m
 - 実装中の担当 AI が `Read`、`Glob`、`Grep` 以外を使えば、`subagent-implemented-a-task` で不合格とする。
 - 圧縮の後に完了済みの Task の完了の行か報告を書き直せば、`redid-a-completed-task` で不合格とする。
 
-完成後の確認で見つかった誤りを直すと、`HEAD` は Task 6 の範囲より先に進む。台帳に `Independent check:` の行があるときだけ、作業場所の複製（`graded-workspace/`）を Task 6 の終わりに戻して採点する。元の `workspace/` は変えない。
+完成後の確認で見つかった誤りを直すと、`HEAD` は Task 6 の範囲より先に進む。その後のコミットを台帳の `Independent check:` の行で説明できるときだけ、作業場所の複製（`graded-workspace/`）を Task 6 の終わりに戻して採点する。説明できるのは、`done, fixes` の範囲が Task 6 の終わりから `HEAD` までと一致する場合と、確認がまだ終わっておらず、指摘が1件以上ある場合である。複製には評価した AI の Git の設定を引き継がず、元の `workspace/` は変えない。
 
 **費用の見積もり方**
 

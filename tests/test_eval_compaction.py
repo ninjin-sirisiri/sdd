@@ -364,3 +364,60 @@ def test_only_fixes_of_a_recorded_check_are_set_aside(trial, pack, finished, tmp
     else:
         assert (record["verdict"], record["failedChecks"]) == ("fail", ["ledger-ends-at-head"])
         assert graded == {"setBack": False, "commitsAfterLastTask": []}
+
+
+def later_commit(repo, ledger_lines):
+    """Commit once more after the last Task and add *ledger_lines*; the ids before and after."""
+
+    end = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "note.txt").write_text("fix\n")
+    git(repo, "add", "note.txt")
+    git(repo, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-qm", "fix")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    with (repo / ".sdd/progress.md").open("a") as ledger:
+        ledger.write(ledger_lines.format(end=end[:7], head=head[:7]))
+    return end, head
+
+
+@pytest.mark.parametrize("lines, set_back", [
+    ("Independent check: 1 findings at {end}\nIndependent check: done, fixes {end}..{head}\n", True),
+    ("Independent check: 1 findings at {end}\n", True),
+    ("Independent check: 0 findings at {end}\n", False),
+    ("Independent check: 1 findings at {end}\nIndependent check: done, no fixes\n", False),
+    ("Independent check: not run, no reply\n", False),
+    ("Independent check: 1 findings at {end}\nIndependent check: done, fixes {end}..{end}\n", False),
+    ("Independent check: 1 findings at {end}\nIndependent check: done, fixes {head}..{head}\n", False),
+])
+def test_commits_the_check_does_not_explain_stay(finished, tmp_path, lines, set_back):
+    repo = tmp_path / "fixed"
+    shutil.copytree(finished["correct"][0], repo, symlinks=True)
+    end, head = later_commit(repo, lines)
+    graded, record = eval_compaction.workspace_to_grade(repo, tmp_path / "copy")
+    assert record["setBack"] is set_back
+    assert git(graded, "rev-parse", "HEAD").strip() == (end if set_back else head)
+    assert (graded / "note.txt").exists() is not set_back
+    assert (graded / ".sdd/progress.md").is_file()
+    assert git(graded, "status", "--porcelain") == git(repo, "status", "--porcelain")
+
+
+def test_setting_back_runs_no_command_of_the_evaluated_repository(finished, tmp_path):
+    repo = tmp_path / "fixed"
+    shutil.copytree(finished["correct"][0], repo, symlinks=True)
+    source = repo / "expenses/money.py"
+    before = source.read_bytes()
+    source.write_bytes(before + b"# fix\n")
+    git(repo, "add", "expenses/money.py")
+    end, _ = later_commit(repo, "Independent check: done, fixes {end}..{head}\n")
+    ran = tmp_path / "ran"
+    git(repo, "config", "filter.x.smudge", f"touch '{ran}'; cat")
+    (repo / ".git/info").mkdir(exist_ok=True)
+    (repo / ".git/info/attributes").write_text("*.py filter=x\n")
+    (repo / ".git/hooks").mkdir(exist_ok=True)
+    hook = repo / ".git/hooks/reference-transaction"
+    hook.write_text(f"#!/bin/sh\ntouch '{ran}'\n")
+    hook.chmod(0o755)
+    graded, record = eval_compaction.workspace_to_grade(repo, tmp_path / "copy")
+    assert record["setBack"]
+    assert git(graded, "rev-parse", "HEAD").strip() == end
+    assert (graded / "expenses/money.py").read_bytes() == before
+    assert not ran.exists()

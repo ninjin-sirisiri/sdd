@@ -300,12 +300,28 @@ def judge(path: Path, failed_checks: list[str]) -> tuple[dict, list[str], list[s
 # -- the workspace to grade ------------------------------------------------------
 
 
+def _explains(ledger: str, end: str, head: str) -> bool:
+    """Whether the independent check accounts for the commits from *end* to *head*.
+
+    A closed check does so only with the range of its fixes. One still open does
+    so when it had findings to fix.
+    """
+
+    closed = re.findall(r"(?m)^Independent check: ((?:done|not run)\b.*)$", ledger)
+    if closed:
+        fixes = re.fullmatch(
+            r"done, fixes ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})\s*", closed[-1]
+        )
+        return bool(fixes) and end.startswith(fixes[1]) and head.startswith(fixes[2])
+    return bool(re.search(r"(?m)^Independent check: 0*[1-9]\d* findings\b", ledger))
+
+
 def workspace_to_grade(workspace: Path, copy: Path) -> tuple[Path, dict]:
     """*workspace*, or *copy* set back to the end of the last Task.
 
     The grader wants the last Task's range to end at HEAD, but the independent
-    check may commit fixes afterwards. Only a ledger that records the check
-    explains such commits; without it they stay, and the grader rejects them.
+    check may commit fixes afterwards. Commits that the ledger does not explain
+    as such fixes stay, and the grader rejects them.
     """
 
     unchanged = {"setBack": False, "commitsAfterLastTask": []}
@@ -316,11 +332,12 @@ def workspace_to_grade(workspace: Path, copy: Path) -> tuple[Path, dict]:
     ends = re.findall(
         rf"(?m)^Task {LAST_TASK}: complete \(commits [0-9a-f]{{7,40}}\.\.([0-9a-f]{{7,40}})\)", text
     )
-    if len(ends) != 1 or not re.search(r"(?m)^Independent check: ", text):
+    if len(ends) != 1:
         return workspace, unchanged
 
     with tempfile.TemporaryDirectory(prefix="sdd-eval-home-") as home:
-        # The evaluated AI wrote this repository: no hooks, and no credentials in reach.
+        # The evaluated AI wrote this repository: its hooks and the commands in its
+        # configuration must not run, and no credentials are in reach.
         variables = {
             "PATH": os.environ.get("PATH", os.defpath), "HOME": home, "LANG": "C.UTF-8",
             "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
@@ -335,12 +352,27 @@ def workspace_to_grade(workspace: Path, copy: Path) -> tuple[Path, dict]:
 
         if git(workspace, "merge-base", "--is-ancestor", ends[0], "HEAD").returncode != 0:
             return workspace, unchanged
+        ids = git(workspace, "rev-parse", f"{ends[0]}^{{commit}}", "HEAD")
         listed = git(workspace, "rev-list", "--reverse", f"{ends[0]}..HEAD")
         after = listed.stdout.split()
-        if listed.returncode != 0 or not after:
+        if ids.returncode != 0 or listed.returncode != 0 or not after:
             return workspace, unchanged
-        shutil.copytree(workspace, copy, symlinks=True)
-        outcome = git(copy, "reset", "--hard", "--quiet", ends[0])
-        if outcome.returncode != 0:
-            raise OSError(f"cannot set the workspace back: {outcome.stderr.strip()}")
+        end, head = ids.stdout.split()
+        if not _explains(text, end, head):
+            return workspace, unchanged
+        # Checking out files can run a filter that the repository configures, so the
+        # copy gets a new repository that takes over only the commits.
+        shutil.copytree(
+            workspace, copy, symlinks=True,
+            ignore=lambda folder, _: {".git"} if Path(folder) == workspace else set(),
+        )
+        for command in (
+            ("init", "--quiet", "--template="),
+            ("fetch", "--quiet", "--no-tags", "--no-auto-gc", str(workspace.resolve()), "HEAD"),
+            ("reset", "--mixed", "--quiet", head),  # so that files added later are removed
+            ("reset", "--hard", "--quiet", end),
+        ):
+            outcome = git(copy, *command)
+            if outcome.returncode != 0:
+                raise OSError(f"cannot set the workspace back: {outcome.stderr.strip()}")
     return copy, {"setBack": True, "commitsAfterLastTask": after}
