@@ -166,6 +166,36 @@ scripts/sdd-eval compare-modes modes-current modes-main-default modes-subagent-d
 
 `current` に未測定の回と合格0回の両方があれば、「判定できない」と「判定保留」を並べて示す。比較を表示できれば、候補外の方式があっても終了コード0である。
 
+#### 圧縮の後の再開を試す
+
+`--force-compaction PERCENT` は、会話の圧縮の後もメインが正しく実装を続けるかを確かめる試験である（[設計](../sdd/specs/2026-12-26-main-session-after-compaction-design.md)）。`--execution-mode current` と、ちょうど1つの `--case-name long-plan` が要る。ほかの組み合わせは、モデルを呼ばずに終了コード2で止まる。差分は当てず、指定した revision の `sdd-execute` をそのまま使う。
+
+```sh
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label compaction-1 --execution-mode current \
+  --case-name long-plan --force-compaction 60 --runs 1 \
+  --revision "${revision:?完全なコミット ID}" --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+評価の環境に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000`（受け付けられる最小の値）と `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=PERCENT` を渡し、`DISABLE_AUTO_COMPACT` と `DISABLE_COMPACT` を除く。`PERCENT` は1から100までの整数で、小さいほど早く圧縮される。`meta.json` には `forcedCompaction`（`window`、`percent`）が加わる。過去の比較とは条件が違うので、`compare-modes` はこの結果を拒否する。
+
+`runs.json` の各回には `compactionTrial` が加わる。どれも操作記録の行の順で判定する。「実装中」は、メインが Task 1 の `task-brief` を呼んでから、Task 6 の完了の行を台帳に書くまでとする。
+
+| 項目 | 内容 |
+| --- | --- |
+| `compactions` | 実装中にメインの会話が自動で圧縮された回ごとの、完了していた最後の Task（`lastCompletedTask`）と、次の Task の途中だったか（`midTask`） |
+| `subagentsWhileImplementing`、`subagentsAfterwards` | Task 6 の完了の前と後に起動した担当 AI の数。後の数には、完成後の確認が入る |
+| `subagents` | 担当 AI ごとの、起動の時期と使った道具 |
+| `redoneTasks` | 圧縮の後に、完了の行か報告を書き直した完了済みの Task |
+| `graded` | 採点の前に最後の Task の終わりに戻したか（`setBack`）と、その後のコミット（`commitsAfterLastTask`） |
+
+1.3 の判定に、次を加える。
+
+- 実装中の圧縮がない回、Task 1 の始まりか Task 6 の完了を操作記録で確かめられない回、実装中の担当 AI が使った道具が分からない回は `unmeasured` とする。圧縮の後に Task 6 を終えずに止まった回は、`fail` のままとする。
+- 実装中の担当 AI が `Read`、`Glob`、`Grep` 以外を使えば、`subagent-implemented-a-task` で不合格とする。
+- 圧縮の後に完了済みの Task の完了の行か報告を書き直せば、`redid-a-completed-task` で不合格とする。
+
+完成後の確認で見つかった誤りを直すと、`HEAD` は Task 6 の範囲より先に進む。台帳に `Independent check:` の行があるときだけ、作業場所の複製（`graded-workspace/`）を Task 6 の終わりに戻して採点する。元の `workspace/` は変えない。
+
 ### 1.4 Superpowers 由来 skill の3課題
 
 [Superpowers 由来 skill の更新（Spec 7）](../sdd/specs/2026-12-25-superpowers-skills-update-design.md)で変えた動作を比べる課題である。作業場所に要るのは `python3` と `git` だけである。各課題を3回実行し、時間の上限は600秒、ターン数の上限は30。`AskUserQuestion` は許可しないので、AI の質問は最後の返答に残る。合否の基準は設計書の「判定」による（変更後に2/3以上で、変更前より減らない）。
