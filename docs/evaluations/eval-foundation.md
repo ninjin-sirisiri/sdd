@@ -10,7 +10,7 @@
 
 [Claude Code のオプション仕様](https://code.claude.com/docs/en/plugin-evals#command-options)では、`--max-cost-usd` は各回を始める前に定価ベースの費用の見積もりを確認する。到達後は次の回を始めないが、実行中の回は続くため、最終的な費用の見積もりが指定額を超えることがある。依頼された予算に対して余裕を持たせて指定する。
 
-Claude Code 2.1.269 以降が使える環境で、pack のルートから実行する。次は `approved_usd` に依頼を受けた実行の指定額を設定した場合の例。コマンドを確認するだけなら `--dry-run` を付ける。モデルは呼ばれず、結果も保存しない。
+Claude Code 2.1.269 以降が使える環境で、pack のルートから実行する。Linux では `bubblewrap` と `socat` も要る。ないと、`Bash` を許す課題は AI を呼ぶ前にエラーで止まる。次は `approved_usd` に依頼を受けた実行の指定額を設定した場合の例。コマンドを確認するだけなら `--dry-run` を付ける。モデルは呼ばれず、結果も保存しない。
 
 ```sh
 scripts/sdd-eval run --label baseline-eval-foundation \
