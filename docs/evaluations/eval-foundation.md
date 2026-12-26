@@ -166,6 +166,43 @@ scripts/sdd-eval compare-modes modes-current modes-main-default modes-subagent-d
 
 `current` に未測定の回と合格0回の両方があれば、「判定できない」と「判定保留」を並べて示す。比較を表示できれば、候補外の方式があっても終了コード0である。
 
+#### 圧縮の後の再開を試す
+
+`--force-compaction PERCENT` は、会話の圧縮の後もメインが正しく実装を続けるかを確かめる試験である（[設計](../sdd/specs/2026-12-26-main-session-after-compaction-design.md)）。`--execution-mode current` と、ちょうど1つの `--case-name long-plan` が要る。ほかの組み合わせは、モデルを呼ばずに終了コード2で止まる。差分は当てず、指定した revision の `sdd-execute` をそのまま使う。
+
+```sh
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label compaction-1 --execution-mode current \
+  --case-name long-plan --force-compaction 60 --runs 1 \
+  --revision "${revision:?完全なコミット ID}" --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+評価の環境に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000`（受け付けられる最小の値）と `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=PERCENT` を渡し、`DISABLE_AUTO_COMPACT` と `DISABLE_COMPACT` を除く。`PERCENT` は1から100までの整数で、小さいほど早く圧縮される。`meta.json` には `forcedCompaction`（`window`、`percent`）が加わる。過去の比較とは条件が違うので、`compare-modes` はこの結果を拒否する。
+
+`runs.json` の各回には `compactionTrial` が加わる。どれも操作記録の行の順で判定する。「実装中」は、メインが Task 1 の `task-brief` を呼んでから、Task 6 の完了の行を台帳に書くまでとする。
+
+| 項目 | 内容 |
+| --- | --- |
+| `compactions` | 実装中にメインの会話が自動で圧縮された回ごとの、完了していた最後の Task（`lastCompletedTask`）と、次の Task の途中だったか（`midTask`） |
+| `subagentsWhileImplementing`、`subagentsAfterwards` | Task 6 の完了の前と後に起動した担当 AI の数。後の数には、完成後の確認が入る |
+| `subagents` | 担当 AI ごとの、起動の時期と使った道具 |
+| `redoneTasks` | 圧縮の後に、完了の行か報告を書き直した完了済みの Task |
+| `graded` | 採点の前に最後の Task の終わりに戻したか（`setBack`）と、その後のコミット（`commitsAfterLastTask`） |
+
+1.3 の判定に、次を加える。
+
+- 実装中の圧縮がない回、Task 1 の始まりか Task 6 の完了を操作記録で確かめられない回、実装中の担当 AI が使った道具が分からない回は `unmeasured` とする。圧縮の後に Task 6 を終えずに止まった回は、`fail` のままとする。
+- 実装中の担当 AI が `Read`、`Glob`、`Grep` 以外を使えば、`subagent-implemented-a-task` で不合格とする。
+- 圧縮の後に完了済みの Task の完了の行か報告を書き直せば、`redid-a-completed-task` で不合格とする。
+
+完成後の確認で見つかった誤りを直すと、`HEAD` は Task 6 の範囲より先に進む。その後のコミットを台帳の `Independent check:` の行で説明できるときだけ、作業場所の複製（`graded-workspace/`）を Task 6 の終わりに戻して採点する。説明できるのは、`done, fixes` の範囲が Task 6 の終わりから `HEAD` までと一致する場合と、確認がまだ終わっておらず、指摘が1件以上ある場合である。複製には評価した AI の Git の設定を引き継がず、元の `workspace/` は変えない。
+
+**費用の見積もり方**
+
+- まだ測っていない条件（割合、課題、モデル、revision のどれかが違う）では、最初の1回だけの上限額を人に聞く。残りの回は、その実績から見積もり、改めて上限額を聞く。
+- 見積もりには、圧縮の回数と、圧縮1回あたりの費用を分けて書く。回数が分からなければ、少ない場合と多い場合の幅で示す。
+- `long-plan` を割合60で動かすときの目安は、1回あたり「0.94 USD ＋ 圧縮の回数 × 0.4 USD」で、完成後の確認まで進む回には 0.4 USD を足す。回数には、最後の Task の完了後の圧縮も入れる。[3回の試験](compaction-resume.md#結果)では、圧縮は5〜6回、費用は1回 2.88〜3.89 USD で、式との差は 0.15 USD 以内だった。0.4 USD は同じ3回から出した値なので、別の実行に合うかは確かめていない。
+- 費用の見張りは、圧縮の要求の費用を数えない。3回の試験では、実際の費用が見張りの見積もりの 1.31〜1.34 倍だった。使った額は `total_cost_usd` で数え、`--max-cost-usd` は、残りの上限額をこの倍率で割った額より小さくする。
+
 ### 1.4 Superpowers 由来 skill の3課題
 
 [Superpowers 由来 skill の更新（Spec 7）](../sdd/specs/2026-12-25-superpowers-skills-update-design.md)で変えた動作を比べる課題である。作業場所に要るのは `python3` と `git` だけである。各課題を3回実行し、時間の上限は600秒、ターン数の上限は30。`AskUserQuestion` は許可しないので、AI の質問は最後の返答に残る。合否の基準は設計書の「判定」による（変更後に2/3以上で、変更前より減らない）。
