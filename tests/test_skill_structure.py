@@ -669,11 +669,35 @@ def evaluated_main_default(tmp_path):
     return {name: (tmp_path / name).read_text(encoding="utf-8") for name in MODE_SKILLS}
 
 
-# The one sentence outside the independent check that the evaluation did not cover.
-# The human agreed to it after the check found the rule missing for subagents.
-SUBAGENT_DECISIONS = (
-    " Before marking a Task that a subagent implemented complete, record its decisions in the ledger as in step 5 of Implementing in the main session."
+# What the main session does after compaction (adopted text, evaluated text). The evaluated
+# skill handed the remaining Tasks to subagents; that switch was never evaluated.
+# docs/sdd/specs/2026-12-26-main-session-after-compaction-design.md replaced it.
+RESUME = "## Resuming after compaction (Claude Code only)"
+SWITCH_ITEM = (
+    "  - The conversation has been automatically compacted, so your context holds a summary of "
+    "the earlier conversation in place of the messages themselves. From then on, each remaining "
+    "Task, including one already in progress, goes to a new subagent as in Loop step 3. For a "
+    "Task in progress, keep its BASE and say in `[CONTEXT]` what is already changed or "
+    "committed.\n"
 )
+MAIN_AFTER_COMPACTION = {
+    "## Host": (
+        (
+            "However often and whenever the conversation is compacted, it implements every "
+            "remaining Task (see Resuming after compaction). It uses a subagent only in this "
+            "case:\n",
+            "It uses a subagent only in these two cases:\n",
+        ),
+        ("  Use the Agent tool,", SWITCH_ITEM + "  In both cases use the Agent tool,"),
+    ),
+    "## Loop": (
+        (
+            "implement it in the main session (see Host).",
+            "implement it in the main session unless the conversation has been compacted "
+            "(see Host).",
+        ),
+    ),
+}
 
 
 # What sdd-retro added to the evaluated router (adopted text, evaluated text).
@@ -712,9 +736,106 @@ def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     adopted["## Close"] = (
         adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "").replace(RETRO_OFFER, "")
     )
-    assert adopted["## Host"].count(SUBAGENT_DECISIONS) == 1
-    adopted["## Host"] = adopted["## Host"].replace(SUBAGENT_DECISIONS, "")
+    assert adopted.pop(RESUME)
+    for heading, changes in MAIN_AFTER_COMPACTION.items():
+        for added, evaluated in changes:
+            assert adopted[heading].count(added) == 1, added
+            adopted[heading] = adopted[heading].replace(added, evaluated)
     assert "".join(adopted.values()) == evaluated_main_default[EXECUTE]
+
+
+# Each rule of the resume section, by the words that carry it.
+RESUME_RULES = {
+    "each time": "Whenever a summary replaces the earlier messages, do this before any Task work.",
+    "not the summary alone": "The summary alone is not evidence.",
+    "skill": "Reread this SKILL.md and implementer-prompt.md.",
+    "ledger": "Run `sdd-ledger` as Preconditions says",
+    "unreadable ledger": ", stop where it says to,",
+    "progress": "and read `.sdd/progress.md`.",
+    "not started": "Before Task 1, still do Workspace and Branch baseline.",
+    "history": "Check `git log`",
+    "uncommitted changes": "uncommitted changes (`git status`, `git diff`)",
+    "brief": "run `task-brief`, then read the brief",
+    "spec": "and its spec sections.",
+    "task in progress": (
+        "If it is in progress, read the changes since BASE and its report, then do what "
+        "is left."
+    ),
+    "all complete": "If every Task is complete, go to Independent check.",
+    "no redo": "Do not redo a completed Task.",
+    "no discard": "Do not discard a change unchecked;",
+    "unknown change": "if you cannot tell its Task or whether to keep it, ask the human.",
+    "rerun checks": "If a test or check result is not in a file, run it again.",
+}
+
+
+def missing_resume_rules(execute):
+    section = " ".join(sections_of(execute).get(RESUME, "").split())
+    return [name for name, words in RESUME_RULES.items() if words not in section]
+
+
+def compaction_switches(execute):
+    """Sentences outside the resume section that make the implementer depend on compaction."""
+    text = "".join(body for heading, body in sections_of(execute).items() if heading != RESUME)
+    text = text.replace(MAIN_AFTER_COMPACTION["## Host"][0][0], "")
+    allowed = ("Run it on every entry, including a resume after compaction.",
+               "Do not ask again (including after compaction).",
+               "(and again when resuming after compaction)",
+               "After compaction, trust the ledger and `git log`.")
+    for words in allowed:
+        assert text.count(words) == 1, words
+        text = text.replace(words, "")
+    return re.findall(r"[^.\n]*compact[^.\n]*", text)
+
+
+def test_compaction_does_not_change_who_implements():
+    execute = read_pack(EXECUTE)
+    assert compaction_switches(execute) == []
+    assert "subagent" not in sections_of(execute)[RESUME]
+    for heading, changes in MAIN_AFTER_COMPACTION.items():
+        for added, evaluated in changes:
+            assert sections_of(execute)[heading].count(added) == 1, added
+    # The evaluated wording, put back one piece at a time, is found.
+    for added, evaluated in (
+        MAIN_AFTER_COMPACTION["## Host"][1], MAIN_AFTER_COMPACTION["## Loop"][0],
+    ):
+        assert compaction_switches(execute.replace(added, evaluated)), evaluated
+
+
+def test_the_main_session_resumes_from_files_after_compaction():
+    execute = read_pack(EXECUTE)
+    assert missing_resume_rules(execute) == []
+    headings = list(sections_of(execute))
+    # Claude Code restores only the start of a skill (about 5,000 tokens) after compaction.
+    assert headings.index(RESUME) == headings.index(MAIN_SESSION) + 1
+    assert headings.index(RESUME) < headings.index("## Workspace")
+
+
+@pytest.mark.parametrize("rule", RESUME_RULES)
+def test_a_lost_resume_rule_is_found(rule):
+    words = RESUME_RULES[rule]
+    text = read_pack(EXECUTE)
+    assert text.count(words) == 1
+    assert missing_resume_rules(text.replace(words, "")) == [rule]
+
+
+def readme_keeps_the_main_session(text):
+    return (
+        "once the conversation has been automatically compacted" not in text
+        and "After the conversation has been automatically compacted, the main session keeps "
+        "implementing" in text
+    )
+
+
+def test_the_readme_says_the_main_session_continues_after_compaction():
+    text = read_pack("README.md")
+    assert readme_keeps_the_main_session(text)
+    old = (
+        "it uses a subagent for a large investigation, and for each remaining Task once the "
+        "conversation has been automatically compacted."
+    )
+    new = re.search(r"it uses a subagent only for a large investigation\..*?stopped\.", text)
+    assert new and not readme_keeps_the_main_session(text.replace(new.group(), old))
 
 
 def unscoped_main_session_lines(text, before):

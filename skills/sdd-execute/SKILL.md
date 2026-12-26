@@ -38,10 +38,9 @@ transfer Task completion records to it.
 ## Host
 
 - Cursor: Task tool, fresh subagent, no inherited chat.
-- Claude Code: the main session implements the Tasks itself, one after another, as described under Implementing in the main session. It uses a subagent only in these two cases:
+- Claude Code: the main session implements the Tasks itself, one after another, as described under Implementing in the main session. However often and whenever the conversation is compacted, it implements every remaining Task (see Resuming after compaction). It uses a subagent only in this case:
   - A large investigation. Before you can change the code you would have to read or search many files (about ten or more), or long logs or command output, mostly to answer a question. Send the question to a subagent, have it report what it found without changing any file, and then implement the Task yourself.
-  - The conversation has been automatically compacted, so your context holds a summary of the earlier conversation in place of the messages themselves. From then on, each remaining Task, including one already in progress, goes to a new subagent as in Loop step 3. For a Task in progress, keep its BASE and say in `[CONTEXT]` what is already changed or committed. Before marking a Task that a subagent implemented complete, record its decisions in the ledger as in step 5 of Implementing in the main session.
-  In both cases use the Agent tool, fresh subagent, no inherited chat. Do not use a fork; it inherits this chat. An agent running in the background is unfinished until its completion notice arrives: do not judge the Task or start the next one before then.
+  Use the Agent tool, fresh subagent, no inherited chat. Do not use a fork; it inherits this chat. An agent running in the background is unfinished until its completion notice arrives: do not judge the Task or start the next one before then.
 - If a subagent is required and the host cannot isolate one, stop with `HOST_SUBAGENT_UNAVAILABLE`. Do not implement in this controller session instead. On hosts other than Claude Code, every Task requires a subagent and the controller session does not implement.
 
 ## Implementing in the main session (Claude Code only)
@@ -55,6 +54,18 @@ For a Task that Host gives to the main session, do the implementer's work yourse
 5. Before marking the Task complete, record each decision that affects a later Task and is in neither the spec nor the ledger as `Ruling: <decision> — <why> — <cost if wrong>` in the ledger.
 
 Loop steps 5 to 7 apply as they are, with the same completion conditions, evidence, BASE and HEAD, and ledger line. If you no longer know BASE, it is the head of the last completion line in the ledger, or the Branch baseline when there is none.
+
+## Resuming after compaction (Claude Code only)
+
+Whenever a summary replaces the earlier messages, do this before any Task work. The summary alone is not evidence.
+
+1. Reread this SKILL.md and implementer-prompt.md.
+2. Run `sdd-ledger` as Preconditions says, stop where it says to, and read `.sdd/progress.md`. Before Task 1, still do Workspace and Branch baseline.
+3. Check `git log` and uncommitted changes (`git status`, `git diff`).
+4. For the first Task without a completion line, run `task-brief`, then read the brief and its spec sections.
+5. If it is in progress, read the changes since BASE and its report, then do what is left.
+
+If every Task is complete, go to Independent check. Do not redo a completed Task. Do not discard a change unchecked; if you cannot tell its Task or whether to keep it, ask the human. If a test or check result is not in a file, run it again.
 
 ## Workspace
 
@@ -105,7 +116,7 @@ For each Task N not already `complete` in `.sdd/progress.md`:
 
 1. Record current HEAD as BASE (full SHA).
 2. `python3 <pack-root>/scripts/task-brief PLAN_FILE N`
-3. Implement the Task. On Claude Code, implement it in the main session unless the conversation has been compacted (see Host). When a subagent implements it, which on other hosts is every Task, dispatch one implementer using implementer-prompt.md. Fill `[BRIEF_FILE]`, `[REPORT_FILE]` (`.sdd/reports/task-N-report.md`), `[N]`, `[TASK_NAME]`, `[WORKDIR]`, `[GLOBAL_CONSTRAINTS]` (verbatim from the plan), `[SHARED_SPEC]` (the canonical spec path, the sections this Task depends on, and any settled decisions from earlier tasks, or `None for this task`), `[CONTEXT]` (where this task fits + interfaces from earlier tasks + your resolution of brief ambiguity). Do not rely on another session's memory for the shared spec. Do not paste the plan. Do not paste diffs.
+3. Implement the Task. On Claude Code, implement it in the main session (see Host). When a subagent implements it, which on other hosts is every Task, dispatch one implementer using implementer-prompt.md. Fill `[BRIEF_FILE]`, `[REPORT_FILE]` (`.sdd/reports/task-N-report.md`), `[N]`, `[TASK_NAME]`, `[WORKDIR]`, `[GLOBAL_CONSTRAINTS]` (verbatim from the plan), `[SHARED_SPEC]` (the canonical spec path, the sections this Task depends on, and any settled decisions from earlier tasks, or `None for this task`), `[CONTEXT]` (where this task fits + interfaces from earlier tasks + your resolution of brief ambiguity). Do not rely on another session's memory for the shared spec. Do not paste the plan. Do not paste diffs.
 4. If the implementer returns `BLOCKED` or `NEEDS_CONTEXT`, add context or clarify how to perform the same Task within the approved contract, then re-dispatch only if it can proceed. Never retry the identical prompt. If the blocker is an unagreed change to user-facing behavior or a shared contract, get the human's decision; do not resolve it from the plan alone or edit the approved documents.
 5. Judge completeness yourself. Do not dispatch a reviewer. Task N is complete when all of:
    - Status is `DONE` (notes/concerns are fine; they are not a gate)
