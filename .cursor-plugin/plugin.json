@@ -2,7 +2,7 @@
   "name": "sdd",
   "displayName": "SDD",
   "description": "Spec-driven development plus Superpowers TDD, debugging, verification, and review skills",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": { "name": "sdd" },
   "license": "MIT",
   "skills": "./skills/"
