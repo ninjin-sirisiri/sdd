@@ -201,7 +201,7 @@ scripts/sdd-eval run --label superpowers-skills-after \
 
 ### 1.5 失敗の振り返りの課題
 
-[失敗の振り返り（Spec 8）](../sdd/specs/2026-12-25-failure-retrospective-design.md)の2つの課題である。`independent-check-all-conditions` は記録にある失敗から作り、`retro-offer-after-plan` は実装の終わりの提案（設計書の「提案の課題」）の動作を確かめる。各課題を3回実行する。どちらもまだ AI を呼んで実行していないので、結果はない。作業場所に要るのは `python3` と `git` だけである。
+[失敗の振り返り（Spec 8）](../sdd/specs/2026-12-25-failure-retrospective-design.md)の2つの課題である。`independent-check-all-conditions` は記録にある失敗から作り、`retro-offer-after-plan` は実装の終わりの提案（設計書の「提案の課題」）の動作を確かめる。各課題を3回実行する。2026-12-26 の実行の条件と結果は、[失敗の振り返りの記録](failure-retrospectives.md#評価の実行と結果)にある。作業場所に要るのは `python3` と `git` だけである。
 
 | 課題 | もと | 準備する状況と依頼 | 上限 |
 | --- | --- | --- | --- |
