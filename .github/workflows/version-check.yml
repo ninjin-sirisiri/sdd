@@ -18,5 +18,5 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Check that the plugin version was raised
+      - name: Check that the plugin version was raised unless only documents changed
         run: python3 scripts/plugin-version --base HEAD^1

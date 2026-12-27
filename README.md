@@ -635,8 +635,9 @@ Host hooks provide best-effort edit ordering only. Shell, MCP, manual, and hook-
 
 These two GitHub Actions workflows are for this repository only; they are separate from the provider-neutral CI above.
 
-- `version-check.yml` fails a pull request to `main` unless `version` is higher than on `main`. Raise it in both `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json`; the two must match and use `X.Y.Z`.
-- `release.yml` runs on every push to `main`, including merges. It tags the pushed commit `v<version>` and creates a GitHub release with generated notes. If that version is already tagged on another commit, the workflow fails and no release is created.
+- `version-check.yml` fails a pull request to `main` unless `version` is higher than on `main` or only documents changed. Raise it in both `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json`; the two must match and use `X.Y.Z`.
+- Documents are `docs/` except `docs/formats/` (skills read those templates), `README.md` files outside `skills/`, and the `.md`, `.html`, and `LICENSE*` files at the repository root.
+- `release.yml` runs on every push to `main`, including merges. It tags the pushed commit `v<version>` and creates a GitHub release with generated notes. If that version is already tagged on another commit, no release is created: the workflow succeeds when only documents changed since that tag and fails otherwise.
 
 To run the same check locally:
 
