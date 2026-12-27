@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/plugin-version)
+          tag="v$version"
+
+          # 同じコミットでの再実行は通し、別のコミットで使用済みのバージョンは失敗にする
+          if tagged=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}"); then
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag は別のコミット ($tagged) で使用済みです。plugin のバージョンを上げてください"
+              exit 1
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag はリリース済みです"
+              exit 0
+            fi
+          fi
+
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes

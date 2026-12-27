@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Print the plugin version, or check that it is newer than at a base commit."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+MANIFESTS = (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json")
+VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+
+class VersionError(Exception):
+    pass
+
+
+def parse(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def version_of(text: str, label: str) -> str:
+    try:
+        version = json.loads(text)["version"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise VersionError(f"{label}: version を読めません") from error
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise VersionError(f"{label}: version は X.Y.Z の形で書いてください: {version!r}")
+    return version
+
+
+def current_version() -> str:
+    versions = {}
+    for path in MANIFESTS:
+        try:
+            versions[path] = version_of(Path(path).read_text(encoding="utf-8"), path)
+        except OSError as error:
+            raise VersionError(f"{path}: ファイルを読めません") from error
+    if len(set(versions.values())) != 1:
+        found = ", ".join(f"{path}={version}" for path, version in versions.items())
+        raise VersionError(f"バージョンが一致していません: {found}")
+    return versions[MANIFESTS[0]]
+
+
+def base_version(base: str) -> str:
+    label = f"{base}:{MANIFESTS[0]}"
+    result = subprocess.run(["git", "show", label], capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        raise VersionError(f"{label}: 比較元を読めません: {result.stderr.strip()}")
+    return version_of(result.stdout, label)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", metavar="REF", help="fail unless the version is newer than at REF")
+    args = parser.parse_args()
+    try:
+        version = current_version()
+        if args.base is not None:
+            base = base_version(args.base)
+            if parse(version) <= parse(base):
+                raise VersionError(
+                    f"バージョンが上がっていません（比較元 {base}、現在 {version}）。"
+                    f"{' と '.join(MANIFESTS)} の version を上げてください"
+                )
+    except VersionError as error:
+        print(f"plugin-version: {error}", file=sys.stderr)
+        return 1
+    print(version)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
