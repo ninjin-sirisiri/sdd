@@ -95,8 +95,8 @@ synchronization question or failure to the common policy in
 - Host setup diagnosis: `html-docs doctor`.
 
 The policy owns target resolution, exact Markdown-byte digests, document
-validation, and freshness decisions. Cursor, Claude Code, and OpenCode
-adapters only translate host payloads and results; they must not duplicate
+validation, and freshness decisions. Host adapters
+only translate host payloads and results; they must not duplicate
 policy logic. The policy never creates or repairs Agent-authored HTML. A
 Target Markdown edit must succeed before its adjacent HTML companion is
 authored in a separate operation, and Git / CI remains the enforcement
@@ -112,7 +112,7 @@ Run `html-docs auto enable` or `auto disable` only when the human asks.
 
 ### Host-delegated HTML (herness)
 
-The standard flow above is unchanged for Cursor, Claude Code, and OpenCode.
+The standard flow above is unchanged for Claude Code.
 Only herness has an opt-in host-delegated capability, declared in
 `<pack-root>/adapters/herness/integration.json` (version 1). It becomes active
 only when the trusted herness host supplies a valid version 1 host contract

@@ -352,7 +352,7 @@ def _git_receipts(root: Path, revision: str | None) -> dict[str, bytes]:
 def under_claude_code() -> bool:
     """Whether Claude Code runs this command: it sets ``CLAUDECODE=1``.
 
-    HTML auto authoring changes nothing for a terminal, OpenCode, Cursor or CI.
+    HTML auto authoring changes nothing for a terminal or CI.
     """
 
     return os.environ.get("CLAUDECODE") == "1"
@@ -671,7 +671,7 @@ def _doctor(root: Path) -> dict[str, object]:
         "message": (
             "Host registration check failed: " + " ".join(failed)
             if failed
-            else "Cursor, Claude Code, and OpenCode registrations are enabled."
+            else "The Claude Code registration is enabled."
         ),
         "paths": [item["path"] for item in registrations],
         "registrations": registrations,

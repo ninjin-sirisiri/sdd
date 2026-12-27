@@ -2,7 +2,7 @@
 
 `integration.json` is the versioned pack-side declaration for the herness host
 (schema `sdd-herness-integration`, version `1`, revision `1`). It is not a host
-edit hook. Cursor, Claude Code, and OpenCode keep their existing adapters,
+edit hook. Claude Code keeps its existing adapter,
 `html-docs bootstrap`, and `html-docs doctor` behavior.
 
 The declaration names the `automatic-html-companion` capability. A host may use

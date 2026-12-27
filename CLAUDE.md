@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # このリポジトリ
 
-仕様駆動開発の skill pack（plugin 名 `sdd`）。Claude Code、Cursor、OpenCode に、リポジトリ全体を1つの pack として導入する。使い方と各機能の契約は `README.md`、用語は `CONTEXT.md` にある。
+仕様駆動開発の skill pack（plugin 名 `sdd`）。Claude Code に、リポジトリ全体を1つの pack として導入する。使い方と各機能の契約は `README.md`、用語は `CONTEXT.md` にある。
 
 # コマンド
 
@@ -13,7 +13,6 @@ Python 3.11 以上。ビルドと lint の設定はなく、`scripts/` は標準
 ```bash
 python3 -m pytest -q tests/test_plan_check.py              # 1ファイル
 python3 -m pytest -q tests/test_plan_check.py::test_name   # 1件
-bun test adapters/opencode                                 # OpenCode 用 plugin。pytest には含まれない
 python3 scripts/html-docs check --base origin/main         # Markdown と HTML の対
 python3 scripts/plugin-version --base origin/main          # PR の CI と同じバージョンの確認
 ```
@@ -26,7 +25,7 @@ for i in 0 1 2 3; do (python3 -m pytest -q -p no:cacheprovider $(cat "$d/part$i"
 tail -n 5 "$d"/out*
 ```
 
-CI は pytest も `bun test` も動かさない。PR ではバージョンだけを確認するので、テストは手元で通す。
+CI は pytest を動かさない。PR ではバージョンだけを確認するので、テストは手元で通す。
 
 `scripts/sdd-eval run` は実際の AI を呼び、費用がかかる。人が上限額を示して依頼したときだけ実行する。`--dry-run` と `compare` は AI を呼ばない。手順は `docs/evaluations/eval-foundation.md`。
 
@@ -43,7 +42,7 @@ HTML の契約は3種類ある。既定の strict は `html_policy.py`、`semant
 # 変更するときの制約
 
 - **HTML の対**: `CONTEXT.md`、`docs/adr/*.md`、`docs/sdd/specs/*.md`、`docs/sdd/plans/*.md` には、同じ場所に同名の `.html` がある。先に Markdown を保存し、別の操作で HTML を更新する。HTML には Markdown の SHA-256 を記録するので、Markdown を1バイトでも変えたら HTML も更新する。書く前に `python3 scripts/html-docs auto status` を実行し、`enabled` なら HTML は自分で書かない。
-- **バージョン**: ドキュメント以外を変える PR では、`.claude-plugin/plugin.json` と `.cursor-plugin/plugin.json` の `version` を同じ値に上げる。`skills/` と `docs/formats/` の Markdown はドキュメントに数えない。`main` に push されると、その版のタグとリリースが自動で作られる。
+- **バージョン**: ドキュメント以外を変える PR では、`.claude-plugin/plugin.json` の `version` を上げる。`skills/` と `docs/formats/` の Markdown はドキュメントに数えない。`main` に push されると、その版のタグとリリースが自動で作られる。
 - **skill の文面**: `SKILL.md` は1つ16,000字まで。`<pack-root>/skills/...` の参照先は実在が必要。見出しや語句もテストが調べるので、変更後は `tests/test_skill_structure.py`、`tests/test_vendored_skills.py`、`tests/test_retro_skill.py` を実行する。
 - **eval の課題**: 一部の課題は、内容の SHA-256 を `tests/test_eval_cases.py` が固定している。意図した変更のときだけ、テストの値も更新する。
 

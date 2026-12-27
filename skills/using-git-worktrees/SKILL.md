@@ -67,9 +67,9 @@ Honor any existing declared preference without asking. If the user declines cons
 
 #### 1a. Native Worktree Tools (preferred)
 
-The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree`, `WorktreeCreate`, a `/worktree` command, or a `--worktree` flag. If you do, use it, run **Verify the base commit** below, and continue at Step 1c.
+The user has asked for an isolated workspace (Step 0 consent). Do you already have a way to create a worktree? It might be a tool with a name like `EnterWorktree`, `WorktreeCreate`, a `/worktree` command, or a `--worktree` flag. If you do, use it, run **Verify the base commit** below, and continue at Step 2.
 
-Some tools move your session into the new worktree. Others only return its path and leave you in this checkout: then run the base check, Step 1c, Step 2, Step 3, and all later work at the returned path.
+Some tools move your session into the new worktree. Others only return its path and leave you in this checkout: then run the base check, Step 2, Step 3, and all later work at the returned path.
 
 Native tools handle directory placement, branch creation, and removal. At finish, remove only as sdd-finish `## Worktree cleanup` says. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
 
@@ -122,7 +122,7 @@ cd "$worktree_path"
 
 **Creation failure:** If `git worktree add` fails — permission, sandbox denial, unusable path — stop. Report the failure and the attempted path. Ask the human to choose an alternative isolation mechanism or explicitly allow work in the current checkout. Do not run setup, tests, or edits in place without that permission. An explicit instruction from the human that already allows in-place work in this session is the only exception; a creation failure is not permission.
 
-#### Verify the base commit (after 1a or 1b, before Step 1c)
+#### Verify the base commit (after 1a or 1b, before Step 2)
 
 A new worktree can start from another commit, such as the remote default branch, and miss local commits like a plan just saved. Skip this if `START_HEAD` was `unborn`. Run this in the **new worktree**:
 
@@ -137,20 +137,6 @@ fi
 ```
 
 If it prints `DIVERGED:`, or `git merge --ff-only` fails, stop and ask the human which commit to build on. Do not reset.
-
-#### 1c. Prepare the plan check for a new SDD checkout
-
-Immediately after successful Isolate creation (native or Git) for SDD, run
-`python3 -B <pack-root>/scripts/sdd-plan-check-state prepare` with the **new
-checkout** as the working directory. Use the directory returned by the native
-tool or the path just created by Git, not the checkout you left. `<pack-root>`
-is the directory containing `skills/` and `scripts/`. Do not ask again or run
-`select`. Unselected or disabled repos are left unprepared.
-
-Report preparation failures and any reload needed to confirm live activation;
-use `<pack-root>/skills/sdd/references/plan-check.md` for recovery. Preparation
-is not proof of activation and is not an extra gate for project setup. This
-step is only for successful creation in Isolate, not Attach, reuse, or browsing.
 
 ### Step 2: Project Setup
 

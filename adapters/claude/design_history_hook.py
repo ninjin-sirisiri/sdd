@@ -58,7 +58,7 @@ def _case(tool_input: dict[str, Any]) -> str | None:
 
 
 def question_id(case: str, text: str, ordinal: int) -> str:
-    """The same readable, stable ID the OpenCode adapter derives."""
+    """Derive a readable, stable ID."""
 
     slug = re.sub(r"[\W_]+", "-", unicodedata.normalize("NFKC", text).lower()).strip("-")[:40]
     return f"{case}.q{ordinal + 1}{f'-{slug}' if slug else ''}"

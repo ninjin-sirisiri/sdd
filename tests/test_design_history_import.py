@@ -99,19 +99,13 @@ def test_question_ids_match_the_live_adapter_shape() -> None:
     assert imp.question_id_for("c", "とても長い質問" * 20, 2).count("q3-") == 1
 
 
-def test_question_ids_agree_with_the_adapter_test_vectors() -> None:
-    """The same vectors the OpenCode adapter pins in TypeScript.
-
-    Keep this in step with ``adapters/opencode/design_history_plugin.test.ts``
-    (``questionIDFor``); a mismatch would make an imported pair unaddressable
-    by the ID a live presentation would have used.
-    """
+def test_question_ids_stay_stable() -> None:
+    """Imported IDs are stored, so a repeated import must derive the same ones."""
 
     assert imp.question_id_for("case-a", "配信方法は?", 0) == "case-a.q1-配信方法は"
     assert imp.question_id_for("case-a", "Rollout strategy?", 1) == "case-a.q2-rollout-strategy"
     assert imp.question_id_for("case-a", "x", 0, "explicit") == "explicit"
-    # The adapter truncates with JS String#slice, which counts UTF-16 code
-    # units; astral plane letters must truncate identically (after lowercasing).
+    # The limit counts UTF-16 code units; astral plane letters must truncate identically (after lowercasing).
     astral = "\U00010400" * 30
     astral_slug = astral.lower()[:20]
     assert imp.question_id_for("c", astral, 0) == "c.q1-" + astral_slug
@@ -350,7 +344,7 @@ def test_imported_records_are_marked_as_import_derived(tmp_path: Path) -> None:
     assert pair["host"] == dh.IMPORT_HOST
     assert pair["answers"][0]["source"] == dh.IMPORT_SOURCE
     assert pair["answers"][0]["delivery"] == "import"
-    assert pair["source"] != "opencode.form.created"
+    assert pair["source"] != "claude.question.asked"
 
 
 def test_reimport_does_not_duplicate_pairs(tmp_path: Path) -> None:
@@ -747,7 +741,7 @@ def test_imported_pairs_are_visible_through_the_search_module(tmp_path: Path) ->
     assert result["status"] == "ok"
     assert result["results"][0]["question"]["text"] == "削除は取り消せますか"
     assert dh.search(checkout=repo, source=dh.IMPORT_SOURCE)["status"] == "ok"
-    assert dh.search(checkout=repo, source="opencode.form.created")["status"] == "no-matches"
+    assert dh.search(checkout=repo, source="claude.question.asked")["status"] == "no-matches"
 
 
 def test_import_help_documents_the_format_and_the_write_split() -> None:

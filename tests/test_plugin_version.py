@@ -8,10 +8,9 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "plugin-version"
 
 
-def _write(repo: Path, claude: str, cursor: str | None = None) -> None:
-    for folder, version in ((".claude-plugin", claude), (".cursor-plugin", cursor or claude)):
-        (repo / folder).mkdir(exist_ok=True)
-        (repo / folder / "plugin.json").write_text(json.dumps({"version": version}))
+def _write(repo: Path, version: str) -> None:
+    (repo / ".claude-plugin").mkdir(exist_ok=True)
+    (repo / ".claude-plugin/plugin.json").write_text(json.dumps({"version": version}))
 
 
 def _run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -45,13 +44,6 @@ def test_version_not_raised_fails(repo: Path, version: str) -> None:
     result = _run(repo, "--base", "HEAD")
     assert result.returncode == 1
     assert "上がっていません" in result.stderr
-
-
-def test_mismatched_manifests_fail(repo: Path) -> None:
-    _write(repo, "0.10.0", "0.9.0")
-    result = _run(repo)
-    assert result.returncode == 1
-    assert "一致していません" in result.stderr
 
 
 @pytest.mark.parametrize("version", ["1.0", "v1.0.0", "1.0.0-rc.1", "01.0.0"])

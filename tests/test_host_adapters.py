@@ -16,11 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from adapters.claude import html_docs_hook as claude
-from adapters.cursor import html_docs_hook as cursor
 from sddlib.html_policy import check_registrations
 
 
-CURSOR_HOOK = ROOT / "adapters/cursor/html_docs_hook.py"
 CLAUDE_HOOK = ROOT / "adapters/claude/html_docs_hook.py"
 
 
@@ -67,79 +65,40 @@ def run_hook(path: Path, repo: Path, payload: object) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("hook", "fixture", "expected"),
+    ("fixture", "expected"),
     (
-        (CURSOR_HOOK, "pre_tool_use.json", "allow"),
-        (CURSOR_HOOK, "after_file_edit.json", "allow"),
-        (CURSOR_HOOK, "stop.json", "allow"),
-        (CURSOR_HOOK, "unknown.json", "deny"),
-        (CLAUDE_HOOK, "pre_tool_use.json", "allow"),
-        (CLAUDE_HOOK, "post_tool_use.json", "allow"),
-        (CLAUDE_HOOK, "unknown.json", "deny"),
+        ("pre_tool_use.json", "allow"),
+        ("post_tool_use.json", "allow"),
+        ("unknown.json", "deny"),
     ),
 )
 def test_stdin_fixtures_map_host_decisions(
-    tmp_path: Path, hook: Path, fixture: str, expected: str
+    tmp_path: Path, fixture: str, expected: str
 ) -> None:
     repo = make_repo(tmp_path)
-    host = "cursor" if hook == CURSOR_HOOK else "claude"
     payload = json.loads(
-        (ROOT / "adapters" / host / "fixtures" / fixture).read_text(encoding="utf-8")
+        (ROOT / "adapters/claude/fixtures" / fixture).read_text(encoding="utf-8")
     )
-    result = run_hook(hook, repo, payload)
-    if host == "cursor":
-        assert result["permission"] == expected
-    else:
-        output = result["hookSpecificOutput"]
-        if fixture == "post_tool_use.json":
-            assert output["hookEventName"] == "PostToolUse"
-            assert output["additionalContext"] == "All requested HTML companions are valid."
-            assert "permissionDecision" not in output
-        elif expected == "allow":
-            # "allow" would skip the permission prompt, so the hook stays silent.
-            assert "permissionDecision" not in output
-        else:
-            assert output["permissionDecision"] == expected
-
-
-@pytest.mark.parametrize(
-    ("hook", "fixture", "key"),
-    (
-        (CURSOR_HOOK, "bootstrap.json", "permission"),
-        (CLAUDE_HOOK, "bootstrap.json", "hookSpecificOutput"),
-    ),
-)
-def test_stdin_fixtures_preserve_bootstrap_permissions(
-    tmp_path: Path, hook: Path, fixture: str, key: str
-) -> None:
-    repo = make_repo(tmp_path)
-    host = "cursor" if hook == CURSOR_HOOK else "claude"
-    payload = json.loads(
-        (ROOT / "adapters" / host / "fixtures" / fixture).read_text(encoding="utf-8")
-    )
-    result = run_hook(hook, repo, payload)
-    if host == "cursor":
-        assert result[key] == "allow"
-    else:
-        output = result[key]
+    output = run_hook(CLAUDE_HOOK, repo, payload)["hookSpecificOutput"]
+    if fixture == "post_tool_use.json":
         assert output["hookEventName"] == "PostToolUse"
         assert output["additionalContext"] == "All requested HTML companions are valid."
+        assert "permissionDecision" not in output
+    elif expected == "allow":
+        # "allow" would skip the permission prompt, so the hook stays silent.
+        assert "permissionDecision" not in output
+    else:
+        assert output["permissionDecision"] == expected
 
 
-def test_cursor_write_pretool_marks_new_target_source() -> None:
-    request = cursor.request_from_payload(
-        {
-            "hook_event_name": "preToolUse",
-            "tool_name": "Write",
-            "tool_input": {"file_path": "CONTEXT.md", "content": "# new\n"},
-        }
+def test_stdin_fixture_preserves_bootstrap_permission(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    payload = json.loads(
+        (ROOT / "adapters/claude/fixtures/bootstrap.json").read_text(encoding="utf-8")
     )
-
-    assert request == {
-        "operation": "edit",
-        "paths": ["CONTEXT.md"],
-        "new_source_paths": ["CONTEXT.md"],
-    }
+    output = run_hook(CLAUDE_HOOK, repo, payload)["hookSpecificOutput"]
+    assert output["hookEventName"] == "PostToolUse"
+    assert output["additionalContext"] == "All requested HTML companions are valid."
 
 
 def test_claude_write_pretool_marks_new_target_source() -> None:
@@ -185,13 +144,13 @@ def test_claude_post_tool_use_uses_feedback_schema_for_policy_failure(
     }
 
 
-def test_cursor_multiedit_maps_a_mixed_pair_to_policy_denial(tmp_path: Path) -> None:
+def test_multiedit_maps_a_mixed_pair_to_policy_denial(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
-    result = run_hook(
-        CURSOR_HOOK,
+    output = run_hook(
+        CLAUDE_HOOK,
         repo,
         {
-            "hook_event_name": "preToolUse",
+            "hook_event_name": "PreToolUse",
             "tool_name": "MultiEdit",
             "tool_input": {
                 "edits": [
@@ -200,78 +159,52 @@ def test_cursor_multiedit_maps_a_mixed_pair_to_policy_denial(tmp_path: Path) -> 
                 ]
             },
         },
-    )
-    assert result["permission"] == "deny"
-    assert "paired Markdown and HTML" in result["agent_message"]
+    )["hookSpecificOutput"]
+    assert output["permissionDecision"] == "deny"
+    assert "paired Markdown and HTML" in output["permissionDecisionReason"]
 
 
 def test_non_target_file_edits_remain_available(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     result = run_hook(
-        CURSOR_HOOK,
+        CLAUDE_HOOK,
         repo,
         {
-            "hook_event_name": "preToolUse",
+            "hook_event_name": "PreToolUse",
             "tool_name": "Write",
             "tool_input": {"file_path": "notes.txt", "content": "note"},
         },
     )
-    assert result["permission"] == "allow"
+    assert "permissionDecision" not in result.get("hookSpecificOutput", {})
 
 
 @pytest.mark.usefixtures("own_checkout")
-@pytest.mark.parametrize("module", (cursor, claude))
-def test_policy_timeout_or_failure_denies_html_edit(
-    monkeypatch: pytest.MonkeyPatch, module: Any
-) -> None:
+def test_policy_timeout_or_failure_denies_html_edit(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(_request: object, **_: object) -> dict[str, str]:
-        raise module.PolicyExecutionError("the policy timed out")
+        raise claude.PolicyExecutionError("the policy timed out")
 
-    monkeypatch.setattr(module, "invoke_policy", fail)
-    payload = (
+    monkeypatch.setattr(claude, "invoke_policy", fail)
+    output = claude.handle_payload(
         {
-            "hook_event_name": "preToolUse",
-            "tool_name": "Write",
-            "tool_input": {"file_path": "CONTEXT.html"},
-        }
-        if module is cursor
-        else {
             "hook_event_name": "PreToolUse",
             "tool_name": "Write",
             "tool_input": {"file_path": "CONTEXT.html"},
         }
-    )
-    result = module.handle_payload(payload)
-    if module is cursor:
-        assert result["permission"] == "deny"
-        assert "Markdown editing remains available" in result["user_message"]
-    else:
-        assert result["hookSpecificOutput"]["permissionDecision"] == "deny"
-        assert "Markdown editing remains available" in result["hookSpecificOutput"]["permissionDecisionReason"]
+    )["hookSpecificOutput"]
+    assert output["permissionDecision"] == "deny"
+    assert "Markdown editing remains available" in output["permissionDecisionReason"]
 
 
 def test_herness_integration_is_not_a_standard_host_registration(tmp_path: Path) -> None:
     checked = check_registrations(tmp_path)
 
-    assert [item["host"] for item in checked["registrations"]] == [
-        "cursor",
-        "claude",
-        "opencode",
-    ]
+    assert [item["host"] for item in checked["registrations"]] == ["claude"]
     assert all(item["host"] != "herness" for item in checked["registrations"])
     assert not (ROOT / "adapters/herness/hooks.json.example").exists()
     assert not (ROOT / "adapters/herness/html_docs_hook.py").exists()
 
 
 def test_registration_examples_use_required_markers() -> None:
-    cursor_config = json.loads(
-        (ROOT / "adapters/cursor/hooks.json.example").read_text(encoding="utf-8")
-    )
-    assert cursor_config["failClosed"] is True
-    assert set(cursor_config["hooks"]) == {"preToolUse", "afterFileEdit", "stop"}
-    for entries in cursor_config["hooks"].values():
-        assert entries[0]["command"] == "adapters/cursor/html_docs_hook.py"
-
     for relative, prefix in (
         ("hooks/hooks.json", '"${CLAUDE_PLUGIN_ROOT}"'),
         ("adapters/claude/hooks.json.example", '"$CLAUDE_PROJECT_DIR"'),

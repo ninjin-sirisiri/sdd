@@ -3,7 +3,7 @@
 Use this template when dispatching an implementer subagent.
 
 ```
-Dispatch a fresh isolated subagent (Cursor Task tool, or Claude Code Agent tool).
+Dispatch a fresh isolated subagent (on Claude Code, the Agent tool).
 
 Subagent task:
   description: "Implement Task [N]: [TASK_NAME]"

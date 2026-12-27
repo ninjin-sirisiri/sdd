@@ -721,11 +721,7 @@ def test_cli_usage_is_explicit(tmp_path: Path) -> None:
 def test_other_hosts_keep_their_standard_registration_and_behavior(tmp_path: Path) -> None:
     result = check_registrations(tmp_path)
 
-    assert [item["host"] for item in result["registrations"]] == [
-        "cursor",
-        "claude",
-        "opencode",
-    ]
+    assert [item["host"] for item in result["registrations"]] == ["claude"]
     assert {item["status"] for item in result["registrations"]} == {"missing"}
     assert "herness" not in result["paths"]
     assert "registration" in result["message"]
