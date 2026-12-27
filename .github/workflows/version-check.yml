@@ -1,0 +1,22 @@
+name: Version check
+
+on:
+  pull_request:
+    branches: [main]
+    # edited は、積み上げた PR のマージ先が main に変わったときにも確認するため
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    steps:
+      # PR をマージした結果のコミットを取り出す。1つ目の親が main 側になる
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check that the plugin version was raised unless only documents changed
+        run: python3 scripts/plugin-version --base HEAD^1
