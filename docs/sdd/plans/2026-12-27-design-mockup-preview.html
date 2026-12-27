@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:6aa1fe55e52ef52b81d7122633a304fc6b9a1a0a3ba31f11f73aacbe582f1323">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>Design Mockup Preview Implementation Plan</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="plan">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="plan">
+<p class="document-kind">実装計画</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#要点">要点</a></li>
+<li><a href="#概要">概要</a></li>
+<li><a href="#global-constraints">Global Constraints</a></li>
+<li><a href="#file-structure">File Structure</a></li>
+<li><a href="#task-1-serve-design-mockups-from-a-local-command">Task 1: Serve design mockups from a local command</a><ol><li><a href="#コマンド">コマンド</a></li><li><a href="#サーバーの条件">サーバーの条件</a></li><li><a href="#バージョン">バージョン</a></li><li><a href="#verification">Verification</a></li></ol></li>
+<li><a href="#task-2-use-mockups-in-the-design-interview">Task 2: Use mockups in the design interview</a><ol><li><a href="#手順の参照ファイル">手順の参照ファイル</a></li><li><a href="#既存ファイルの変更">既存ファイルの変更</a></li><li><a href="#verification-1">Verification</a></li></ol></li>
+<li><a href="#task-3-confirm-the-real-browser-and-cloud-displays">Task 3: Confirm the real browser and cloud displays</a><ol><li><a href="#verification-2">Verification</a></li></ol></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="design-mockup-preview-implementation-plan">Design Mockup Preview Implementation Plan</h1>
+
+<section class="sdd-summary">
+<h2 id="要点">要点</h2>
+<ul>
+<li data-src="u2"><code>sdd-design</code> の面談中に、見た目の選択を画面案を見て決められるようにします（PC はブラウザ、クラウドは Claude アプリ内）。</li>
+<li data-src="u3">新しい <code>scripts/design-mockup</code> が置き場、外部参照の検査、ローカルサーバーを受け持ちます。クラウドではサーバーを使いません。</li>
+<li data-src="u30 u58 u86">作業は3つです。Task 1 はコマンド、Task 2 は面談での利用、Task 3 は実際の表示の確認です。</li>
+<li data-src="u8 u9">画面案を使うかは1回だけ聞き、見せただけでは合意としません。</li>
+<li data-src="u90">Task 3 は、クラウドの表示について人の回答が得られるまで完了にしません。</li>
+<li data-src="u7">対象外は、実装後のアプリの起動や確認、画面上のクリックによる選択、画面案のインターネット公開です。</li>
+</ul>
+</section>
+
+<section>
+<h2 id="概要">概要</h2>
+<div class="metadata">
+<p data-src="u2"><strong>Goal:</strong> <code>sdd-design</code> の面談中に、見た目に関わる選択を、PC ではブラウザ、クラウドでは Claude アプリ内の画面案を見て決められるようにする。</p>
+<p data-src="u3"><strong>Architecture:</strong> 新しい実行ファイル <code>scripts/design-mockup</code> が、画面案の置き場の用意、外部参照の検査、ローカルサーバーの起動と停止を受け持つ。面談での手順は <code>skills/sdd-design/references/design-mockups.md</code> に書き、<code>skills/sdd-design/SKILL.md</code> は使う条件と参照だけを持つ。クラウドではサーバーを使わず、同じファイルをホストのファイル表示機能で見せる。</p>
+<p data-src="u4"><strong>Tech Stack:</strong> Python 3.11+ の標準ライブラリ、Markdown の skill、pytest、確認用に導入済みの Playwright と Chromium。</p>
+<p data-src="u5"><strong>Spec:</strong> <code>docs/sdd/specs/2026-12-27-design-mockup-preview-design.md</code></p>
+</div>
+</section>
+
+<section>
+<h2 data-src="u6" id="global-constraints">Global Constraints</h2>
+<ul>
+<li data-src="u7">対象外: 実装後のアプリの起動や確認、画面上のクリックによる選択、画面案のインターネットへの公開。</li>
+<li data-src="u8">画面案を見せただけでは合意としない。文章での説明や、人が開けない URL の提示で、画面案の表示を済ませたことにしない。</li>
+<li data-src="u9">画面案を使うかは、見た目を決める質問が初めて出たときに1回だけ聞く。</li>
+<li data-src="u10">サーバーは Python の標準機能だけで作る。</li>
+<li data-src="u11">接続は同じ PC からだけ受け付け、画面案以外のファイルは見せない。</li>
+<li data-src="u12">空いているポートを自動で選ぶ。</li>
+<li data-src="u13">設計の終了時にサーバーを止め、止め忘れても30分使わなければ自動で止まる。</li>
+<li data-src="u14">画面案は1つの HTML で完結させ、外部の画像や部品を読み込まない。</li>
+<li data-src="u15">検討中の案は <code>.sdd/</code>、選んだ案は <code>docs/sdd/mockups/</code> に置く。選ばれなかった画面案は Git に入れない。</li>
+<li data-src="u16"><code>skills/sdd-design/SKILL.md</code> は16,000字以内に収める。</li>
+<li data-src="u17">最初の設計書 <code>docs/superpowers/specs/2026-08-28-sdd-framework-design.md</code> を変更しない。</li>
+<li data-src="u18">承認済みの設計書とこの plan を変えない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u19" id="file-structure">File Structure</h2>
+<table class="sdd-data-table">
+<caption>ファイルと役割</caption>
+<thead><tr><th scope="col">ファイル</th><th scope="col">役割</th><th scope="col">Task</th></tr></thead>
+<tbody>
+<tr data-src="u20"><th scope="row"><code>scripts/design-mockup</code></th><td>薄い入口（新規）</td><td>Task 1</td></tr>
+<tr data-src="u21"><th scope="row"><code>scripts/sddlib/design_mockup.py</code></th><td>置き場、検査、サーバー（新規）</td><td>Task 1</td></tr>
+<tr data-src="u22"><th scope="row"><code>tests/test_design_mockup.py</code></th><td>上のテスト（新規）</td><td>Task 1</td></tr>
+<tr data-src="u23"><th scope="row"><code>.claude-plugin/plugin.json</code></th><td>バージョン</td><td>Task 1</td></tr>
+<tr data-src="u24"><th scope="row"><code>skills/sdd-design/references/design-mockups.md</code></th><td>面談での手順（新規）</td><td>Task 2</td></tr>
+<tr data-src="u25"><th scope="row"><code>skills/sdd-design/SKILL.md</code>、<code>skills/sdd-design/references/interview-practice.md</code></th><td>使う条件と参照</td><td>Task 2</td></tr>
+<tr data-src="u26"><th scope="row"><code>tests/test_design_mockup_skill.py</code></th><td>手順の文面のテスト（新規）</td><td>Task 2</td></tr>
+<tr data-src="u27"><th scope="row"><code>README.md</code></th><td>使い方</td><td>Task 2</td></tr>
+<tr data-src="u28"><th scope="row"><code>docs/evaluations/design-mockup-preview.md</code></th><td>実際の表示を確かめた記録（新規）</td><td>Task 3</td></tr>
+</tbody>
+</table>
+<p data-src="u29">skill の文章は英語、評価の文書は日本語で書く。どの Task も <code>scripts/sdd-eval run</code> を実行しない。</p>
+</section>
+
+<section>
+<h2 data-src="u30" id="task-1-serve-design-mockups-from-a-local-command">Task 1: Serve design mockups from a local command</h2>
+<p data-src="u31"><strong>Spec and dependencies:</strong> 設計書の「構成要素」「見せ方」の PC、「保存と終了」、「Agent decisions」。前の Task への依存はない。</p>
+<p data-src="u32"><strong>Deliverable:</strong> <code>scripts/design-mockup</code>、<code>scripts/sddlib/design_mockup.py</code>、<code>tests/test_design_mockup.py</code>、<code>.claude-plugin/plugin.json</code>。</p>
+
+<h3 id="コマンド">コマンド</h3>
+<ul>
+<li data-src="u33"><code>scripts/design-mockup</code> は <code>scripts/sdd-ledger</code> と同じ形の入口にし、実行権限を付ける。使う側のリポジトリの中で実行し、次のサブコマンドを持つ。成功は終了コード 0、使い方や状態の誤りは 2、検査の不合格は 1 とし、理由を標準エラーに書く。
+<ul>
+<li data-src="u34"><code>prepare &lt;topic&gt;</code>: <code>&lt;checkout&gt;/.sdd/mockups/&lt;topic&gt;/</code> を作り、その絶対パスを示す。<code>.sdd/mockups/.gitignore</code> に <code>*</code> を書く。使う側のリポジトリが <code>.sdd/</code> を除外していなくても、検討中の案が Git に入らないようにするため。<code>&lt;topic&gt;</code> は英小文字、数字、ハイフンだけを許し、<code>..</code> や <code>/</code> を拒否する。</li>
+<li data-src="u35"><code>check &lt;file&gt;</code>: 画面案が1つの HTML で完結しているかを調べる。要素の <code>src</code>、<code>srcset</code>、<code>poster</code>、<code>&lt;link href&gt;</code>、<code>&lt;object data&gt;</code>、SVG の <code>href</code> と <code>xlink:href</code>、CSS の <code>url()</code> と <code>@import</code>、<code>&lt;meta http-equiv="refresh"&gt;</code>、<code>&lt;iframe&gt;</code>、<code>&lt;base&gt;</code>、<code>&lt;form action&gt;</code> にある外部や別ファイルへの参照を不合格にし、場所を示す。<code>data:</code> と、ページ内の <code>#...</code> は許す。スクリプト（<code>&lt;script&gt;</code> と <code>on*</code> 属性）も不合格にする。画面案は見るだけのもので、クラウドとの見た目の差と外部通信の原因になるため。</li>
+<li data-src="u36"><code>start &lt;topic&gt;</code>: サーバーを前面で動かす。起動したら <code>{"url": "http://127.0.0.1:&lt;port&gt;/", "topic": ..., "directory": ...}</code> を1行の JSON で標準出力に出し、すぐに flush する。同じ topic のサーバーが応答していれば、新しく起動せずにその URL を出して終わる。テスト用に <code>--idle-seconds</code>（既定 1800）を持つ。</li>
+<li data-src="u37"><code>stop &lt;topic&gt;</code>: そのサーバーを止める。動いていなければ、その旨を示して 0 で終わる。</li>
+</ul>
+</li>
+</ul>
+
+<h3 id="サーバーの条件">サーバーの条件</h3>
+<ul>
+<li data-src="u38">サーバーの条件は次のとおりとする。
+<ul>
+<li data-src="u39"><code>http.server</code> の <code>ThreadingHTTPServer</code> を <code>("127.0.0.1", 0)</code> で待ち受け、OS に空きポートを選ばせる。</li>
+<li data-src="u40"><code>Host</code> が <code>127.0.0.1:&lt;port&gt;</code> か <code>localhost:&lt;port&gt;</code> でない要求は 403 にする。外部のサイトが名前解決を使って読み取るのを防ぐため。</li>
+<li data-src="u41">応答するのは、<code>/</code>（枠のページ）、<code>/mockup</code>（最新の画面案）、<code>/version</code>（最新の画面案を識別する値と、画面案の有無）と、停止用の要求だけにする。ほかはすべて 404 とし、ファイル一覧を出さない。URL からファイルのパスを作らない。</li>
+<li data-src="u42">最新の画面案は、topic のディレクトリの直下にある <code>*.html</code> の通常ファイルのうち、更新時刻が最も新しいものとする。シンボリックリンクとサブディレクトリは対象にしない。識別する値には、ファイル名、更新時刻、大きさを使う。画面案がまだなければ、待っていることを枠のページに示す。</li>
+<li data-src="u43"><code>/</code> は <code>/mockup</code> を <code>&lt;iframe sandbox&gt;</code> に表示し、1秒ごとに <code>/version</code> を調べて、値が変わったら枠の中だけを読み直す。サーバーが止まったら「表示を終了しました。会話に戻ってください」と示す。</li>
+<li data-src="u44"><code>/mockup</code> の応答には <code>Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox</code> を付ける。すべての応答に <code>Cache-Control: no-store</code> と <code>X-Content-Type-Options: nosniff</code> を付ける。</li>
+<li data-src="u45">「使った」とみなすのは、<code>/</code> か <code>/mockup</code> を開いたときと、新しい画面案が保存されたときだけとする。<code>/version</code> の自動の確認は数えない。数えると、ページを開いたままにしただけで自動停止しなくなるため。</li>
+<li data-src="u46">状態は topic のディレクトリの <code>server.json</code> に、ポートと無作為の合言葉を所有者だけが読める権限で記録する。停止は、合言葉を付けた要求で行い、プロセス番号では止めない。番号が別のプロセスに使い回されることがあるため。終了時に、自分が書いた <code>server.json</code> だけを消す。古い <code>server.json</code> が残っていて応答がなければ、消して新しく起動する。</li>
+</ul>
+</li>
+</ul>
+
+<h3 id="バージョン">バージョン</h3>
+<p data-src="u47"><code>.claude-plugin/plugin.json</code> の <code>version</code> を <code>0.9.0</code> にする。<code>sdd-finish</code> で stacked PR を選ぶと、最初の PR のマージで <code>0.9.0</code> がリリースされるので、後の PR では版をさらに上げる必要がある。このことを完了の報告に書く。</p>
+
+<h3 data-src="u48" id="verification">Verification</h3>
+<table class="sdd-data-table">
+<caption>Task 1 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認と合否</th></tr></thead>
+<tbody>
+<tr data-src="u49"><th scope="row"><code>AC-07</code></th><td>起動中に別の画面案を保存し、<code>/version</code> の値が変わり、<code>/mockup</code> が新しい内容を返し、URL が変わらないことをテストする。枠のページに <code>/version</code> を調べて枠を読み直すスクリプトがあることも調べる。値が変わらないか古い内容が返れば不合格。実際のブラウザでの切り替えは Task 3 で確かめる。pytest の出力を残す。</td></tr>
+<tr data-src="u50"><th scope="row"><code>AC-08</code></th><td>テストで待ち受けアドレスが <code>127.0.0.1</code> であることを調べ、この環境のループバック以外の IPv4 アドレスへの同じポートの接続が拒否されることを確かめる。そのアドレスがなければ skip とし、報告に書く。異なる <code>Host</code> の要求が 403 になることも確かめる。接続できるか 403 以外なら不合格。</td></tr>
+<tr data-src="u51"><th scope="row"><code>AC-09</code></th><td><code>/server.json</code>、<code>/../../README.md</code>、<code>%2e%2e</code> を使ったパス、同じディレクトリの HTML 以外のファイル、リポジトリ内のファイルを指す <code>*.html</code> のシンボリックリンクを試し、中身がどの応答にも含まれないことをテストする。目印の文字列が1つでも返れば不合格。パスを正規化しない <code>http.client</code> で要求する。</td></tr>
+<tr data-src="u52"><th scope="row"><code>AC-10</code></th><td>2つの topic を同時に起動し、異なるポートで両方が応答することと、<code>start</code> にポートの指定がないことをテストする。</td></tr>
+<tr data-src="u53"><th scope="row"><code>AC-11</code></th><td><code>--idle-seconds</code> を短くし、使わなければプロセスが終わること、<code>/version</code> だけを繰り返しても終わること、<code>/mockup</code> を開くか新しい画面案を保存すると延びることをテストする。<code>stop</code> でプロセスが終わり <code>server.json</code> が消えること、既定値が 1800 秒であることも確かめる。1つでも違えば不合格。設計の終了時に <code>stop</code> を呼ぶ手順は Task 2 で確かめる。</td></tr>
+<tr data-src="u54"><th scope="row"><code>AC-12</code></th><td><code>scripts/sddlib/design_mockup.py</code> の import を <code>ast</code> で集め、<code>sys.stdlib_module_names</code> と <code>sddlib</code> 以外がないことをテストする。<code>python3 -S scripts/design-mockup --help</code> が終了コード 0 で終わることも確かめる。</td></tr>
+<tr data-src="u55"><th scope="row"><code>AC-13</code></th><td><code>check</code> について、完結した HTML が合格し、上に挙げた参照の種類とスクリプトを1つずつ含む HTML がそれぞれ不合格になることをパラメーター化したテストで確かめる。<code>/mockup</code> の応答に上の Content-Security-Policy があることも調べる。</td></tr>
+<tr data-src="u56"><th scope="row"><code>AC-14</code></th><td>新しい一時リポジトリで <code>.sdd/</code> を除外せずに <code>prepare</code> を実行し、画面案を置いて <code>git add -A</code> をした後も、<code>git ls-files</code> に <code>.sdd/mockups/</code> のファイルが1つもないことをテストする。</td></tr>
+</tbody>
+</table>
+<p data-src="u57">最後に <code>python3 -m pytest -q tests/test_design_mockup.py</code> と <code>python3 scripts/plugin-version --base origin/main</code> を実行し、出力を報告に残す。サーバーのテストは、失敗時も起動したプロセスを必ず止める。</p>
+</section>
+
+<section>
+<h2 data-src="u58" id="task-2-use-mockups-in-the-design-interview">Task 2: Use mockups in the design interview</h2>
+<p data-src="u59"><strong>Spec and dependencies:</strong> 設計書の「面談での流れ」「見せ方」「保存と終了」「エラーの扱い」。Task 1 の <code>scripts/design-mockup</code> のサブコマンドを使う。</p>
+<p data-src="u60"><strong>Deliverable:</strong> <code>skills/sdd-design/references/design-mockups.md</code>、<code>skills/sdd-design/SKILL.md</code>、<code>skills/sdd-design/references/interview-practice.md</code>、<code>tests/test_design_mockup_skill.py</code>、<code>README.md</code>。</p>
+
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 360 642" width="360" height="642">
+<title id="sdd-flow1-title">面談で画面案を使う流れ</title>
+<desc id="sdd-flow1-desc">使うかを1回聞く → 文章で進める (断られた); 使うかを1回聞く → 画面案を作り check (承諾); 画面案を作り check → PC かクラウドで表示; PC かクラウドで表示 → 会話での回答を待つ (表示できた); PC かクラウドで表示 → 理由を伝え、文章で続けるか聞く (表示できない); 会話での回答を待つ → 選ばれた案を保存 (案が選ばれた); 選ばれた案を保存 → 設計の終了時に stop</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M153.3 50 V116 H88 V134" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M206.7 50 V86 H272 V134" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M272 198 V212 H180 V230" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M206.7 294 V330 H272 V378" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M153.3 294 V360 H88 V378" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M272 442 V478 H180 V496" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 538 V570" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u62"><rect class="sdd-node-shape" x="100" y="8" width="160" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="29">使うかを1回聞く</tspan></text></g>
+<g data-src="u62"><rect class="sdd-node-shape" x="8" y="134" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="166">文章で進める</tspan></text></g>
+<g data-src="u64"><rect class="sdd-node-shape" x="192" y="134" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="272" y="155">画面案を</tspan><tspan x="272" y="177">作り check</tspan></text></g>
+<g data-src="u65 u66"><rect class="sdd-node-shape" x="100" y="230" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="251">PC か</tspan><tspan x="180" y="273">クラウドで表示</tspan></text></g>
+<g data-src="u68"><rect class="sdd-node-shape" x="8" y="378" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="399">理由を伝え、</tspan><tspan x="88" y="421">文章で続けるか聞く</tspan></text></g>
+<g data-src="u67"><rect class="sdd-node-shape" x="192" y="378" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="272" y="410">会話での回答を待つ</tspan></text></g>
+<g data-src="u69"><rect class="sdd-node-shape" x="100" y="496" width="160" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="517">選ばれた案を保存</tspan></text></g>
+<g data-src="u70"><rect class="sdd-node-shape" x="100" y="570" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="591">設計の</tspan><tspan x="180" y="613">終了時に stop</tspan></text></g>
+<g data-src="u62 u64"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="239.3" y="71">承諾</tspan></text></g>
+<g data-src="u62"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="115.3" y="101">断られた</tspan></text></g>
+<g data-src="u65 u66 u67"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="252.7" y="315">表示できた</tspan></text></g>
+<g data-src="u65 u66 u68"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="99.3" y="345">表示できない</tspan></text></g>
+<g data-src="u67 u69"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="218" y="463">案が選ばれた</tspan></text></g>
+</svg>
+</figure>
+
+<h3 id="手順の参照ファイル">手順の参照ファイル</h3>
+<ul>
+<li data-src="u61"><code>design-mockups.md</code> は次の節を、この見出しで置く。
+<ul>
+<li data-src="u62"><code>## Offer once</code>: 見た目を決める質問が初めて出たときに、使うかを1つの質問として聞き、答えを待つ。画面案を作る時間と使用量がかかることを伝える。会話かその要約に、この設計ですでに聞いた記録があれば聞き直さない。断られたら、その設計では画面案を作らず文章で進める。人が後から自分で頼んだときは使う。</li>
+<li data-src="u63"><code>## Which questions</code>: 見た目を決める質問（配置、画面の構成、見た目の比較）でだけ使う。画面を持つ機能の話でも、保存期間や権限のような見た目に関係しない質問は、承諾後も文章で聞く。</li>
+<li data-src="u64"><code>## Author the mockup</code>: <code>prepare</code> で得た場所に、案を A、B のように名付けて1つの HTML に並べる。外部参照とスクリプトを使わない。見せる前に <code>check</code> を通す。製品のコードを変えない。</li>
+<li data-src="u65"><code>## Show it on the same computer</code>: <code>start</code> をバックグラウンドで実行し、出力の URL を会話に書く。直しは同じ場所に保存し、同じ URL で見てもらう。自動停止した後は <code>start</code> し直し、新しい URL を伝える。</li>
+<li data-src="u66"><code>## Show it in a cloud session</code>: <code>CLAUDE_CODE_REMOTE</code> が <code>true</code> ならクラウドとして扱う。同じファイルを、ホストのファイル表示機能（Claude Code では <code>SendUserFile</code> の <code>display: "render"</code>）で見せる。サーバーを起動せず、<code>localhost</code> や <code>127.0.0.1</code> の URL を示さない。直したら表示し直す。</li>
+<li data-src="u67"><code>## Wait for the answer</code>: 各案の違いを会話でも短く説明し、会話での回答を待つ。表示したこと、ページが開かれたこと、返事がないことを合意として扱わない。</li>
+<li data-src="u68"><code>## When it cannot be shown</code>: サーバーの起動失敗、人が URL を開けないという報告、表示機能がないか失敗した場合に、理由を伝え、文章で続けるかを聞いて待つ。黙って文章に切り替えない。</li>
+<li data-src="u69"><code>## Keep the chosen mockup</code>: 選ばれた案だけの HTML を作り、<code>check</code> を通して <code>docs/sdd/mockups/&lt;spec-stem&gt;.html</code> に保存する。画面が複数なら <code>&lt;spec-stem&gt;-&lt;screen&gt;.html</code> とする。設計書から相対リンクで参照し、設計書と一緒にコミットする。設計書を作らない小さな変更では、<code>docs/sdd/mockups/&lt;topic&gt;.html</code> に保存し、承認後の実装と一緒にコミットする。比較用の HTML と選ばれなかった案は <code>docs/</code> に写さない。設計書の保存の承認より前に <code>docs/sdd/mockups/</code> に書かない。</li>
+<li data-src="u70"><code>## Finish</code>: 設計が終わるとき、途中でやめるときも含めて <code>stop</code> を実行する。</li>
+</ul>
+</li>
+</ul>
+
+<h3 id="既存ファイルの変更">既存ファイルの変更</h3>
+<p data-src="u71"><code>skills/sdd-design/SKILL.md</code> の <code>## Interview</code> に、見た目を決める最初の質問の前にこの参照を読むという1文と、<code>## Endings</code> に、表示を使った設計ではこの参照の <code>Keep the chosen mockup</code> と <code>Finish</code> に従うという1文を足す。現在15,988字なので、意味を変えずに重複した言い回しを短くして収める。規則を削って収めない。短くした箇所は、前後の文を報告に並べる。</p>
+<p data-src="u72"><code>interview-practice.md</code> の <code>## Ungrillable and stop conditions</code> は、見た目の質問を spike か後の作業に回すと書いている。承諾された設計では、その前に画面案で決めると直し、上の指示と矛盾しないようにする。</p>
+<p data-src="u73"><code>README.md</code> に「Design Mockups」の節を足し、始まり方、PC とクラウドの見せ方、残るファイル、自動停止を短く書く。</p>
+
+<h3 data-src="u74" id="verification-1">Verification</h3>
+<table class="sdd-data-table">
+<caption>Task 2 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認と合否</th></tr></thead>
+<tbody>
+<tr data-src="u75"><th scope="row"><code>AC-01</code></th><td><code>tests/test_design_mockup_skill.py</code> で、<code>SKILL.md</code> の <code>## Interview</code> に最初の見た目の質問の前に参照を読む指示があり、<code>## Offer once</code> に、初めて出たとき、1回だけ、答えを待つ、聞き直さないことがあるかを調べる。どれか1つを消した写しで不合格になることを確かめる。</td></tr>
+<tr data-src="u76"><th scope="row"><code>AC-02</code></th><td>同じテストで、断られたら画面案を作らず文章で進めることを調べ、その文を消した写しで不合格になることを確かめる。文章を読み、断った後に画面案を作る読み方がないことも確かめ、根拠の文を報告に引用する。</td></tr>
+<tr data-src="u77"><th scope="row"><code>AC-03</code></th><td>同じテストで、見た目に関係しない質問を承諾後も文章で聞くことと、その例を調べ、消した写しで不合格になることを確かめる。</td></tr>
+<tr data-src="u78"><th scope="row"><code>AC-05</code></th><td>同じテストで、<code>## Show it in a cloud session</code> に、ホストの表示機能を使うこと、サーバーを起動しないこと、<code>localhost</code> の URL を示さないことがあるかを調べ、1つずつ消した写しで不合格になることを確かめる。実際の表示は Task 3 で確かめる。</td></tr>
+<tr data-src="u79"><th scope="row"><code>AC-06</code></th><td>同じテストで、会話での回答を待つことと、表示や無回答を合意としないことを調べ、消した写しで不合格になることを確かめる。</td></tr>
+<tr data-src="u80"><th scope="row"><code>AC-11</code></th><td>同じテストで、<code>## Finish</code> が途中でやめる場合も含めて <code>stop</code> を指示し、<code>SKILL.md</code> の <code>## Endings</code> がこの節を参照することを調べる。どちらかを消した写しで不合格になることを確かめる。</td></tr>
+<tr data-src="u81"><th scope="row"><code>AC-13</code></th><td>同じテストで、見せる前と保存の前の両方に <code>check</code> を通す指示があることを調べ、片方を消した写しで不合格になることを確かめる。</td></tr>
+<tr data-src="u82"><th scope="row"><code>AC-14</code></th><td>同じテストで、選ばれた案だけを <code>docs/sdd/mockups/</code> に置くこと、設計書からのリンク、選ばれなかった案を写さないことを調べ、1つずつ消した写しで不合格になることを確かめる。加えて一時リポジトリで、<code>docs/sdd/mockups/x.html</code> へのリンクを持つ設計書と HTML の対が <code>html-docs check</code> で allow になり、<code>docs/sdd/mockups/x.html</code> だけの変更が HTML の対の検査で拒否されないことをテストする。</td></tr>
+<tr data-src="u83"><th scope="row"><code>AC-15</code></th><td>同じテストで、理由を伝えること、文章で続けるかを聞いて待つこと、黙って切り替えないことを調べ、1つずつ消した写しで不合格になることを確かめる。</td></tr>
+<tr data-src="u84"><th scope="row"><code>AC-16</code></th><td><code>python3 -m pytest -q tests/test_design_mockup_skill.py tests/test_skill_structure.py tests/test_vendored_skills.py tests/test_retro_skill.py</code> が通り、<code>wc -m skills/sdd-design/SKILL.md</code> が 16000 以下であることを確かめる。<code>git diff</code> で消えた規則がないことを1文ずつ確かめ、両方の結果を報告に残す。</td></tr>
+<tr data-src="u85"><th scope="row"><code>AC-17</code></th><td><code>git diff --exit-code origin/main -- docs/superpowers/specs/2026-08-28-sdd-framework-design.md</code> が終了コード 0 で終わることを確かめる。差分があれば不合格。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u86" id="task-3-confirm-the-real-browser-and-cloud-displays">Task 3: Confirm the real browser and cloud displays</h2>
+<p data-src="u87"><strong>Spec and dependencies:</strong> 設計書の「テスト」と「Examples」。Task 1 のコマンドと Task 2 の手順を使う。クラウドの確認には、クラウドのセッションと、見え方を答える人が必要である。</p>
+<p data-src="u88"><strong>Deliverable:</strong> <code>docs/evaluations/design-mockup-preview.md</code>。確かめた日、環境、手順、観察した結果を書く。人の名前、メールアドレス、セッションの URL は書かない。</p>
+<p data-src="u89"><code>design-mockups.md</code> の手順どおりに、ログイン画面の A案（1列）と B案（左右2列）を並べた画面案を作り、両方の確認で同じファイルを使う。画面案とスクリーンショットは Git に入れない。Playwright は導入済みのものを Node から使い、<code>playwright install</code> を実行しない。この確認用のスクリプトは、scratchpad に置いてコミットしない。</p>
+<p data-src="u90">クラウドの表示を人に見せたら、案が見えるか、見比べられるかを聞いて待つ。人が見えないと答えたら、原因を調べて Task 1 か Task 2 の成果物を直し、もう一度見せる。人の回答が得られるまで、この Task を完了にしない。スクリーンショットや自分の判断で、人の確認に代えない。</p>
+<p data-src="u91">最後に <code>CLAUDE.md</code> のとおり、テストを4つに分けて全件実行し、4つすべての結果を確かめる。</p>
+
+<h3 data-src="u92" id="verification-2">Verification</h3>
+<table class="sdd-data-table">
+<caption>Task 3 の受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">確認と合否</th></tr></thead>
+<tbody>
+<tr data-src="u93"><th scope="row"><code>AC-04</code></th><td><code>start</code> が示した URL を Chromium で開き、枠の中に A案と B案の文字が見えることを確かめ、スクリーンショットを目で見る。空白、エラー、案の欠けがあれば不合格。URL の形、観察した文字、結果を記録に残す。</td></tr>
+<tr data-src="u94"><th scope="row"><code>AC-05</code></th><td>クラウドのセッションで同じファイルをアプリ内に表示し、人から、2つの案が見えて見比べられたという回答を得る。回答がないか、見えないという回答なら不合格。使った表示機能、ファイルの SHA-256、人の回答の要旨を記録に残す。</td></tr>
+<tr data-src="u95"><th scope="row"><code>AC-07</code></th><td>Chromium でページを開いたまま、直した画面案を保存する。ページの操作も再読み込みもせずに、5秒以内に枠の中が新しい内容に変わり、URL が同じであることを確かめる。変わらなければ不合格。前後の文字とかかった時間を記録に残す。</td></tr>
+<tr data-src="u96"><th scope="row"><code>AC-13</code></th><td>Chromium で画面案を開いている間の要求をすべて集め、<code>http://127.0.0.1:&lt;port&gt;/</code> 以外への要求が0件であることを確かめる。1件でもあれば不合格。要求先の一覧を記録に残す。</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+</div>
+</body>
+</html>
