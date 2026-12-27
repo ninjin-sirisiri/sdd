@@ -13,7 +13,7 @@ import sys
 import tarfile
 import tempfile
 
-from . import eval_cost, eval_modes
+from . import eval_compaction, eval_cost, eval_modes
 
 
 MIN_VERSION = (2, 1, 269)
@@ -72,6 +72,12 @@ def _parser() -> argparse.ArgumentParser:
         "--execution-mode", choices=eval_modes.MODES,
         help="compare who implements plan Tasks: run the execution-mode cases on a "
         "patched pack copy, main model opus and subagents sonnet",
+    )
+    run.add_argument(
+        "--force-compaction", type=eval_compaction.percent, metavar="PERCENT",
+        help="trial of resuming after compaction: compact at this percentage of a "
+        f"{eval_compaction.WINDOW_TOKENS} token window; needs --execution-mode current and "
+        f"--case-name {eval_compaction.CASE}",
     )
     run.add_argument("--keep-temp", action="store_true")
     run.add_argument("--dry-run", action="store_true")
@@ -312,6 +318,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
     if output.exists():
         raise ValueError(f"result label already exists: {args.label}")
     mode = args.execution_mode
+    if args.force_compaction is not None:
+        eval_compaction.require_trial(mode, args.case_name)
     if mode is None:
         case_names = _case_names(root, args)
         listed = case_names
@@ -364,7 +372,9 @@ def _run(root: Path, args: argparse.Namespace) -> int:
             _copy_pack(root, copy, revision, args.working_tree, case_names)
         else:
             snapshot = Path(tempfile.mkdtemp(prefix="sdd-eval-modes-")).resolve()
-            mode_run = eval_modes.prepare(root, mode, listed, snapshot)
+            mode_run = eval_modes.prepare(
+                root, mode, listed, snapshot, args.force_compaction
+            )
             _copy_pack(root, copy, revision, args.working_tree, evals=mode_run.cases_dir)
             eval_modes.apply_to_copy(mode_run, copy, revision)
         if args.auto_html:
@@ -372,6 +382,8 @@ def _run(root: Path, args: argparse.Namespace) -> int:
         environment = _eval_env()
         if mode_run:
             environment = eval_modes.environment(environment)
+        if args.force_compaction is not None:
+            environment = eval_compaction.environment(environment, args.force_compaction)
         mode_fields = mode_run.meta_fields() if mode_run else {}
         if args.auto_html:
             # A hook inside the eval finds `claude` on PATH only.

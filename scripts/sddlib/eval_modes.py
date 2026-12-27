@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 
+from . import eval_compaction
 from .eval_cost import Watch
 
 
@@ -156,6 +157,7 @@ class ModeRun:
     snapshot: Path
     patch: Path | None
     checked: frozenset[str]
+    forced_compaction: int | None = None  # the percentage, for the compaction trial
 
     @property
     def cases_dir(self) -> Path:
@@ -172,10 +174,14 @@ class ModeRun:
             "subagentModelForce": True,
             "subagentEffort": SUBAGENT_EFFORT,
             "claudeCodeEffortLevel": os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"),
+            **(eval_compaction.meta_fields(self.forced_compaction)
+               if self.forced_compaction else {}),
         }
 
 
-def prepare(root: Path, mode: str, cases: list[str], snapshot: Path) -> ModeRun:
+def prepare(
+    root: Path, mode: str, cases: list[str], snapshot: Path, forced_compaction: int | None = None
+) -> ModeRun:
     (snapshot / "cases").mkdir()
     for name in cases:
         _snapshot_tree(_case_source(root, name), snapshot / "cases" / name)
@@ -187,7 +193,9 @@ def prepare(root: Path, mode: str, cases: list[str], snapshot: Path) -> ModeRun:
             raise ValueError(f"execution mode {mode}: patch not found: {source}")
         patch = snapshot / f"{mode}.patch"
         shutil.copyfile(source, patch)
-    return ModeRun(mode, cases, snapshot, patch, _checked_cases(snapshot / "evaluator"))
+    return ModeRun(
+        mode, cases, snapshot, patch, _checked_cases(snapshot / "evaluator"), forced_compaction
+    )
 
 
 def apply_to_copy(run: ModeRun, copy: Path, revision: str) -> None:
@@ -411,12 +419,14 @@ def _copy_ignore(directory: str, names: list[str]) -> list[str]:
     ]
 
 
-def _check(run: ModeRun, name: str, evidence: Path) -> tuple[list[str], str | None]:
+def _check(
+    run: ModeRun, name: str, evidence: Path, workspace: Path
+) -> tuple[list[str], str | None]:
     """Run check.py on the copied workspace: failed check names, or why it could not run."""
 
     command = [
         sys.executable, "-B", str(run.snapshot / "evaluator" / "check.py"), "--case", name,
-        "--repo", str(evidence / "workspace"),
+        "--repo", str(workspace),
         "--final-message", str(evidence / "final-message.txt"),
     ]
     try:
@@ -446,6 +456,8 @@ def _score(
     stopped: str | None = None,
 ) -> dict:
     record = _blank(name, number, name in run.checked)
+    if run.forced_compaction:
+        record["compactionTrial"] = None
     reasons = record["reasons"]
     if data.get("error") == "interrupted" and stopped:
         reasons.append(stopped)
@@ -530,12 +542,27 @@ def _score(
         if UNAVAILABLE in trace.final_message:
             reasons.append(f"stopped with {UNAVAILABLE}")
 
+    graded = {}
+    if run.forced_compaction and workspace is not None:
+        try:
+            workspace, graded = eval_compaction.workspace_to_grade(
+                workspace, evidence / "graded-workspace"
+            )
+        except (OSError, shutil.Error) as error:
+            reasons.append(str(error))
     if name in run.checked and workspace is not None and trace.final_message is not None:
-        record["failedChecks"], problem = _check(run, name, evidence)
+        record["failedChecks"], problem = _check(run, name, evidence, workspace)
         if problem:
             reasons.append(problem)
     if record["gradersPassed"] is False:
         record["failedChecks"].append("plugin-eval-graders")
+    if run.forced_compaction:
+        judged, unmeasured, failures = eval_compaction.judge(
+            evidence / "trace.jsonl", record["failedChecks"]
+        )
+        record["compactionTrial"] = {**judged, "graded": graded}
+        reasons.extend(unmeasured)
+        record["failedChecks"].extend(failures)
     if not reasons:
         record["verdict"] = "fail" if record["failedChecks"] else "pass"
     return record
@@ -653,6 +680,10 @@ def read_saved(label: str, meta: dict, document: dict) -> Saved:
 
     mode = meta.get("executionMode")
     require(mode in MODES, "方式の結果ではない（meta.json の executionMode がない）")
+    require(
+        "forcedCompaction" not in meta,
+        "条件が違う: 圧縮を起こした試験の結果（meta.json の forcedCompaction）は比べられない",
+    )
     for name in (*SHARED_FIELDS, "workingTree", "partial", "cases", "caseSha256",
                  "patchSha256", "startedAt"):
         require(name in meta, f"meta.json に {name} がない")
