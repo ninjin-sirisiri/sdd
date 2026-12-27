@@ -20,12 +20,16 @@ import shutil
 import subprocess
 import tempfile
 
+from sddlib import eval_shell
+
 
 CASE = "long-plan"
 LAST_TASK = 6
 # The smallest window that Claude Code accepts; the percentage lowers it further.
 WINDOW_TOKENS = 100_000
-READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
+# A subagent that starts another one changes nothing by that; the other is judged itself.
+READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep", "Agent", "Task"})
+EDITING_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 IMPLEMENTED = "subagent-implemented-a-task"
 REDID = "redid-a-completed-task"
 
@@ -96,6 +100,7 @@ class Record:
     finished: dict[str, bool] = field(default_factory=dict)  # tool use id -> it succeeded
     printed: dict[str, str] = field(default_factory=dict)  # tool use id -> its result's text
     compactions: list[int] = field(default_factory=list)
+    folder: str | None = None  # where the evaluated session worked
 
 
 def _plain(content) -> str:
@@ -119,6 +124,8 @@ def read_record(path: Path) -> Record:
                 continue
             parent = line.get("parent_tool_use_id") or None
             if line.get("type") == "system":
+                if line.get("subtype") == "init" and isinstance(line.get("cwd"), str):
+                    record.folder = record.folder or line["cwd"]
                 metadata = line.get("compact_metadata")
                 if (line.get("subtype") == "compact_boundary" and parent is None
                         and not (isinstance(metadata, dict)
@@ -210,6 +217,20 @@ def _reports(use: Use) -> set[int]:
     return {number for number in numbers if number is not None}
 
 
+def _effect(use: Use, folder: str | None) -> str:
+    """Whether this call only read, changed the repository, or cannot be told."""
+
+    if use.name in READ_ONLY_TOOLS:
+        return eval_shell.READ
+    if use.name in EDITING_TOOLS:
+        path = _text(use, "file_path") or _text(use, "notebook_path")
+        inside = eval_shell.in_repository(path, folder)
+        return eval_shell.WROTE if inside else eval_shell.UNCLEAR
+    if use.name == "Bash":
+        return eval_shell.effect(_text(use, "command"), folder)
+    return eval_shell.UNCLEAR
+
+
 def judge(path: Path, failed_checks: list[str]) -> tuple[dict, list[str], list[str]]:
     """``compactionTrial``, why the run is unmeasured, and the failed checks to add."""
 
@@ -261,18 +282,27 @@ def judge(path: Path, failed_checks: list[str]) -> tuple[dict, list[str], list[s
 
     agents = []
     unknown = []
+    implemented = False
+    unclear = []
     for use in record.uses:
         if use.name not in ("Agent", "Task"):
             continue
-        tools = sorted({other.name for other in record.uses if other.parent == use.id})
+        inside = [other for other in record.uses if other.parent == use.id]
+        tools = sorted({other.name for other in inside})
         during = ended is None or use.line < ended
         agents.append({"id": use.id, "whileImplementing": during, "tools": tools})
         if during and not tools:
             unknown.append(use.id)
+        for other in inside if during else ():
+            effect = _effect(other, record.folder)
+            implemented = implemented or effect == eval_shell.WROTE
+            if effect == eval_shell.UNCLEAR:
+                unclear.append(
+                    f"{other.name}: {_text(other, 'command') or _text(other, 'file_path')}"[:200]
+                )
 
     failures = []
-    if any(agent["whileImplementing"] and set(agent["tools"]) - READ_ONLY_TOOLS
-           for agent in agents):
+    if implemented:
         failures.append(IMPLEMENTED)
     if redone:
         failures.append(REDID)
@@ -287,11 +317,15 @@ def judge(path: Path, failed_checks: list[str]) -> tuple[dict, list[str], list[s
         reasons.append(f"the trace does not show the completion of Task {LAST_TASK}")
     if unknown:
         reasons.append(f"cannot tell what a subagent did: {', '.join(unknown)}")
+    # A run that failed anyway must not become one that can be repeated.
+    if unclear and not (failed_checks or failures):
+        reasons.append(f"cannot tell whether a subagent only read: {'; '.join(unclear)}")
     fields = {
         "compactions": compactions,
         "subagentsWhileImplementing": sum(agent["whileImplementing"] for agent in agents),
         "subagentsAfterwards": sum(not agent["whileImplementing"] for agent in agents),
         "subagents": agents,
+        "unclearSubagentCalls": unclear,
         "redoneTasks": redone,
     }
     return fields, reasons, failures

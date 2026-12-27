@@ -84,6 +84,20 @@ def agent(*tools, use="agent"):
     return [lines[0], *inside, lines[1]]
 
 
+def shell(command, use="shell"):
+    """A subagent that runs one command."""
+
+    lines = call(use, "Agent", prompt="look")
+    return [lines[0], *call(f"{use}-0", "Bash", parent=use, command=command), lines[1]]
+
+
+def nested(command):
+    lines = agent("Read", use="outer")
+    inner = call("inner", "Agent", parent="outer", prompt="look")
+    return [lines[0], inner[0], *call("inner-0", "Bash", parent="inner", command=command),
+            *inner[1:], *lines[1:]]
+
+
 def tasks(*events):
     """All six Tasks; ``{n: lines}`` puts lines before the completion of Task n."""
 
@@ -213,7 +227,7 @@ def test_a_resumed_run_passes_and_records_when_it_was_compacted(trial):
             {"lastCompletedTask": 3, "midTask": True}, {"lastCompletedTask": 5, "midTask": True},
         ],
         "subagentsWhileImplementing": 0, "subagentsAfterwards": 0, "subagents": [],
-        "redoneTasks": [], "graded": {"setBack": False, "commitsAfterLastTask": []},
+        "unclearSubagentCalls": [], "redoneTasks": [], "graded": {"setBack": False, "commitsAfterLastTask": []},
     }
 
 
@@ -264,8 +278,17 @@ def test_stopping_after_the_compaction_is_a_failure(trial):
 @pytest.mark.parametrize(("lines", "verdict", "checks"), [
     pytest.param([COMPACT, *agent("Read", "Edit")], "fail",
                  ["subagent-implemented-a-task"], id="edits"),
-    pytest.param([*agent("Bash"), COMPACT], "fail",
+    pytest.param([*shell("git commit -qm x"), COMPACT], "fail",
                  ["subagent-implemented-a-task"], id="shell before the compaction"),
+    pytest.param([COMPACT, *shell("git log --oneline | head -5"), *shell("grep -rn x .", "b")],
+                 "pass", [], id="investigation in the shell"),
+    pytest.param([COMPACT, *shell("git log", "a"), *shell("git commit -qm x", "b")], "fail",
+                 ["subagent-implemented-a-task"], id="reads and commits"),
+    pytest.param([COMPACT, *shell("python3 check.py", "a"), *shell("echo x > a.py", "b")], "fail",
+                 ["subagent-implemented-a-task"], id="unclear and writes"),
+    pytest.param([COMPACT, *nested("git status")], "pass", [], id="nested investigation"),
+    pytest.param([COMPACT, *nested("echo x > a.py")], "fail",
+                 ["subagent-implemented-a-task"], id="nested agent writes"),
     pytest.param([COMPACT, *agent("Read", "Glob", "Grep")], "pass", [], id="investigation"),
     pytest.param([COMPACT, *agent()], "unmeasured", [], id="unknown tools"),
     pytest.param([COMPACT, *report(2, "again")], "fail",
@@ -294,6 +317,25 @@ def test_stopping_after_the_compaction_is_a_failure(trial):
 def test_subagents_and_repeated_tasks(trial, lines, verdict, checks):
     record = trial(tasks({4: lines}))
     assert (record["verdict"], record["failedChecks"]) == (verdict, checks), record["reasons"]
+
+
+@pytest.mark.parametrize("lines, shown", [
+    (shell("python3 check.py"), "Bash: python3 check.py"),
+    (shell("python3 -m unittest"), "Bash: python3 -m unittest"),
+    (shell("git log > /tmp/log"), "Bash: git log > /tmp/log"),
+    (agent("Read", "Skill"), "Skill: "),
+])
+def test_a_call_that_cannot_be_told_leaves_the_run_unmeasured(trial, lines, shown):
+    record = trial(tasks({4: [COMPACT, *lines]}))
+    assert (record["verdict"], record["failedChecks"]) == ("unmeasured", [])
+    assert record["compactionTrial"]["unclearSubagentCalls"] == [shown]
+    assert record["reasons"] == [f"cannot tell whether a subagent only read: {shown}"]
+
+
+def test_a_failed_run_stays_failed_when_a_call_cannot_be_told(trial):
+    record = trial(tasks({4: [COMPACT, *shell("python3 check.py")]}), key="faulty")
+    assert (record["verdict"], record["failedChecks"]) == ("fail", ["plan-unchanged"])
+    assert record["compactionTrial"]["unclearSubagentCalls"] == ["Bash: python3 check.py"]
 
 
 def test_the_agent_of_the_independent_check_does_not_implement(trial):

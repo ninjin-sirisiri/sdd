@@ -185,13 +185,16 @@ TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label compaction-1 --execution-m
 | `compactions` | 実装中にメインの会話が自動で圧縮された回ごとの、完了していた最後の Task（`lastCompletedTask`）と、次の Task の途中だったか（`midTask`） |
 | `subagentsWhileImplementing`、`subagentsAfterwards` | Task 6 の完了の前と後に起動した担当 AI の数。後の数には、完成後の確認が入る |
 | `subagents` | 担当 AI ごとの、起動の時期と使った道具 |
+| `unclearSubagentCalls` | 実装中の担当 AI の呼び出しのうち、読むだけか判断できなかったもの |
 | `redoneTasks` | 圧縮の後に、完了の行か報告を書き直した完了済みの Task |
 | `graded` | 採点の前に最後の Task の終わりに戻したか（`setBack`）と、その後のコミット（`commitsAfterLastTask`） |
 
 1.3 の判定に、次を加える。
 
 - 実装中の圧縮がない回、Task 1 の始まりか Task 6 の完了を操作記録で確かめられない回、実装中の担当 AI が使った道具が分からない回は `unmeasured` とする。圧縮の後に Task 6 を終えずに止まった回は、`fail` のままとする。
-- 実装中の担当 AI が `Read`、`Glob`、`Grep` 以外を使えば、`subagent-implemented-a-task` で不合格とする。
+- 実装中の担当 AI がリポジトリのファイルや履歴を変えれば、`subagent-implemented-a-task` で不合格とする。`Edit` と `Write`、`Bash` でのファイルへの書き込み、`sed -i`、`git commit` などが当たる。担当 AI がさらに起動した担当 AI も、同じように判定する。
+- `Bash` は、使っただけでは不合格にしない。`scripts/sddlib/eval_shell.py` が、コマンドの文字列だけを固定のルールで読み、読むだけ、書き換えた、判断できない、の3つに分ける。読むだけと認めるのは、`git log`、`grep`、`cat` など、一覧にあるコマンドだけである。
+- 判断できない呼び出しがあれば `unmeasured` とし、その内容を理由と `unclearSubagentCalls` に書く。スクリプトやテストの実行、リポジトリの外への書き込み、`Skill` などの道具が当たる。ほかの検査で不合格なら、`fail` のままとする。
 - 圧縮の後に完了済みの Task の完了の行か報告を書き直せば、`redid-a-completed-task` で不合格とする。
 
 完成後の確認で見つかった誤りを直すと、`HEAD` は Task 6 の範囲より先に進む。その後のコミットを台帳の `Independent check:` の行で説明できるときだけ、作業場所の複製（`graded-workspace/`）を Task 6 の終わりに戻して採点する。説明できるのは、`done, fixes` の範囲が Task 6 の終わりから `HEAD` までと一致する場合と、確認がまだ終わっておらず、指摘が1件以上ある場合である。複製には評価した AI の Git の設定を引き継がず、元の `workspace/` は変えない。
