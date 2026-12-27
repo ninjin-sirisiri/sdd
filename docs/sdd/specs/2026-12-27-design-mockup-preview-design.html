@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:fda35cb9a86177f6147adeb9cbde944084c97c9f5c2caf7a8b936ccc3fdfbae4">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>設計中の画面案の表示</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="spec">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="spec">
+<p class="document-kind">設計仕様</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#背景">背景</a><ol><li><a href="#置き換える範囲">置き換える範囲</a></li></ol></li>
+<li><a href="#目的と対象外">目的と対象外</a></li>
+<li><a href="#面談での流れ">面談での流れ</a></li>
+<li><a href="#構成要素">構成要素</a></li>
+<li><a href="#見せ方">見せ方</a><ol><li><a href="#pc">PC</a></li><li><a href="#クラウド">クラウド</a></li></ol></li>
+<li><a href="#保存と終了">保存と終了</a></li>
+<li><a href="#エラーの扱い">エラーの扱い</a></li>
+<li><a href="#テスト">テスト</a></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#agent-decisions">Agent decisions</a></li>
+<li><a href="#未決事項">未決事項</a></li>
+<li><a href="#acceptance-criteria">Acceptance Criteria</a></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="設計中の画面案の表示">設計中の画面案の表示</h1>
+<section class="sdd-summary">
+<ul>
+<li data-src="u4">設計の面談で見た目の選択を尋ねるとき、AI が HTML の画面案を作って見せ、人は会話で答える。PC ではローカルサーバーの URL をブラウザで開き、クラウドでは Claude アプリ内に表示する。</li>
+<li data-src="u22 u23 u24">画面案を使うかは、見た目を決める質問が初めて出たときに1回だけ聞く。承諾されたら見た目の質問で画面案を見せ、断られたら文章で進める。</li>
+<li data-src="u27">画面案を見せただけでは合意としない。文章での説明や、人が開けない URL の提示で、表示を済ませたことにしない。</li>
+<li data-src="u48">画面案を見せられないときは、理由を伝え、文章で続けるかを人に聞く。黙って切り替えない。</li>
+<li data-src="u44 u45">選ばれた画面案だけを <code>docs/sdd/mockups/</code> に保存してコミットし、選ばれなかった案は Git に入れない。</li>
+</ul>
+</section>
+<div class="metadata">
+<p data-src="u2"><strong>Classification:</strong> architectural</p>
+<p data-src="u3"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+</div>
+<p data-src="u5">この設計書の言葉は次のとおりとする。</p>
+<ul>
+<li class="term-entry" data-src="u6">「画面案」は、設計中に見た目の選択肢を見せるための HTML を指す。製品のコードではない。</li>
+<li class="term-entry" data-src="u7">「PC」は、Claude Code と人のブラウザが同じコンピューターで動いている状態を指す。</li>
+<li class="term-entry" data-src="u8">「クラウド」は、Claude Code が離れた環境で動き、その環境の <code>localhost</code> を人のブラウザから開けない状態を指す。</li>
+</ul>
+<section>
+<h2 data-src="u9" id="背景">背景</h2>
+<ul>
+<li data-src="u10"><code>sdd-design</code> の面談は文章だけで進む。画面の配置のような選択は、文章では比べにくい。</li>
+<li data-src="u11"><a href="../../superpowers/specs/2026-08-28-sdd-framework-design.md">最初の設計書</a>は、この種の機能（Visual companion）を対象外にしていた。</li>
+<li data-src="u12">この checkout では設計履歴の自動記録が有効でない。面談の回答は、会話をもとに照合した。</li>
+</ul>
+<h3 data-src="u13" id="置き換える範囲">置き換える範囲</h3>
+<p data-src="u14">最初の設計書の Non-goals のうち、Visual companion を対象外とする部分だけを、この設計書で置き換える。同じ行の wayfinder とマルチセッションの decision map を含め、ほかの内容は変えない。古い設計書のファイルは変更しない。</p>
+</section>
+<section>
+<h2 data-src="u15" id="目的と対象外">目的と対象外</h2>
+<ul>
+<li data-src="u16">目的: <code>sdd-design</code> での設計中に、見た目に関わる選択を、画面案を見て決められるようにする。</li>
+<li data-src="u17">目的: PC とクラウドの両方で使えるようにする。</li>
+<li data-src="u18">対象外: 実装後のアプリの起動や確認。</li>
+<li data-src="u19">対象外: 画面上のクリックによる選択。</li>
+<li data-src="u20">対象外: 画面案のインターネットへの公開。</li>
+</ul>
+</section>
+<section>
+<h2 data-src="u21" id="面談での流れ">面談での流れ</h2>
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 384 482" width="384" height="482">
+<title id="sdd-flow1-title">面談で画面案を使う流れ</title>
+<desc id="sdd-flow1-desc">初めての見た目の質問で、使うかを1回聞く → 画面案を見せ、違いを短く説明 (承諾); 初めての見た目の質問で、使うかを1回聞く → 画面案を作らず文章で進める (断る); 画面案を見せ、違いを短く説明 → 会話での回答を待つ; 会話での回答を待つ → 直した画面案を見せる (直しの依頼); 直した画面案を見せる → 会話での回答を待つ</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M230.7 94 V130 H296 V178" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M177.3 94 V160 H112 V178" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M296 242 V256 H230.7 V282" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M204 324 V378" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M204 442 V456 H8 V264 H177.3 V282" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u22"><rect class="sdd-node-shape" x="124" y="8" width="160" height="86" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="204" y="29">初めての見た</tspan><tspan x="204" y="51">目の質問で、</tspan><tspan x="204" y="73">使うかを1回聞く</tspan></text></g>
+<g data-src="u24"><rect class="sdd-node-shape" x="32" y="178" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="112" y="199">画面案を作らず</tspan><tspan x="112" y="221">文章で進める</tspan></text></g>
+<g data-src="u23 u25"><rect class="sdd-node-shape" x="216" y="178" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="296" y="199">画面案を見せ、</tspan><tspan x="296" y="221">違いを短く説明</tspan></text></g>
+<g data-src="u25 u27"><rect class="sdd-node-shape" x="124" y="282" width="160" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="204" y="303">会話での回答を待つ</tspan></text></g>
+<g data-src="u26"><rect class="sdd-node-shape" x="124" y="378" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="204" y="399">直した</tspan><tspan x="204" y="421">画面案を見せる</tspan></text></g>
+<g data-src="u22 u23 u25"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="263.3" y="115">承諾</tspan></text></g>
+<g data-src="u22 u24"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="144.7" y="145">断る</tspan></text></g>
+<g data-src="u25 u26 u27"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="250" y="345">直しの依頼</tspan></text></g>
+</svg>
+</figure>
+<ul>
+<li data-src="u22">見た目を決める質問が初めて出たときに、画面案を使うかを1回だけ聞く。</li>
+<li data-src="u23">承諾されたら、その設計の間、見た目を決める質問で画面案を見せる。見た目に関係しない質問は、承諾後も文章で聞く。</li>
+<li data-src="u24">断られたら、その設計では画面案を作らず、文章で進める。</li>
+<li data-src="u25">画面案を見せるときは、各案の違いを会話でも短く説明し、会話での回答を待つ。</li>
+<li data-src="u26">直しを頼まれたら、直した画面案を見せる。PC では同じ URL に表示する。</li>
+</ul>
+<p data-src="u27">画面案を見せただけでは合意としない。文章での説明や、人が開けない URL の提示で、画面案の表示を済ませたことにしない。</p>
+</section>
+<section>
+<h2 data-src="u28" id="構成要素">構成要素</h2>
+<table class="sdd-data-table">
+<caption>構成要素と役割</caption>
+<thead><tr data-src="u29"><th scope="col">要素</th><th scope="col">役割</th></tr></thead>
+<tbody>
+<tr data-src="u30"><th scope="row"><code>skills/sdd-design/SKILL.md</code></th><td>画面案を使うか聞く条件と、詳しい手順への参照だけを持つ</td></tr>
+<tr data-src="u31"><th scope="row"><code>skills/sdd-design/references/</code> の新しい手順</th><td>画面案の作り方、PC とクラウドの見せ方、失敗時の対応、保存と終了の手順を持つ</td></tr>
+<tr data-src="u32"><th scope="row"><code>scripts/</code> の新しい実行ファイル</th><td>ローカルサーバーを起動し、URL を示し、停止する。実装は <code>scripts/sddlib/</code> に置く</td></tr>
+<tr data-src="u33"><th scope="row"><code>.sdd/</code> の下の画面案の置き場</th><td>検討中の画面案を置く。Git の対象外</td></tr>
+<tr data-src="u34"><th scope="row"><code>docs/sdd/mockups/</code></th><td>選ばれた画面案を置く。Git で管理する</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2 data-src="u35" id="見せ方">見せ方</h2>
+<h3 data-src="u36" id="pc">PC</h3>
+<ul>
+<li data-src="u37">AI が検討中の画面案を <code>.sdd/</code> の下に保存する。</li>
+<li data-src="u38">サーバーを起動し、URL を会話で示す。</li>
+<li data-src="u39">サーバーは最新の画面案を表示する。新しい案が保存されると、開いているページが自動で切り替わる。</li>
+</ul>
+<p data-src="u40">サーバーは同じ PC からの接続だけを受け付け、画面案以外のファイルを返さない。</p>
+<h3 data-src="u41" id="クラウド">クラウド</h3>
+<p data-src="u42">AI が同じ画面案のファイルを、Claude アプリ内にファイルを表示する機能で見せる。サーバーは起動せず、<code>localhost</code> の URL も示さない。</p>
+</section>
+<section>
+<h2 data-src="u43" id="保存と終了">保存と終了</h2>
+<ul>
+<li data-src="u44">選ばれた画面案だけを <code>docs/sdd/mockups/</code> に保存し、設計書と一緒にコミットする。設計書には、その画面案へのリンクを書く。</li>
+<li data-src="u45">選ばれなかった画面案は Git に入れない。</li>
+<li data-src="u46">設計の終了時にサーバーを止める。</li>
+</ul>
+</section>
+<section>
+<h2 data-src="u47" id="エラーの扱い">エラーの扱い</h2>
+<p data-src="u48">サーバーを起動できない、URL を開けない、アプリ内に表示できないなど、画面案を見せられないときは、理由を伝え、文章で続けるかを人に聞く。黙って文章に切り替えない。</p>
+</section>
+<section>
+<h2 data-src="u49" id="テスト">テスト</h2>
+<ul>
+<li data-src="u50">サーバーの起動、表示、自動の切り替え、停止、外部からの接続の拒否、画面案以外のファイルの拒否を、自動テストで確かめる。</li>
+<li data-src="u51">PC 向けの表示は、実際のブラウザで開いて確かめる。</li>
+<li data-src="u52">クラウド向けの表示は、クラウドのセッションで人が見え方を確かめる。</li>
+<li data-src="u53">skill の文面は、既存の構造テストで確かめる。</li>
+</ul>
+</section>
+<section>
+<h2 data-src="u54" id="examples">Examples</h2>
+<ul>
+<li data-src="u55">PC: 「A案は1列、B案は左右2列です」という説明と URL が届く。ブラウザで見比べて「B案。ボタンは上に」と答えると、直した案が同じ URL に出る。</li>
+<li data-src="u56">クラウド: 同じ A案と B案が Claude アプリ内に表示され、同じように会話で答える。</li>
+<li data-src="u57">断った場合: 画面案は作られず、文章で2案の説明を受ける。</li>
+<li data-src="u58">見た目に関係しない質問: 「データを何日残すか」などは、承諾後も文章で聞かれる。</li>
+<li data-src="u59">表示に失敗した場合: 理由が伝えられ、文章で続けるかを聞かれる。</li>
+<li data-src="u60">数日後の実装: 設計書のリンクから、選んだ B案を開ける。</li>
+</ul>
+</section>
+<section class="decision-article">
+<h2 data-src="u61" id="agent-decisions">Agent decisions</h2>
+<table class="sdd-data-table">
+<caption>決定と理由</caption>
+<thead><tr><th scope="col">決定</th><th scope="col">理由</th></tr></thead>
+<tbody>
+<tr data-src="u62"><td>サーバーは Python の標準機能だけで作る。</td><td>この pack に追加のインストールを増やさないため。</td></tr>
+<tr data-src="u63"><td>接続は同じ PC からだけ受け付け、画面案以外のファイルは見せない。</td><td>作業中のファイルを他人に見せないため。</td></tr>
+<tr data-src="u64"><td>空いているポートを自動で選ぶ。</td><td>開発中のアプリとぶつからないようにするため。</td></tr>
+<tr data-src="u65"><td>新しい案を出すと、開いているページが自動で切り替わる。</td><td>毎回 URL を開き直さずに済むため。</td></tr>
+<tr data-src="u66"><td>設計の終了時にサーバーを止め、止め忘れても30分使わなければ自動で止まる。</td><td>サーバーを動かしたままにしないため。</td></tr>
+<tr data-src="u67"><td>画面案は1つの HTML で完結させ、外部の画像や部品を読み込まない。</td><td>PC とクラウドで同じ見た目にし、外部への通信をなくすため。</td></tr>
+<tr data-src="u68"><td>検討中の案は <code>.sdd/</code>、選んだ案は <code>docs/sdd/mockups/</code> に置く。</td><td><code>docs/sdd/specs/</code> の HTML は設計書の対として検査されるため。</td></tr>
+<tr data-src="u69"><td>詳しい手順は <code>sdd-design</code> の別ファイルに書く。</td><td><code>SKILL.md</code> が上限16,000字のうち15,988字を使っているため。</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2 data-src="u70" id="未決事項">未決事項</h2>
+<p class="sdd-open" data-src="u71">なし。</p>
+</section>
+<section>
+<h2 data-src="u72" id="acceptance-criteria">Acceptance Criteria</h2>
+<table class="sdd-data-table">
+<caption>受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">条件</th></tr></thead>
+<tbody>
+<tr data-src="u73"><th scope="row"><code>AC-01</code></th><td>見た目を決める質問が初めて出たときに、画面案を使うかを1回だけ聞く。同じ設計の中で聞き直さない。</td></tr>
+<tr data-src="u74"><th scope="row"><code>AC-02</code></th><td>断られた設計では画面案を作らず、文章で進める。</td></tr>
+<tr data-src="u75"><th scope="row"><code>AC-03</code></th><td>承諾後も、見た目に関係しない質問は文章で聞く。</td></tr>
+<tr data-src="u76"><th scope="row"><code>AC-04</code></th><td>PC では、起動したサーバーの URL をブラウザで開くと画面案が表示される。</td></tr>
+<tr data-src="u77"><th scope="row"><code>AC-05</code></th><td>クラウドでは、同じ画面案が Claude アプリ内に表示される。文章での説明や <code>localhost</code> の URL の提示で代えない。クラウドのセッションで人が見え方を確かめた記録を残す。</td></tr>
+<tr data-src="u78"><th scope="row"><code>AC-06</code></th><td>画面案を見せた後、会話での回答を待つ。表示しただけで合意として扱わない。</td></tr>
+<tr data-src="u79"><th scope="row"><code>AC-07</code></th><td>新しい画面案を保存すると、PC で開いているページが同じ URL のまま自動で切り替わる。</td></tr>
+<tr data-src="u80"><th scope="row"><code>AC-08</code></th><td>サーバーは同じ PC 以外からの接続を受け付けない。</td></tr>
+<tr data-src="u81"><th scope="row"><code>AC-09</code></th><td>サーバーは画面案以外のファイルを返さない。</td></tr>
+<tr data-src="u82"><th scope="row"><code>AC-10</code></th><td>サーバーは空いているポートを自動で選ぶ。</td></tr>
+<tr data-src="u83"><th scope="row"><code>AC-11</code></th><td>サーバーは設計の終了時に止まり、30分使われなければ自動で止まる。</td></tr>
+<tr data-src="u84"><th scope="row"><code>AC-12</code></th><td>サーバーは Python の標準ライブラリだけで動く。</td></tr>
+<tr data-src="u85"><th scope="row"><code>AC-13</code></th><td>画面案は1つの HTML で完結し、外部の画像や部品を読み込まない。</td></tr>
+<tr data-src="u86"><th scope="row"><code>AC-14</code></th><td>選ばれた画面案だけを <code>docs/sdd/mockups/</code> に保存し、設計書からリンクする。選ばれなかった画面案は Git に入れない。</td></tr>
+<tr data-src="u87"><th scope="row"><code>AC-15</code></th><td>画面案を見せられないときは、理由を伝え、文章で続けるかを人に聞く。</td></tr>
+<tr data-src="u88"><th scope="row"><code>AC-16</code></th><td><code>skills/sdd-design/SKILL.md</code> は16,000字以内に収まり、既存の構造テストに合格する。</td></tr>
+<tr data-src="u89"><th scope="row"><code>AC-17</code></th><td>最初の設計書のファイルを変更しない。</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+</div>
+</body>
+</html>
