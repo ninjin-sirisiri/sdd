@@ -78,6 +78,7 @@ BEFORE claiming any status or expressing satisfaction:
 | Regression test works | Evidence the test fails when the bug is present | Test passes once |
 | Agent completed | Report with the evidence fields and a diff matching the target | Agent reports "success" |
 | Requirements met | Line-by-line checklist | Tests passing |
+| The human can see it (a file, page, or image you sent) | The human says so. Until then, say only that you sent it and how to open it | A tool result such as "delivered", "sent", or "opened" |
 
 ## Red Flags - STOP
 

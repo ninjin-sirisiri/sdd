@@ -825,3 +825,32 @@ def test_origin_note_names_the_source_and_the_reviewed_version(path, heading):
     text = (ROOT / path).read_text(encoding="utf-8")
     note = section(text, heading) if heading else text
     assert "6.3.0" in note and "7.1.0" in note
+
+
+# verification-before-completion
+
+# docs/evaluations/failure-retrospectives.md: a "delivered" result was reported as shown.
+SEEN_BY_THE_HUMAN = {
+    "claim": "The human can see it",
+    "evidence": "The human says so.",
+    "without an answer": "Until then, say only that you sent it and how to open it",
+    "not sufficient": 'A tool result such as "delivered", "sent", or "opened"',
+}
+
+
+def missing_from_seen_row(skill: str) -> list[str]:
+    failures = section(skill, "## Common Failures")
+    rows = [line for line in failures.splitlines() if line.startswith("| The human can see")]
+    cells = [cell.strip() for cell in rows[0].strip("|").split("|")] if len(rows) == 1 else [""] * 3
+    places = {"claim": 0, "evidence": 1, "without an answer": 1, "not sufficient": 2}
+    return [name for name, text in SEEN_BY_THE_HUMAN.items() if text not in cells[places[name]]]
+
+
+def test_a_delivered_file_is_not_evidence_that_the_human_sees_it():
+    assert missing_from_seen_row(read_skill("verification-before-completion")) == []
+
+
+@pytest.mark.parametrize("name, text", SEEN_BY_THE_HUMAN.items())
+def test_losing_part_of_the_seen_rule_is_detected(name, text):
+    skill = read_skill("verification-before-completion")
+    assert name in missing_from_seen_row(skill.replace(text, ""))
