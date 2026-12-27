@@ -529,6 +529,19 @@ After stacked PRs exist, GitHub review fixes use `sdd-review-fix` (existing `sdd
 | sdd-review-fix | GitHub review on an open stacked PR after finish option 4 |
 | sdd-retro | A failure of the agent or this pack: offered at the end of a plan on Claude Code, or whenever you ask |
 
+### Design mockups
+
+During `sdd-design`, you can choose between looks by seeing them instead of reading about them.
+
+- **How it starts.** At the first question about how something looks, the agent asks once whether to show mockups. If you decline, that design continues in text. Other questions stay in text either way.
+- **On your own computer.** The agent starts a small local server and gives you a URL to open. A revised mockup appears on the open page by itself. Only this computer can connect, and the server returns nothing but the mockup.
+- **In a cloud session.** Your browser cannot reach a server there, so the agent sends the same HTML file to the Claude app. If it does not open by itself, press the file in the conversation.
+- **How you choose.** Answer in the conversation. Mockups are for viewing only: they contain no script and load nothing from other files or sites.
+- **What stays.** Only the chosen mockup is committed, in `docs/sdd/mockups/`, with a link from the spec. Drafts stay in `.sdd/mockups/`, outside Git.
+- **When it stops.** The agent stops the server when the design ends. If it is left running, it stops after 30 minutes without a page view or a new mockup; an open page alone does not count.
+
+The command is `scripts/design-mockup` (`prepare`, `check`, `start`, `stop`).
+
 ### Learning from failures
 
 `sdd-retro` turns a failure of the agent or of this pack into an eval case, an automatic check, or a skill fix. Ordinary bugs in your product are not its subject.

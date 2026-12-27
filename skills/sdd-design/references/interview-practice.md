@@ -41,8 +41,10 @@ to yourself:
 ## Ungrillable and stop conditions
 
 Some questions cannot be settled by talking (how something should look or feel).
-Classify that remainder as a spike, or leave it to frontend design or to
-implementation when it is reversible and local.
+For how something looks, first follow `<pack-root>/skills/sdd-design/references/design-mockups.md`:
+if the human accepted mockups, settle it with a mockup. Classify what still
+remains as a spike, or leave it to frontend design or to implementation when it
+is reversible and local.
 
 ## Wrap-up
 
