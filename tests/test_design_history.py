@@ -62,7 +62,7 @@ def register_payload(
         "formID": form,
         "case": case,
         "title": "設計の確認",
-        "source": "opencode.form.created",
+        "source": "claude.question.asked",
         "questions": questions
         if questions is not None
         else [
@@ -108,7 +108,7 @@ def reply_payload(
         "case": case,
         "answers": answers if answers is not None else {"checkout-cancel.q1": "取り消せる", "checkout-cancel.q2": "監査ログのみ"},
         "recordMissing": record_missing,
-        "source": "opencode.form.replied",
+        "source": "claude.question.replied",
         "delivery": "event",
     }
 
@@ -225,7 +225,7 @@ def test_cancel_does_not_overwrite_an_earlier_answer(tmp_path: Path) -> None:
             "sessionID": "ses_live",
             "formID": "frm_live",
             "case": "checkout-cancel",
-            "source": "opencode.form.cancelled",
+            "source": "claude.question.cancelled",
         }
     )
     result = dh.search(checkout=repo)
@@ -451,7 +451,7 @@ def test_cli_search_returns_json_with_question_options_and_answer(tmp_path: Path
     assert payload["status"] == "ok"
     pair = payload["results"][0]
     assert pair["case"] == "checkout-cancel"
-    assert pair["source"] == "opencode.form.created"
+    assert pair["source"] == "claude.question.asked"
     assert pair["question"]["questionID"] == "checkout-cancel.q1"
     assert [option["label"] for option in pair["question"]["options"]] == ["取り消せる", "取り消せない"]
     assert pair["answers"][0]["value"] == "取り消せる"

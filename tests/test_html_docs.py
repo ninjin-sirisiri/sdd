@@ -642,40 +642,17 @@ def isolated_claude_settings(tmp_path_factory: pytest.TempPathFactory, monkeypat
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config")))
 
 
-def test_doctor_reports_three_registration_states_without_writing(tmp_path: Path) -> None:
+def test_doctor_reports_a_missing_registration(tmp_path: Path) -> None:
     process = run_cli(tmp_path, "doctor")
 
     assert process.returncode == 1
     checked = result(process)
     assert checked["decision"] == "deny"
-    assert [item["host"] for item in checked["registrations"]] == [  # type: ignore[index]
-        "cursor",
-        "claude",
-        "opencode",
-    ]
+    assert [item["host"] for item in checked["registrations"]] == ["claude"]  # type: ignore[index]
     assert {item["status"] for item in checked["registrations"]} == {"missing"}  # type: ignore[index]
 
 
-def test_doctor_accepts_compatible_explicit_registration_files(tmp_path: Path) -> None:
-    cursor_adapter = tmp_path / "adapters/cursor/html_docs_hook.py"
-    cursor_adapter.parent.mkdir(parents=True)
-    cursor_adapter.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
-    cursor_adapter.chmod(0o755)
-    cursor = tmp_path / ".cursor/hooks.json"
-    cursor.parent.mkdir()
-    cursor.write_text(
-        json.dumps(
-            {
-                "failClosed": True,
-                "hooks": {
-                        "preToolUse": [{"command": "adapters/cursor/html_docs_hook.py"}],
-                        "afterFileEdit": [{"command": "adapters/cursor/html_docs_hook.py"}],
-                        "stop": [{"command": "adapters/cursor/html_docs_hook.py"}],
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
+def test_doctor_accepts_a_compatible_explicit_registration_file(tmp_path: Path) -> None:
     claude = tmp_path / ".claude/hooks.json"
     claude.parent.mkdir()
     claude_adapter = tmp_path / "adapters/claude/html_docs_hook.py"
@@ -691,14 +668,6 @@ def test_doctor_accepts_compatible_explicit_registration_files(tmp_path: Path) -
         ),
         encoding="utf-8",
     )
-    opencode = tmp_path / ".opencode/plugins/html_docs_plugin.ts"
-    opencode.parent.mkdir(parents=True)
-    opencode.write_text(
-        "export const htmlDocs = true;\n"
-        "const before = 'tool.execute.before';\n"
-        "const edited = 'file.edited';\n",
-        encoding="utf-8",
-    )
 
     process = run_cli(tmp_path, "doctor")
 
@@ -706,39 +675,28 @@ def test_doctor_accepts_compatible_explicit_registration_files(tmp_path: Path) -
     checked = result(process)
     assert checked["decision"] == "allow"
     assert {item["status"] for item in checked["registrations"]} == {"enabled"}  # type: ignore[index]
-def test_doctor_rejects_cursor_commands_outside_required_hooks(tmp_path: Path) -> None:
-    cursor_adapter = tmp_path / "adapters/cursor/html_docs_hook.py"
-    cursor_adapter.parent.mkdir(parents=True)
-    cursor_adapter.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
-    cursor_adapter.chmod(0o755)
-    cursor = tmp_path / ".cursor/hooks.json"
-    cursor.parent.mkdir()
-    cursor.write_text(
+
+
+def test_doctor_rejects_commands_outside_required_hooks(tmp_path: Path) -> None:
+    adapter = tmp_path / "adapters/claude/html_docs_hook.py"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+    adapter.chmod(0o755)
+    registration = tmp_path / ".claude/hooks.json"
+    registration.parent.mkdir()
+    registration.write_text(
         json.dumps(
             {
-                "failClosed": True,
-                "hooks": {
-                    "preToolUse": [],
-                    "afterFileEdit": [],
-                    "stop": [],
-                },
-                "notes": "adapters/cursor/html_docs_hook.py "
-                "adapters/cursor/html_docs_hook.py "
-                "adapters/cursor/html_docs_hook.py",
+                "hooks": {"PreToolUse": [], "PostToolUse": []},
+                "notes": "adapters/claude/html_docs_hook.py",
             }
         ),
         encoding="utf-8",
     )
 
-    process = run_cli(tmp_path, "doctor")
+    checked = result(run_cli(tmp_path, "doctor"))
 
-    checked = result(process)
-    cursor_status = next(
-        item["status"]
-        for item in checked["registrations"]  # type: ignore[index]
-        if item["host"] == "cursor"  # type: ignore[index]
-    )
-    assert cursor_status == "incompatible"
+    assert [item["status"] for item in checked["registrations"]] == ["incompatible"]  # type: ignore[index]
 
 
 def test_host_api_command_returns_versioned_capabilities(tmp_path: Path) -> None:

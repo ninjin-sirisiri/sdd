@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-MANIFESTS = (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json")
+MANIFEST = ".claude-plugin/plugin.json"
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 # skill が実行時に読むテンプレートなので、変えたらバージョンを上げる
@@ -36,20 +36,15 @@ def version_of(text: str, label: str) -> str:
 
 
 def current_version() -> str:
-    versions = {}
-    for path in MANIFESTS:
-        try:
-            versions[path] = version_of(Path(path).read_text(encoding="utf-8"), path)
-        except OSError as error:
-            raise VersionError(f"{path}: ファイルを読めません") from error
-    if len(set(versions.values())) != 1:
-        found = ", ".join(f"{path}={version}" for path, version in versions.items())
-        raise VersionError(f"バージョンが一致していません: {found}")
-    return versions[MANIFESTS[0]]
+    try:
+        text = Path(MANIFEST).read_text(encoding="utf-8")
+    except OSError as error:
+        raise VersionError(f"{MANIFEST}: ファイルを読めません") from error
+    return version_of(text, MANIFEST)
 
 
 def base_version(base: str) -> str:
-    label = f"{base}:{MANIFESTS[0]}"
+    label = f"{base}:{MANIFEST}"
     result = subprocess.run(["git", "show", label], capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
         raise VersionError(f"{label}: 比較元を読めません: {result.stderr.strip()}")
@@ -88,7 +83,7 @@ def main() -> int:
             if parse(version) <= parse(base) and (changed := pack_changes(args.base)):
                 raise VersionError(
                     f"バージョンが上がっていません（比較元 {base}、現在 {version}）。"
-                    f"{' と '.join(MANIFESTS)} の version を上げてください。"
+                    f"{MANIFEST} の version を上げてください。"
                     f"ドキュメント以外の変更: {', '.join(changed)}"
                 )
     except VersionError as error:

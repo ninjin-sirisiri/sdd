@@ -10,7 +10,6 @@ import pytest
 PACK = Path(__file__).resolve().parents[1]
 STATE = PACK / "scripts/sdd-plan-check-state"
 CHECK = PACK / "scripts/sdd-plan-check"
-ENTRY = ".opencode/plugins/sdd-plan-check/index.ts"
 SPEC = "docs/sdd/specs/old spec.md"
 PLAN = "docs/sdd/plans/trial.md"
 LEGACY = b"# Previously approved\r\n"
@@ -74,6 +73,7 @@ def test_explicit_legacy_hash_shared_but_not_cloned_and_survives_disable(repo):
     digest = sha256(LEGACY).hexdigest()
     assert "SHA-256 does not match" in state(repo, "register-legacy", SPEC, "--confirm-sha256", "0" * 64, code=2)
     state(linked, "register-legacy", SPEC, "--confirm-sha256", digest)
+    assert json.loads(state(repo, "status", "--json"))["legacySpecs"] == {SPEC: digest}
     state(repo, "select", "enable")
     state(linked, "select", "disable")
     for checkout in (repo, linked):
@@ -90,88 +90,20 @@ def test_explicit_legacy_hash_shared_but_not_cloned_and_survives_disable(repo):
     staged(linked, 1, "missing **Acceptance contract:**")
 
 
-def test_prepare_existing_and_later_worktrees_preserves_git_and_other_plugins(repo):
+def test_selection_is_shared_by_worktrees_but_not_by_other_repositories(repo):
     linked = repo.parent / "linked space"
-    later = repo.parent / "later"
     git(repo, "worktree", "add", "-q", "--detach", str(linked))
-    hook = write(repo, ".git/custom-hooks/pre-commit", b"#!/bin/sh\nexit 0\n")
-    hook.chmod(0o755)
-    git(repo, "config", "core.hooksPath", str(hook.parent))
-    config = repo / ".git/config"
-    other = write(linked, ".opencode/plugins/other/index.ts", b"// unrelated\n")
-    ignore = repo / ".git/info/exclude"
-    ignore.write_bytes(b"# existing exclude without newline")
-    before = config.read_bytes(), sha256(hook.read_bytes()).hexdigest()
     assert "unselected" in state(repo, "status")
     assert "pending" in state(linked, "select", "enable")
+    assert json.loads(state(repo, "status", "--json"))["selection"] is True
     for checkout in (repo, linked):
-        assert (checkout / ENTRY).is_file()
-        assert "pending" in state(checkout, "status")
-        git(checkout, "add", "-A")
-        assert ENTRY not in git(checkout, "ls-files")
-    assert git(repo, "diff", "--cached") == ""
-    git(linked, "reset", "--quiet", "HEAD", "--", str(other.relative_to(linked)))
-    assert git(linked, "diff", "--cached") == ""
-    first = ignore.read_bytes(), (linked / ENTRY).stat().st_ino
-    assert first[0].startswith(b"# existing exclude without newline\n")
-    state(repo, "select", "enable")
-    git(repo, "worktree", "add", "-q", "--detach", str(later))
-    assert "missing" in state(later, "status")
-    assert not (later / ENTRY).exists()
-    state(later, "prepare")
-    assert (later / ENTRY).is_file()
-    local = json.loads(state(later, "status", "--json"))
-    assert local["selection"] is True and local["status"] == "pending" and local["prepared"] is True
-    assert first == (ignore.read_bytes(), (linked / ENTRY).stat().st_ino)
-    assert other.read_bytes() == b"// unrelated\n"
+        assert git(checkout, "status", "--porcelain") == ""
     state(repo, "select", "disable")
-    assert "disabled" in state(linked, "status")
-    assert before == (config.read_bytes(), sha256(hook.read_bytes()).hexdigest())
-    assert git(repo, "config", "core.hooksPath").strip() == str(hook.parent)
+    assert "explicitly disabled" in state(linked, "status")
     unrelated = repo.parent / "unrelated"
     unrelated.mkdir()
     git(unrelated, "init", "-q")
-    assert "unselected" in state(unrelated, "prepare")
-    assert not (unrelated / ENTRY).exists()
-
-
-def test_collisions_do_not_overwrite_and_safe_worktrees_are_still_prepared(repo):
-    linked = repo.parent / "linked"
-    git(repo, "worktree", "add", "-q", "--detach", str(linked))
-    collision = write(linked, ENTRY, b"// existing plugin\n")
-    config = write(linked, "opencode.json", b"{}")
-    assert "collision" in state(repo, "select", "enable", code=1)
-    assert (repo / ENTRY).is_file()
-    assert "collision" in state(linked, "status")
-    assert "collision" in state(linked, "prepare", code=1)
-    assert collision.read_bytes() == b"// existing plugin\n" and config.read_bytes() == b"{}"
-
-
-@pytest.mark.parametrize("conflict", ["tracked", "negation", "symlink", "exclude symlink", "package", "direct plugin"])
-def test_refuses_unsafe_local_preparation(repo, conflict):
-    if conflict == "tracked":
-        write(repo, ENTRY, b"// tracked")
-        git(repo, "add", ENTRY)
-    elif conflict == "negation":
-        write(repo, ".gitignore", ("!/" + ENTRY + "\n").encode())
-    elif conflict == "symlink":
-        (repo / ".opencode").symlink_to(repo.parent, target_is_directory=True)
-    elif conflict == "exclude symlink":
-        outside = write(repo.parent, "outside", b"unchanged")
-        (repo / ".git/info/exclude").unlink(missing_ok=True)
-        (repo / ".git/info/exclude").symlink_to(outside)
-    elif conflict == "package":
-        write(repo, str(Path(ENTRY).parent / "package.json"), b"{}")
-    else:
-        write(repo, ".opencode/plugins/sdd-plan-check.ts", b"// preexisting plugin\n")
-    assert "pending" in state(repo, "select", "enable", code=1)
-    assert "pending" in state(repo, "status")
-    if conflict == "tracked":
-        assert (repo / ENTRY).read_bytes() == b"// tracked"
-    else:
-        assert not (repo / ENTRY).exists()
-    if conflict == "exclude symlink":
-        assert outside.read_bytes() == b"unchanged"
+    assert "unselected" in state(unrelated, "status")
 
 
 def test_corrupt_state_is_not_overwritten_and_only_blocks_selected_staged_checks(repo):
@@ -208,4 +140,5 @@ def test_locked_mutation_is_non_destructive(repo):
     lock = repo / ".git/sdd-plan-check.json.lock"
     lock.mkdir()
     assert "locked" in state(repo, "select", "enable", code=2)
-    assert lock.is_dir() and not (repo / ENTRY).exists()
+    assert lock.is_dir()
+    assert not (repo / ".git/sdd-plan-check.json").exists()

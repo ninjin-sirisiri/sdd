@@ -1,6 +1,6 @@
 # sdd
 
-Skill pack for spec-driven development on Cursor, Claude Code, and OpenCode.
+Skill pack for spec-driven development on Claude Code.
 
 Markdown remains the source of truth. A Target document has an HTML companion beside it. Install this repository as a whole pack; do not copy a single `SKILL.md`.
 
@@ -100,96 +100,38 @@ merged an older copy of the example, add its two `html_worker_hook.py` entries:
 `Edit|Write|MultiEdit` with `asyncRewake: true` and `timeout: 900` (do not set
 `async`). `html-docs doctor` does not check these two.
 
-### Cursor
-
-Install this repo as a local plugin, then reload:
-
-```bash
-mkdir -p ~/.cursor/plugins/local
-ln -sfn "$(pwd)" ~/.cursor/plugins/local/sdd
-```
-
-Then Command Palette -> **Developer: Reload Window**. Invoke `/sdd-design` (and `/sdd-goal`, `/sdd-review-fix`, `/sdd-retro`). Cursor does not prefix the plugin name. If the skill is missing after reload, confirm `~/.cursor/plugins/local/sdd/.cursor-plugin/plugin.json` exists.
-
-Enable the Cursor Agent edit hook explicitly with `adapters/cursor/hooks.json.example`. It registers `preToolUse`, `afterFileEdit`, and `stop` with `failClosed: true` and the project-root-relative `adapters/cursor/html_docs_hook.py` command.
-
-### OpenCode
-
-OpenCode V2 does not load a V1 plugin (a function that returns a hook object) as a
-server plugin. Register the V2 wrapper `adapters/opencode/html_docs_v2_plugin.ts`,
-which exposes the same policy through `tool.hook("execute.before")` and
-`filesystem.changed`, and keeps the V1 module as the single policy translator.
-A V2 module must default-export `{ id, setup }`.
-
-```bash
-mkdir -p .opencode/plugins/html_docs
-cat > .opencode/plugins/html_docs/index.ts <<'EOF'
-export { default } from "<pack-root>/adapters/opencode/html_docs_v2_plugin.ts"
-EOF
-```
-
-Keep the wrapper's relative access to the pack's `scripts/html-docs` entrypoint
-intact. A copy of the V1 module, or a `.ts` path listed directly in the `plugins`
-array, silently enforces nothing.
-
-The built-in OpenCode `write` tool has no `bootstrap_paths` argument. For a missing or metadata-less Target companion, the plugin invokes the bounded `bootstrap` check internally before the write, so no host-specific argument is required.
-
-`html-docs doctor` still reports the V1 registration path for setup diagnosis. HTML host registrations are opt-in and are not installed automatically. The examples live under `adapters/`; copy or link the required adapter and registration into the consuming repository without changing the paths expected by `html-docs doctor`. The separate plan check below prepares its own registration after you opt in.
-
 ## Plan Check
 
-At the start of `sdd-design` in OpenCode V2 or Claude Code, ask to **enable the
-plan check** or **disable the plan check** in the opening request, or answer the
-setup question before the interview. This is the only point at which the
-selection changes. Unselected is disabled.
+At the start of `sdd-design`, ask to **enable the plan check** or **disable the
+plan check** in the opening request, or answer the setup question before the
+interview. This is the only point at which the selection changes. Unselected is
+disabled.
 
-On OpenCode, enable prepares the current checkout and existing linked worktrees
-without manual plugin registration. SDD prepares later worktrees created
-through its isolation flow at creation, and Git-created worktrees at their first
-SDD startup. A direct edit before this preparation is not protected.
-
-On Claude Code, the plugin's hooks read the shared selection on each save, so
-linked worktrees need no preparation. SDD passes `--host claude-code` to
-`status`, `select`, and `prepare`, which writes no files into the checkout. An
-OpenCode session in the same repository prepares its own entry at its next SDD
-startup.
-
-The choice and any legacy registrations live in `sdd-plan-check.json` in the
-Git common directory and are shared across linked worktrees, not clones.
-The generated `.opencode/plugins/sdd-plan-check/index.ts` is checkout-local
-and excluded via Git's local `info/exclude`; don't force-add it. No global
-configuration, existing registration, or Git hook is overwritten.
-Disabling leaves the generated files in place but takes effect on the next
-target write, even in an already-loaded worktree.
+The plugin's hooks read the selection on each save, so nothing is written into
+the checkout. The choice and any legacy registrations live in
+`sdd-plan-check.json` in the Git common directory and are shared across linked
+worktrees, not clones. Disabling takes effect on the next target write, even in
+an already-loaded worktree.
 
 The statuses are **disabled**, **activation pending**, and **enabled**.
-From the consuming checkout, inspect or repair without changing the choice (add
-`--host claude-code` for Claude Code):
+From the consuming checkout, inspect the selection without changing it:
 
 ```bash
 python3 -B <pack-root>/scripts/sdd-plan-check-state status --json
-python3 -B <pack-root>/scripts/sdd-plan-check-state prepare
 ```
 
-The CLI reports local preparation, not live activation. Resolve any reported
-collision or ignore override without overwriting existing settings, then
-retry `prepare`. Only a live confirmation in that checkout and session proves
-the hook and validator:
-
-- OpenCode: a successful `sdd_plan_check_status` call. If the tool is missing or
-  fails, address its diagnostic and use `/reload` or reopen in the target
-  checkout.
-- Claude Code: the message the PreToolUse hook attaches to
-  `python3 -B <pack-root>/scripts/sdd-plan-check-state confirm`. The command's
-  own output is not a confirmation. Without the message, check that the plugin
-  is enabled, then run `/reload-plugins` or restart.
+The CLI reports the selection, not live activation. Only a live confirmation in
+that checkout and session proves the hook and validator: the message the
+PreToolUse hook attaches to
+`python3 -B <pack-root>/scripts/sdd-plan-check-state confirm`. The command's own
+output is not a confirmation. Without the message, check that the plugin is
+enabled, then run `/reload-plugins` or restart.
 
 Pending does not block design or spec saves, but `sdd-plan` does not save either
 file of an in-scope plan until confirmation. Once active it saves the Markdown
-with a guarded native tool (OpenCode `write` or `patch`, Claude Code `Write`);
-it does not bypass a refusal.
+with the guarded `Write` tool; it does not bypass a refusal.
 
-On Claude Code the hook checks `Write`, `Edit`, and `MultiEdit` before they
+The hook checks `Write`, `Edit`, and `MultiEdit` before they
 save. An `Edit` whose result it cannot reproduce exactly is refused with a
 request to use `Write`. Because you can change a proposed edit while approving
 it, the saved plan is checked once more and a failure is reported to Claude.
@@ -217,31 +159,28 @@ This reads plans and their referenced specs from the index, not unstaged
 edits. It exits `0` for a pass or skip (see the diagnostic), `1` for invalid
 documents, and `2` for an operational error. You can call it from CI or an
 existing Git hook; no Git hook is installed. The save guards cover only changed
-plan Markdown via OpenCode `write` or `patch` and Claude Code `Write`, `Edit`, or
-`MultiEdit`, not deletion-only edits, specs saved alone, shell writes, external
-editors, MCP or other tools, or other hosts. The check verifies structure and ID coverage, not the quality of verification,
+plan Markdown via Claude Code `Write`, `Edit`, or `MultiEdit`,
+not deletion-only edits, specs saved alone, shell writes, external editors, MCP or other tools, or other hosts. The check verifies structure and ID coverage, not the quality of verification,
 approval of the spec, or completion of a Task.
 
 ## Design History
 
 `sdd-design` can check a proposed spec against what the person actually answered
-in earlier design interviews in the same checkout. Recording is local, opt-in,
-and available on OpenCode V2 and Claude Code.
+in earlier design interviews in the same checkout. Recording is local and
+opt-in.
 
 ### What is recorded
 
-For a design question the plugin presented (OpenCode), or an `AskUserQuestion`
-call marked as a design question (Claude Code), it records the question text, its
-header, the options in presentation order, and the selected value or free-text
+For an `AskUserQuestion` call marked as a design question, it records the question
+text, its header, the options in presentation order, and the selected value or free-text
 answer. Answered, cancelled, unanswered, held, and corrected are distinct
 states; a correction is a new revision, and the original answer is never
-rewritten. Each pair keeps its source: `opencode.form.created`,
-`opencode.form.replied`, `opencode.form.cancelled`, `opencode.plugin`,
+rewritten. Each pair keeps its source:
 `claude.question.asked`, `claude.question.replied`, `claude.question.cancelled`,
 `claude.plugin`, or an explicit import marked `design-history.import`.
 
 It does not record attachments, credentials, tool output, session transcripts,
-or any form the plugin did not present, and it sends nothing to an external
+or any unmarked question, and it sends nothing to an external
 service. A pair containing a credential is not stored; only the omission is
 reported.
 
@@ -251,11 +190,11 @@ Git-ignored and untracked: the store refuses to create a database whose path is
 not ignored, and it refuses a tracked database or tracked sidecar.
 
 Git exclusion is not access control. Anyone who can read the checkout can read
-the database, so never put a secret in a design question. Cursor recording,
-other worktrees, machines, or repositories, team sharing, external semantic
+the database, so never put a secret in a design question. Other
+worktrees, machines, or repositories, team sharing, external semantic
 search, and full session capture are out of scope.
 
-### Enable it on Claude Code
+### Enable it
 
 Recording is opt-in per checkout. Verified on Claude Code `2.1.326`. With the
 pack installed, run this from the consuming checkout, with `.sdd/` Git-ignored:
@@ -284,86 +223,10 @@ with answers already filled in.
 
 Claude Code reports each recording, or why it did not happen, back to Claude.
 
-### Enable it on OpenCode
+### Recorder status
 
-Recording is opt-in per repository. Verified on OpenCode `v2.2.7`.
-
-1. Link, do not copy, `adapters/opencode/design_history_plugin.ts` into
-   `.opencode/plugins/` so the module keeps the pack's `scripts/design-history`
-   two directories above it:
-
-   ```bash
-   mkdir -p .opencode/plugins
-   ln -sfn "$SDD_PACK_ROOT/adapters/opencode/design_history_plugin.ts" \
-     .opencode/plugins/design_history_plugin.ts
-   ```
-
-   OpenCode auto-discovers direct `.ts` children of `.opencode/plugins/`, so no
-   config key is needed. A copied module resolves `../../scripts/design-history`
-   inside the consuming repository and cannot write history; it logs
-   `recording is not active` with the missing path. If a link is not usable,
-   copy the module and set `SDD_DESIGN_HISTORY_CLI` to the pack's executable.
-
-2. Allow the agent to use the host `question` tool:
-
-   ```json
-   {
-     "permission": { "question": "allow" }
-   }
-   ```
-
-   Without it the form is never shown, and the plugin reports a host refusal,
-   not a person declining to answer.
-
-3. The module default-exports `{ id, setup }`. A module that default-exports a
-   V1 `(input) => hooks` function, or exports only named bindings, fails to load
-   with `Plugin must export a default definition with an id and an effect or
-   setup function`, and records nothing.
-
-An explicit project entry uses the `plugins` array in `opencode.json`. Each entry
-must name a **directory**, not a file; a `.ts` file path is refused at load:
-
-```text
-WARN configured plugin path must be a directory
-  target=.opencode/plugins/design_history_plugin.ts
-```
-
-The directory is loaded through its `index.ts`. A `main` field does not replace
-`index.ts`. Whether a `package.json` is needed depends on where the directory
-is: inside `.opencode/plugins/` the host already treats it as local and a bare
-`index.ts` directory loads; elsewhere, including `.opencode/design_history/`,
-loading fails with `Could not read package.json` unless the directory has one.
-
-```json
-{
-  "plugins": [".opencode/design_history"],
-  "permission": { "question": "allow" }
-}
-```
-
-```bash
-# .opencode/design_history/package.json
-{ "name": "sdd-design-history", "version": "1.0.0", "type": "module", "main": "index.ts" }
-```
-
-```ts
-// .opencode/design_history/index.ts
-export { default } from "../../adapters/opencode/design_history_plugin.ts"
-```
-
-Auto-discovery under `.opencode/plugins/` needs no entry at all and is the
-simplest setup, so prefer it unless an explicit entry is required. The older
-`plugin` key also loads such a directory on this build, but `plugins` is the
-documented key; use one or the other, not both.
-
-Verify with `./scripts/design-history status`: `recorder.status` should be
-`active` after the host loads the plugin, and `git.ignored` must be `true`.
-`status` reports the store, the Git precheck, and the latest recorder state; it
-never writes.
-
-The plugin presents design questions through the registered `design_question`
-tool and writes with `python3 <pack-root>/scripts/design-history record`. Set
-`SDD_PYTHON` only when `python3` is not the interpreter to use.
+`./scripts/design-history status` reports the store, the Git precheck
+(`git.ignored` must be `true`), and the latest recorder state; it never writes.
 
 ### Search
 
@@ -423,17 +286,15 @@ standing as live pairs. They are not an approved specification.
 
 ### Recovery
 
-- `status: no-database` (exit 4): recording never ran here. On OpenCode, enable
-  the plugin and the `question` permission, then start a new session; on Claude
-  Code, enable recording for this checkout. Earlier
+- `status: no-database` (exit 4): recording never ran here. Enable
+  recording for this checkout. Earlier
   conversations are not captured retroactively; import a named log if one
   exists.
 - `status: recording-unavailable` (exit 5): the recorder stopped or failed.
   `./scripts/design-history status` reports the store, the Git precheck, and the
   latest recorder state. Fix the reported cause and re-ask in a new session.
-- Host refusal: the form was never shown. Allow `question` for the agent and
-  re-ask. This is not a cancelled answer.
-- Lost event or failed write: the plugin says the answer was not recorded. Do
+- Host refusal: the question was never shown. Allow `AskUserQuestion` and re-ask. This is not a cancelled answer.
+- Lost event or failed write: the hook says the answer was not recorded. Do
   not rely on that answer; re-ask.
 - Git refusal (exit 6): add `.sdd/` to `.gitignore`, untrack any committed
   database, and retry. `./scripts/design-history git-check` reports the
@@ -445,7 +306,7 @@ states how to recover. It does not back-fill the answer later.
 
 ## HTML Auto Authoring
 
-On Claude Code, a repository can have a separate Claude write the HTML companions, so that the main session edits only Markdown. It is off by default, and it changes nothing for Cursor or OpenCode.
+On Claude Code, a repository can have a separate Claude write the HTML companions, so that the main session edits only Markdown. It is off by default.
 
 Run these from the consuming repository:
 
@@ -479,7 +340,7 @@ These files contain text of your documents. They stay on your machine: Git ignor
 
 A `Write`, `Edit`, or `MultiEdit` of a Target Markdown file starts the creation. It waits 20 seconds first, so a series of edits is built once. In interactive and streaming sessions the main AI carries on meanwhile; in one-shot `claude -p` it waits in that edit until the HTML is finished. (The interactive screen was not measured; this comes from reading Claude Code's code.)
 
-Claude then confirms the page with `html-docs check --paths <name>.md <name>.html`. Run by Claude Code in an enabled repository, this waits for the page, or creates it if it is missing or out of date (after a shell edit, say). In a terminal, OpenCode, Cursor, or CI the same command only checks. `check --staged` and `check --base` never call a model. Claude's `Write`, `Edit`, and `MultiEdit` of a Target HTML file are refused.
+Claude then confirms the page with `html-docs check --paths <name>.md <name>.html`. Run by Claude Code in an enabled repository, this waits for the page, or creates it if it is missing or out of date (after a shell edit, say). In a terminal or CI the same command only checks. `check --staged` and `check --base` never call a model. Claude's `Write`, `Edit`, and `MultiEdit` of a Target HTML file are refused.
 
 The page uses the `authored-v1` contract: it may put the main points first, regroup and rephrase, and draw flow diagrams, but it has to cover every item of the source and keep code, numbers, IDs, and link targets as written. Existing pages are not rebuilt while they match their Markdown.
 
@@ -534,7 +395,7 @@ python3 "$SDD_PACK_ROOT/scripts/html-docs" prepare docs/sdd/specs/<name>.md
 
 ### Pre-save check
 
-On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with missing, malformed, or duplicated digest metadata. A validation denial lists every error, the current digest, the required heading ids, and the `prepare` command. Edits that leave an outdated digest pass, so update the digest last. A companion that is already current and valid still rejects HTML-only edits. Where [HTML auto authoring](#html-auto-authoring) is enabled, every such save of a Target HTML file is refused instead. OpenCode and Cursor have no pre-save check: there, save the current digest only with complete HTML.
+On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with missing, malformed, or duplicated digest metadata. A validation denial lists every error, the current digest, the required heading ids, and the `prepare` command. Edits that leave an outdated digest pass, so update the digest last. A companion that is already current and valid still rejects HTML-only edits. Where [HTML auto authoring](#html-auto-authoring) is enabled, every such save of a Target HTML file is refused instead.
 
 `html-docs edit-check` is the host-facing permission command; it accepts JSON on stdin and returns JSON with `decision`, `message`, `paths`, and expected digest fields. The common policy owns target resolution, digest, document, security, and freshness decisions; adapters only translate host events.
 
@@ -552,7 +413,7 @@ Pass only the requested existing Target Markdown paths. HTML bootstrap reports c
 
 ## Doctor
 
-Run this from the consuming repository after explicitly enabling Cursor, Claude Code, and OpenCode:
+Run this from the consuming repository after enabling the plugin or the project registration:
 
 ```bash
 python3 "$SDD_PACK_ROOT/scripts/html-docs" doctor
@@ -563,7 +424,7 @@ For Claude Code it reads `.claude/settings.local.json`,
 under `enabledPlugins` in the project or user settings. A plugin loaded only with
 `--plugin-dir` leaves no record to read.
 
-The result reports one registration for each host. Missing, disabled, unreadable, or incompatible registrations are setup violations and return a non-zero result; `doctor` never writes configuration. A configured fixture repository should report enabled registrations at `.cursor/hooks.json`, one of the Claude Code locations above, and `.opencode/plugins/html_docs_plugin.ts`.
+A missing, disabled, unreadable, or incompatible registration is a setup violation and returns a non-zero result; `doctor` never writes configuration. A configured repository reports an enabled registration at one of the locations above.
 
 ## Host API
 
@@ -584,7 +445,7 @@ The API does not bootstrap, render, assess meaning, call a model, or decide publ
 
 ## Host-delegated HTML (herness)
 
-The standard authoring flow above is unchanged for Cursor, Claude Code, and OpenCode. The pack also defines one opt-in, host-delegated capability for herness in `adapters/herness/integration.json` (schema `sdd-herness-integration`, version `1`, revision `1`). It is an integration definition, not a fourth edit hook.
+The standard authoring flow above is unchanged for Claude Code. The pack also defines one opt-in, host-delegated capability for herness in `adapters/herness/integration.json` (schema `sdd-herness-integration`, version `1`, revision `1`). It is an integration definition, not another edit hook.
 
 When the trusted herness host supplies a valid version 1 `herness-sdd-host-contract` from its approved H3 configuration registry, the host owns unsynced-state observation, companion authoring dispatch, explicit bootstrap recording, and calls to the common static validation commands. In that state the parent agent must not author companion HTML or ask the parent model to dispatch an HTML worker. The contract must cite the integration definition revision, an H3 configuration approval for the project, its settings version and approved Target set with explicit automatic companion approval, the current pack policy version and fingerprint, the version 1 host API, and host-attested `html_worker` and `authoring_dispatch` capabilities.
 
@@ -635,7 +496,7 @@ Host hooks provide best-effort edit ordering only. Shell, MCP, manual, and hook-
 
 These two GitHub Actions workflows are for this repository only; they are separate from the provider-neutral CI above.
 
-- `version-check.yml` fails a pull request to `main` unless `version` is higher than on `main` or only documents changed. Raise it in both `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json`; the two must match and use `X.Y.Z`.
+- `version-check.yml` fails a pull request to `main` unless `version` is higher than on `main` or only documents changed. Raise it in `.claude-plugin/plugin.json`, in the form `X.Y.Z`.
 - Documents are `docs/` except `docs/formats/` (skills read those templates), `README.md` files outside `skills/`, and the `.md`, `.html`, and `LICENSE*` files at the repository root.
 - `release.yml` runs on every push to `main`, including merges. It tags the pushed commit `v<version>` and creates a GitHub release with generated notes. If that version is already tagged on another commit, no release is created: the workflow succeeds when only documents changed since that tag and fails otherwise.
 
@@ -651,15 +512,15 @@ sdd-design -> sdd-plan -> sdd-execute -> sdd-finish
 
 Bounded work can be implemented in this session without a spec or plan. It still asks once whether to create a worktree. TDD is a method chosen by the behavior change and regression risk, not a gate in bounded work or in execute.
 
-`sdd-execute` implements the plan one Task at a time. On Claude Code the main session implements the Tasks itself; it uses a subagent only for a large investigation. After the conversation has been automatically compacted, the main session keeps implementing: it reads the skill, the ledger, the Git history and uncommitted changes, the Task's brief, and the spec again, and continues where it stopped. On Cursor and OpenCode it dispatches one isolated subagent per plan Task. On every host the controller judges the Task complete from its deliverables and verification evidence, reuses evidence that still covers the final state, and starts the next Task. There is no implementer/reviewer loop and no automatic review gate; review happens when the human asks.
+`sdd-execute` implements the plan one Task at a time. On Claude Code the main session implements the Tasks itself; it uses a subagent only for a large investigation. After the conversation has been automatically compacted, the main session keeps implementing: it reads the skill, the ledger, the Git history and uncommitted changes, the Task's brief, and the spec again, and continues where it stopped. On other hosts it dispatches one isolated subagent per plan Task. On every host the controller judges the Task complete from its deliverables and verification evidence, reuses evidence that still covers the final state, and starts the next Task. There is no implementer/reviewer loop and no automatic review gate; review happens when the human asks.
 
-On Claude Code, after every Task is complete and before `sdd-finish`, a new subagent that implemented none of the plan checks the finished work against the approved spec, once per plan and without changing any file. The main session judges each finding: it fixes and commits what the approved spec covers, asks the human when a fix would change the approved documents, and leaves incorrect findings and preferences alone. It then tells the human what was found and done. The check can miss mistakes and does not replace a review. Its fix commits come after the last Task's recorded range, so stacked PRs (finish option 4) do not contain them. Cursor and OpenCode do not run this check. The comparison behind these choices is in [docs/evaluations/execution-modes.md](docs/evaluations/execution-modes.md).
+On Claude Code, after every Task is complete and before `sdd-finish`, a new subagent that implemented none of the plan checks the finished work against the approved spec, once per plan and without changing any file. The main session judges each finding: it fixes and commits what the approved spec covers, asks the human when a fix would change the approved documents, and leaves incorrect findings and preferences alone. It then tells the human what was found and done. The check can miss mistakes and does not replace a review. Its fix commits come after the last Task's recorded range, so stacked PRs (finish option 4) do not contain them. Other hosts do not run this check. The comparison behind these choices is in [docs/evaluations/execution-modes.md](docs/evaluations/execution-modes.md).
 
 The human specifies which approved plan to execute. Execution and finish leave the approved spec and plan, including their HTML companions, unchanged. If a new design request can wait, report it for the next spec after completion and keep verifying against the current plan. If the approved work cannot proceed (for example, permission for required verification is withdrawn), stop without marking the Task complete. If the implementation violates the spec, correct it under the current contract instead of deferring the violation. Do not look up or switch to a replacement plan automatically, rewrite recorded Task ranges, or move their completion records to a new plan.
 
 `sdd-finish` needs full-suite evidence that covers the final state. Reuse a valid record when it covers that state; otherwise run the suite.
 
-`sdd-goal` is the portable analog of Claude Code `/goal`: set a decidable completion condition and keep working until it holds. On Cursor invoke `/sdd-goal`. On Claude Code, native `/goal` still provides the overlay; `/sdd:sdd-goal` is the same work loop, and uses `sdd-execute` when the condition is a plan.
+`sdd-goal` is the portable analog of Claude Code `/goal`: set a decidable completion condition and keep working until it holds. Native `/goal` still provides the overlay; `/sdd:sdd-goal` is the same work loop, and uses `sdd-execute` when the condition is a plan.
 
 After stacked PRs exist, GitHub review fixes use `sdd-review-fix` (existing `sdd-stack/task-N` only). Land from the bottom on GitHub.
 
@@ -730,6 +591,6 @@ This pack vendors skills used during implementation, adopted from Superpowers 6.
 ## Manual Check
 
 1. In a throwaway git repo, invoke sdd-design, answer one glossary question, author `CONTEXT.md` and its adjacent `CONTEXT.html` separately, and run `html-docs check`.
-2. On Cursor, confirm `/sdd-design` and `/sdd-goal` are visible and that `test-driven-development` / `systematic-debugging` are visible. On Claude Code, confirm `/sdd:sdd-design`, `/sdd:sdd-goal`, and the same supporting skills.
+2. Confirm `/sdd:sdd-design` and `/sdd:sdd-goal` are visible and that `/sdd:test-driven-development` / `/sdd:systematic-debugging` are visible.
 3. `python3 scripts/stack-prs --help` shows `--dry-run` and exits 0.
-4. After stacked PRs exist, `/sdd-review-fix` (Claude Code: `/sdd:sdd-review-fix`) is visible. Confirm the skill forbids `-b`, `gh pr merge`, and `stack-prs` re-run.
+4. After stacked PRs exist, `/sdd:sdd-review-fix` is visible. Confirm the skill forbids `-b`, `gh pr merge`, and `stack-prs` re-run.

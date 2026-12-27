@@ -438,13 +438,13 @@ def plan(repo: Path, tool: str, tool_input: dict, event: str = "PreToolUse", pat
 
 
 def test_claude_selection_writes_no_checkout_files(repo: Path) -> None:
+    before = call(repo, "git", "status", "--porcelain").stdout
     select(repo)
 
     status = json.loads(call(repo, sys.executable, STATE, "status", "--json", "--host", "claude-code").stdout)
-    assert (status["selection"], status["prepared"], status["status"]) == (True, True, "pending")
-    assert not (repo / ".opencode").exists()
-    opencode = json.loads(call(repo, sys.executable, STATE, "status", "--json").stdout)
-    assert (opencode["selection"], opencode["prepared"]) == (True, False)
+    assert (status["selection"], status["status"]) == (True, "pending")
+    assert call(repo, "git", "status", "--porcelain").stdout == before
+    assert status == json.loads(call(repo, sys.executable, STATE, "status", "--json").stdout)
 
 
 @pytest.mark.parametrize("choice", (None, "disable"))

@@ -118,8 +118,8 @@ Use the declared format regardless of whether mechanical checking is enabled.
 
 For the repository-local exception, confirm the exact relative spec path and
 raw Markdown SHA-256 match a pre-adoption registration. Read the registration
-map without changing it (`python3 -B <pack-root>/scripts/sdd-plan-check-opencode --state`,
-field `legacySpecs`; the lookup works on every host). Do not treat a failed lookup, a mismatch, or a malformed
+map without changing it (`python3 -B <pack-root>/scripts/sdd-plan-check-state status --json`,
+field `legacySpecs`). Do not treat a failed lookup, a mismatch, or a malformed
 or unknown declaration as an exception. If an approved pre-adoption spec needs
 registration, ask the human to confirm the exact reviewed spec and digest
 before using the documented `register-legacy` command; never retrofit IDs.
@@ -151,16 +151,14 @@ spec calls for that evidence and the required permission has been granted.
 
 ### Immediately before the first edit
 
-After the semantic review, in an OpenCode V2 or Claude Code Git checkout
+After the semantic review, in a Claude Code Git checkout
 re-read local status and resolve the current session and checkout status using
 the plan-check reference. For an in-scope plan, stop if **activation pending**: report the
 cause and recovery steps, and write neither the Markdown nor the HTML. Resume
 with the same selection and check again immediately before saving. If
-**enabled**, save the Markdown through a guarded native tool: `write` or `patch`
-on OpenCode V2 (use `write`, not `edit`, when offered that choice), or `Write` on
-Claude Code. If a tool refuses, correct the candidate
-and repeat the review and status check, or report the blocker. Do not bypass a
-refusal by switching to `edit`, shell, an external editor, or another path.
+**enabled**, save the Markdown through the guarded `Write` tool. If it refuses,
+correct the candidate and repeat the review and status check, or report the blocker. Do not bypass a
+refusal by switching to the shell, an external editor, or another path.
 Write the HTML only after the Markdown save succeeds; with HTML auto authoring
 enabled, do not write it at all (next section).
 

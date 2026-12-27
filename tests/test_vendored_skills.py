@@ -60,7 +60,7 @@ def code_blocks(text: str, language: str) -> list[str]:
 
 # using-git-worktrees
 
-VERIFY_BASE = "#### Verify the base commit (after 1a or 1b, before Step 1c)"
+VERIFY_BASE = "#### Verify the base commit (after 1a or 1b, before Step 2)"
 
 
 def worktrees_skill() -> str:
@@ -205,19 +205,19 @@ def test_base_check_is_followed_by_stop_and_ask_without_reset():
         assert phrase in following
 
 
-def test_base_check_covers_both_creation_routes_before_step_1c():
+def test_base_check_covers_both_creation_routes_before_step_2():
     text = worktrees_skill()
     positions = [text.index(heading) for heading in (
         "#### 1a. Native Worktree Tools (preferred)",
         "#### 1b. Git Worktree Fallback",
         VERIFY_BASE,
-        "#### 1c. Prepare the plan check for a new SDD checkout",
+        "### Step 2: Project Setup",
     )]
     assert positions == sorted(positions)
 
     native = section(text, "#### 1a. Native Worktree Tools (preferred)")
     assert "Verify the base commit" in native
-    assert "Step 1c, Step 2, Step 3, and all later work at the returned path" in native
+    assert "the base check, Step 2, Step 3, and all later work at the returned path" in native
     assert "`unborn`" in section(text, VERIFY_BASE)
 
 

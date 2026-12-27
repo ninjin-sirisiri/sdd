@@ -712,6 +712,45 @@ RETRO_ROUTES = (
 )
 
 
+# What dropping Cursor and OpenCode changed (adopted text, evaluated text).
+DROPPED_HOSTS = {
+    EXECUTE: (
+        ("## Host\n\n", "## Host\n\n- Cursor: Task tool, fresh subagent, no inherited chat.\n"),
+        ("(or the host `/goal`)", "(or the host `/goal` / CreateGoal)"),
+    ),
+    "skills/sdd-goal/SKILL.md": (
+        (
+            "## Host\n\n",
+            "## Host\n\n- **Cursor:** the user asked for a goal — call CreateGoal with the condition. "
+            "UpdateGoal `complete` only when the condition holds. You cannot pause via the tool; the "
+            "human pauses. If they paused and ask to resume, UpdateGoal `active`.\n",
+        ),
+        ("the previous condition.", "the previous condition (Cursor: CreateGoal again)."),
+        ("**Met** — stop.", "**Met** — Cursor: UpdateGoal `complete`. Stop."),
+        (
+            "**Impossible** — stop.",
+            "**Impossible** — stop. Cursor: leave the goal active (do not mark complete).",
+        ),
+        (
+            "Say the condition was not met.",
+            "Say the condition was not met. Cursor: do not mark complete.",
+        ),
+    ),
+    "skills/sdd/SKILL.md": (
+        ("Host adapters\nonly translate", "Cursor, Claude Code, and OpenCode\nadapters only translate"),
+        ("unchanged for Claude Code.", "unchanged for Cursor, Claude Code, and OpenCode."),
+    ),
+}
+
+
+def with_dropped_hosts(name):
+    text = read_pack(name)
+    for adopted, evaluated in DROPPED_HOSTS.get(name, ()):
+        assert text.count(adopted) == 1, adopted
+        text = text.replace(adopted, evaluated)
+    return text
+
+
 def without_retro_routes(text):
     for added, evaluated in RETRO_ROUTES:
         assert text.count(added) == 1, added
@@ -723,11 +762,11 @@ def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     evaluated_main_default,
 ):
     for name in MODE_SKILLS[1:]:
-        text = read_pack(name)
+        text = with_dropped_hosts(name)
         if name == "skills/sdd/SKILL.md":
             text = without_retro_routes(text)
         assert text == evaluated_main_default[name], name
-    adopted = sections_of(read_pack(EXECUTE))
+    adopted = sections_of(with_dropped_hosts(EXECUTE))
     assert adopted.pop(CHECK)
     for heading, mention in CHECK_MENTIONS.items():
         assert adopted[heading].count(mention) == 1, heading
@@ -857,7 +896,6 @@ def unscoped_main_session_lines(text, before):
 def test_only_claude_code_implements_in_the_main_session():
     execute = read_pack(EXECUTE)
     host = sections_of(execute)["## Host"]
-    assert "- Cursor: Task tool, fresh subagent, no inherited chat.\n" in host
     assert (
         "On hosts other than Claude Code, every Task requires a subagent and the controller "
         "session does not implement." in host
@@ -871,8 +909,8 @@ def test_only_claude_code_implements_in_the_main_session():
         read_pack("README.md"),
         "## Pipeline",
         "On Claude Code the main session implements the Tasks itself",
-        "On Cursor and OpenCode it dispatches one isolated subagent per plan Task.",
-        "Cursor and OpenCode do not run this check.",
+        "On other hosts it dispatches one isolated subagent per plan Task.",
+        "Other hosts do not run this check.",
         path="README.md",
     )
 

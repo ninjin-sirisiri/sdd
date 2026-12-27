@@ -175,7 +175,7 @@ def test_the_router_and_the_readme_name_the_skill():
     assert len(routes(router)) == 2
     assert routes(router.replace("| sdd-retro |", "| sdd-finish |")) == []
     readme = read("README.md")
-    for name in ("`/sdd:sdd-retro`", "`/sdd-retro`", "| sdd-retro |"):
+    for name in ("`/sdd:sdd-retro`", "| sdd-retro |"):
         assert name in readme, name
 
 

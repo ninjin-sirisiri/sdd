@@ -37,7 +37,6 @@ transfer Task completion records to it.
 
 ## Host
 
-- Cursor: Task tool, fresh subagent, no inherited chat.
 - Claude Code: the main session implements the Tasks itself, one after another, as described under Implementing in the main session. However often and whenever the conversation is compacted, it implements every remaining Task (see Resuming after compaction). It uses a subagent only in this case:
   - A large investigation. Before you can change the code you would have to read or search many files (about ten or more), or long logs or command output, mostly to answer a question. Send the question to a subagent, have it report what it found without changing any file, and then implement the Task yourself.
   Use the Agent tool, fresh subagent, no inherited chat. Do not use a fork; it inherits this chat. An agent running in the background is unfinished until its completion notice arrives: do not judge the Task or start the next one before then.
@@ -163,6 +162,6 @@ After every task is complete, and on Claude Code after the Independent check, us
 
 On Claude Code, once per plan, after the Independent check and before sdd-finish, follow `End of a plan` in `<pack-root>/skills/sdd-retro/SKILL.md`: it decides whether there is a failure to offer the human for a retrospective. On other hosts, skip this paragraph.
 
-If sdd-goal (or the host `/goal` / CreateGoal) is already active, keep working this loop until that condition holds. Do not yield just to report progress.
+If sdd-goal (or the host `/goal`) is already active, keep working this loop until that condition holds. Do not yield just to report progress.
 
 `<pack-root>` is the directory containing `skills/` and `scripts/` — the same definition as the `sdd` skill.

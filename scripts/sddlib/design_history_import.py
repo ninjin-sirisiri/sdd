@@ -183,23 +183,21 @@ class ImportPlan:
 
 
 # ---------------------------------------------------------------------------
-# Question IDs: the same shape the live OpenCode adapter derives
+# Question IDs: the same shape a live presentation uses
 # ---------------------------------------------------------------------------
 
 
 def _slug(text: str) -> str:
     """NFKC, lowercase, letters/digits only, ``-`` between runs, max 40.
 
-    This mirrors ``questionIDFor()`` in
-    ``adapters/opencode/design_history_plugin.ts`` so an imported pair is
-    addressable with the same ID a live presentation would have used.
+    Imported IDs are stored, so changing this would make a repeated import
+    add new pairs instead of finding the existing ones.
     """
 
     normalized = unicodedata.normalize("NFKC", text).lower()
     dashed = "".join(character if character.isalnum() else "-" for character in normalized)
     collapsed = re.sub(r"-+", "-", dashed).strip("-")
-    # The adapter's ``.slice(0, 40)`` counts UTF-16 code units, so cut the same
-    # way and never split a surrogate pair.
+    # The limit counts UTF-16 code units; never split a surrogate pair.
     encoded = collapsed.encode("utf-16-le")[:80]
     return encoded.decode("utf-16-le", errors="ignore")
 

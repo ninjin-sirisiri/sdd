@@ -69,7 +69,7 @@ commands:
 
 Search, status, and import-preview only read. Search and import-preview never
 create the database. enable and disable opt this checkout in or out of Claude
-Code recording; OpenCode is opted in by registering its plugin instead.
+Code recording.
 import-preview reports the excerpt pairs that would be
 imported and the exact reason every other pair is excluded. import-confirm is
 the only command that saves an import; a preview is not consent.

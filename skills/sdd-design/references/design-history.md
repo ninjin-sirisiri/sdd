@@ -12,7 +12,6 @@ Ask design questions through the recording form when the host provides it, and
 use the case ID you searched. A question asked only in free chat is not
 recorded, so it cannot be reconciled later.
 
-- OpenCode V2: the `design_question` tool.
 - Claude Code: `AskUserQuestion` with
   `metadata: {"source": "sdd-design:<case>"}`. Leave the answer fields to the
   person. The hook's message after the reply says whether it was recorded; a

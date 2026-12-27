@@ -29,10 +29,9 @@ If you cannot make it decidable, stop and ask once.
 
 ## Host
 
-- **Cursor:** the user asked for a goal — call CreateGoal with the condition. UpdateGoal `complete` only when the condition holds. You cannot pause via the tool; the human pauses. If they paused and ask to resume, UpdateGoal `active`.
 - **Claude Code:** if native `/goal` is already active, that condition wins. Do the work anyway. Do not refuse because native `/goal` exists. Do not tell the human to go run `/goal` instead of you working.
 
-One goal per session. A new sdd-goal invocation replaces the previous condition (Cursor: CreateGoal again).
+One goal per session. A new sdd-goal invocation replaces the previous condition.
 
 ## Loop
 
@@ -41,13 +40,13 @@ Do not return control to ask "continue?". Do not judge while a subagent or backg
 1. If the condition is completing an SDD plan (or the user invoked this with execute), use sdd-execute. That loop already advances when a Task is complete.
 2. Otherwise do the next useful unit of work. Dispatch a subagent when the unit is an implementation task; do not implement plan Tasks in this controller session. The exception is Claude Code running a plan through sdd-execute, where its Host section decides who implements each Task.
 3. When that unit finishes, judge the condition against available evidence (commands and results, files you read, ledger lines, or a task report's verification record). Verdict:
-   - **Met** — Cursor: UpdateGoal `complete`. Stop. Tell the human what held.
+   - **Met** — stop. Tell the human what held.
    - **Not yet** — say what is missing in one line, then continue.
-   - **Impossible** — stop. Cursor: leave the goal active (do not mark complete). Tell the human why.
+   - **Impossible** — stop. Tell the human why.
 4. Controller stops from sdd-execute still apply (destructive ops, security, publish, a plan that is a guess). Those are Impossible until the human decides.
 5. No tool use and no progress for several steps: stop, leave the goal set, tell the human. Do not spin.
 
-Unrecoverable host errors (auth, credits, context overflow compaction cannot clear) end the loop. Say the condition was not met. Cursor: do not mark complete.
+Unrecoverable host errors (auth, credits, context overflow compaction cannot clear) end the loop. Say the condition was not met.
 
 ## After compaction
 

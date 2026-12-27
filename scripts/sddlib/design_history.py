@@ -2,8 +2,8 @@
 
 The store lives at ``<checkout>/.sdd/design-history.sqlite3``. It records the
 raw question text, the options in presentation order, and the value the host
-actually delivered. The model never writes these rows; the OpenCode and Claude
-Code adapters forward host events and tool results to this module.
+actually delivered. The model never writes these rows; the Claude Code
+adapter forwards host events and tool results to this module.
 
 Write access requires a Git precheck: the database and its sidecar files must
 be ignored by Git and must not be tracked. Search never creates or modifies
@@ -28,7 +28,6 @@ SIDECAR_SUFFIXES = ("-wal", "-shm", "-journal")
 
 SCHEMA_VERSION = 1
 
-HOST = "opencode-v2"
 CLAUDE_HOST = "claude-code"
 
 # Claude Code hooks ship with the pack, so recording needs its own per-checkout
@@ -36,7 +35,7 @@ CLAUDE_HOST = "claude-code"
 CLAUDE_OPT_IN = "sdd-design-history-claude-code"
 
 # Imported past logs are not a host event stream. Their `host` and `source`
-# values must stay distinguishable from every `opencode.*` live source so a
+# values must stay distinguishable from every live source so a
 # reader can never mistake an import for a recorded presentation.
 IMPORT_HOST = "design-history-import"
 IMPORT_SOURCE = "design-history.import"
@@ -492,8 +491,8 @@ def _upsert_form(connection: sqlite3.Connection, payload: dict[str, Any], checko
         raise DesignHistoryError("register requires sessionID, formID, and case")
     now = utc_now()
     title = payload.get("title")
-    source = str(payload.get("source") or HOST)
-    host = str(payload.get("host") or HOST)
+    source = str(payload.get("source") or CLAUDE_HOST)
+    host = str(payload.get("host") or CLAUDE_HOST)
     metadata_json = _form_metadata(payload)
     connection.execute(
         """
@@ -725,7 +724,7 @@ def record_reply(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(answers, dict):
         raise DesignHistoryError("reply requires an answers object")
     checkout = _resolve_checkout(payload)
-    source = str(payload.get("source") or "opencode.form.replied")
+    source = str(payload.get("source") or "claude.question.replied")
     delivery = str(payload.get("delivery") or "event")
     event_id = payload.get("eventID")
     state_override = payload.get("state")
@@ -816,7 +815,7 @@ def record_cancel(payload: dict[str, Any]) -> dict[str, Any]:
     """Record a cancelled form without discarding earlier answers."""
 
     checkout = _resolve_checkout(payload)
-    source = str(payload.get("source") or "opencode.form.cancelled")
+    source = str(payload.get("source") or "claude.question.cancelled")
     delivery = str(payload.get("delivery") or "event")
     event_id = payload.get("eventID")
     recorded: list[str] = []
@@ -893,8 +892,8 @@ def _imported_questions(
 def record_import(payload: dict[str, Any]) -> dict[str, Any]:
     """Store explicit excerpt pairs taken from a user-named past log.
 
-    Imported records use :data:`IMPORT_HOST` / :data:`IMPORT_SOURCE`, never an
-    ``opencode.*`` value, so a reader can tell an import from a recorded
+    Imported records use :data:`IMPORT_HOST` / :data:`IMPORT_SOURCE`, never a
+    live source, so a reader can tell an import from a recorded
     presentation. Repeating the same import appends no answer revision: the
     store's ``(question_pk, digest)`` identity dedupes it.
 
@@ -1454,7 +1453,6 @@ __all__ = [
     "PrecheckResult",
     "ANSWER_STATES",
     "CLAUDE_HOST",
-    "HOST",
     "IMPORT_HOST",
     "IMPORT_LOG_LIMIT_BYTES",
     "IMPORT_SOURCE",

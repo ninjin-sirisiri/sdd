@@ -2487,30 +2487,12 @@ def bootstrap_documents(
     )
 
 
-def _cursor_hook_has_adapter(value: object) -> bool:
-    if not isinstance(value, list):
-        return False
-    for entry in value:
-        command = entry.get("command") if isinstance(entry, dict) else entry
-        if command == "adapters/cursor/html_docs_hook.py":
-            return True
-    return False
-
-
 def _registration_status(
     root: Path,
     host: str,
     relative: str,
-    alternative: str | None = None,
 ) -> dict[str, str]:
     path = root / relative
-    if alternative is not None and not path.exists():
-        # A host may use more than one registration path. Report the one that
-        # exists rather than calling the host missing because of the first.
-        alternative_path = root / alternative
-        if alternative_path.exists():
-            path = alternative_path
-            relative = alternative
     item = {"host": host, "status": "missing", "path": relative, "message": ""}
     if not path.exists():
         item["message"] = f"{host} registration is missing: {relative}."
@@ -2522,106 +2504,73 @@ def _registration_status(
         item["message"] = f"{host} registration cannot be read: {relative}."
         return item
 
-    if path.suffix == ".json":
-        try:
-            parsed: object = json.loads(content)
-        except json.JSONDecodeError:
-            item["status"] = "incompatible"
-            item["message"] = f"{host} registration is not valid JSON: {relative}."
-            return item
-        if not isinstance(parsed, dict):
-            item["status"] = "incompatible"
-            item["message"] = f"{host} registration is incompatible: {relative}."
-            return item
-        if (
-            parsed.get("enabled") is False
-            or parsed.get("disabled") is True
-            or parsed.get("status") == "disabled"
-        ):
-            item["status"] = "disabled"
-            item["message"] = f"{host} registration is disabled: {relative}."
-            return item
+    try:
+        parsed: object = json.loads(content)
+    except json.JSONDecodeError:
+        item["status"] = "incompatible"
+        item["message"] = f"{host} registration is not valid JSON: {relative}."
+        return item
+    if not isinstance(parsed, dict):
+        item["status"] = "incompatible"
+        item["message"] = f"{host} registration is incompatible: {relative}."
+        return item
+    if (
+        parsed.get("enabled") is False
+        or parsed.get("disabled") is True
+        or parsed.get("status") == "disabled"
+    ):
+        item["status"] = "disabled"
+        item["message"] = f"{host} registration is disabled: {relative}."
+        return item
 
-        def executable(relative_path: str) -> bool:
-            candidate = root / relative_path
-            return candidate.is_file() and os.access(candidate, os.X_OK)
+    def executable(relative_path: str) -> bool:
+        candidate = root / relative_path
+        return candidate.is_file() and os.access(candidate, os.X_OK)
 
-        def has_command(value: object, expected: set[str]) -> bool:
-            if isinstance(value, dict):
-                return any(
-                    (
-                        key == "command"
-                        and isinstance(command, str)
-                        and command in expected
-                    )
-                    or has_command(command, expected)
-                    for key, command in value.items()
+    def has_command(value: object, expected: set[str]) -> bool:
+        if isinstance(value, dict):
+            return any(
+                (
+                    key == "command"
+                    and isinstance(command, str)
+                    and command in expected
                 )
-            if isinstance(value, list):
-                return any(has_command(entry, expected) for entry in value)
-            return False
+                or has_command(command, expected)
+                for key, command in value.items()
+            )
+        if isinstance(value, list):
+            return any(has_command(entry, expected) for entry in value)
+        return False
 
-        if host == "cursor":
-            hooks = parsed.get("hooks")
-            required = ("preToolUse", "afterFileEdit", "stop")
-            valid_hooks = (
-                isinstance(hooks, dict)
-                and all(
-                    isinstance(hooks.get(name), list)
-                    and has_command(
-                        hooks[name], {"adapters/cursor/html_docs_hook.py"}
-                    )
-                    for name in required
-                )
+    hooks = parsed.get("hooks")
+    modern = (
+        isinstance(hooks, dict)
+        and all(
+            isinstance(hooks.get(name), list)
+            and has_command(
+                hooks[name],
+                {
+                    "${CLAUDE_PLUGIN_ROOT}/adapters/claude/html_docs_hook.py",
+                    "adapters/claude/html_docs_hook.py",
+                },
             )
-            valid = (
-                parsed.get("failClosed") is True
-                and valid_hooks
-                and executable("adapters/cursor/html_docs_hook.py")
-            )
-        else:
-            hooks = parsed.get("hooks")
-            modern = (
-                isinstance(hooks, dict)
-                and all(
-                    isinstance(hooks.get(name), list)
-                    and has_command(
-                        hooks[name],
-                        {
-                            "${CLAUDE_PLUGIN_ROOT}/adapters/claude/html_docs_hook.py",
-                            "adapters/claude/html_docs_hook.py",
-                        },
-                    )
-                    for name in ("PreToolUse", "PostToolUse")
-                )
-            )
-            # Keep accepting the explicit project registration shape used by
-            # consumers that register one command for both Claude events.
-            events = parsed.get("events")
-            legacy = (
-                parsed.get("command") == "adapters/claude/html_docs_hook.py"
-                and isinstance(events, list)
-                and all(isinstance(event, str) for event in events)
-                and {"PreToolUse", "PostToolUse"} <= set(events)
-            )
-            valid = (modern or legacy) and executable("adapters/claude/html_docs_hook.py")
-        if not valid:
-            item["status"] = "incompatible"
-            item["message"] = f"{host} registration is incompatible: {relative}."
-            return item
-    else:
-        if (
-            "tool.execute.before" not in content
-            or "file.edited" not in content
-            or "export" not in content
-        ):
-            item["status"] = "incompatible"
-            item["message"] = f"{host} registration is incompatible: {relative}."
-            return item
-        if "enabled = false" in content or "enabled: false" in content:
-            item["status"] = "disabled"
-            item["message"] = f"{host} registration is disabled: {relative}."
-            return item
+            for name in ("PreToolUse", "PostToolUse")
+        )
+    )
+    # Keep accepting the explicit project registration shape used by
+    # consumers that register one command for both Claude events.
+    events = parsed.get("events")
+    legacy = (
+        parsed.get("command") == "adapters/claude/html_docs_hook.py"
+        and isinstance(events, list)
+        and all(isinstance(event, str) for event in events)
+        and {"PreToolUse", "PostToolUse"} <= set(events)
+    )
+    valid = (modern or legacy) and executable("adapters/claude/html_docs_hook.py")
+    if not valid:
+        item["status"] = "incompatible"
+        item["message"] = f"{host} registration is incompatible: {relative}."
+        return item
 
     item["status"] = "enabled"
     item["message"] = f"{host} registration is enabled."
@@ -2629,21 +2578,14 @@ def _registration_status(
 
 
 def check_registrations(repo_root: PathInput) -> PolicyResult:
-    """Report explicit Cursor, Claude Code, and OpenCode registrations."""
+    """Report the explicit Claude Code registration."""
 
     root = _repository_root(repo_root)
     claude_path = ".claude/hooks.json"
     if not (root / claude_path).exists() and (root / "hooks/hooks.json").exists():
         claude_path = "hooks/hooks.json"
     registrations = [
-        _registration_status(root, "cursor", ".cursor/hooks.json"),
         _registration_status(root, "claude", claude_path),
-        _registration_status(
-            root,
-            "opencode",
-            ".opencode/plugins/html_docs_plugin.ts",
-            alternative=".opencode/plugins/html_docs/index.ts",
-        ),
     ]
     paths = [item["path"] for item in registrations]
     failed = [item for item in registrations if item["status"] != "enabled"]
@@ -2653,7 +2595,7 @@ def check_registrations(repo_root: PathInput) -> PolicyResult:
         )
         decision = "deny"
     else:
-        message = "Cursor, Claude Code, and OpenCode registrations are enabled."
+        message = "The Claude Code registration is enabled."
         decision = "allow"
     return {
         "decision": decision,
