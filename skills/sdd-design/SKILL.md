@@ -73,7 +73,7 @@ Before creating, reusing, or updating a roadmap, read `<pack-root>/skills/sdd-de
 
 Present the saved roadmap and wait for explicit human approval before starting
 the individual spec's detailed interview or design. A chat-only outline is not
-the saved roadmap. Roadmap approval accepts the split and order, not any
+saved. Roadmap approval accepts the split and order, not any
 individual spec, implementation scope, or permission to run sdd-plan or
 sdd-execute. After approval, design the selected spec through the normal
 interview and approval flow; do not automatically design all remaining specs.
@@ -106,6 +106,9 @@ only when the decision needs it, and say what it does.
 
 Mention an ADR number, a document name, or a code name only when the human's
 decision needs it; in the question, say in plain words what it decided or does.
+
+Before the first question about how something looks, read
+`<pack-root>/skills/sdd-design/references/design-mockups.md`.
 
 Keep confirming important design branches until they are resolved, or pause
 with their impact explicit if they cannot be resolved now. A pause is not
@@ -150,13 +153,13 @@ If the human says to wrap up, stop. Follow the wrap-up in Interview practice.
 
 ### Ordinary preview
 
-The interview settles the design. Before a spec or roadmap is written or
+Before a spec or roadmap is written or
 rewritten, reconcile the planned content with the recorded answers and the
-conversation, then present it once for explicit confirmation. This is a separate
-gate from the post-save document review and from implementation approval, and it
-does not replace either of them.
+conversation, then present it once for explicit confirmation. This gate is
+separate from the post-save document review and implementation approval, and
+replaces neither.
 
-Present the settled design once; do not wait for approval after each section.
+Do not wait for approval after each section.
 
 ### Recorded history (both paths)
 
@@ -180,7 +183,7 @@ constraints in chat. Distinguish the results required now, prohibited
 substitutes, and evidence of completion from future work. Get explicit
 confirmation of this understanding. If an answer is ambiguous about what it
 changes, show the difference from the previous proposal and confirm it before
-saving. For a roadmap, present the split and order too. For a truly new roadmap,
+saving. For a roadmap, present the split and order too. For a new roadmap,
 confirm the split and order before saving and keep the approval after saving.
 A chat outline is not a saved document.
 
@@ -223,7 +226,7 @@ Agent decisions.
 Record open items separately. Keep each important undecided item undecided,
 with its impact and the point where it must be resolved. Never write an
 assumption as a settled fact. If nothing is unsettled, do not invent extra
-questions to fill the confirmation.
+questions.
 
 ### Explicit save approval for new individual architectural specs
 
@@ -282,8 +285,8 @@ On Claude Code, take its `auto status` branch: `enabled` means write no HTML any
 Otherwise, after a successful Markdown edit:
 
 1. Author the adjacent HTML companion in a separate native file-edit
-   operation. Do not edit the Markdown and HTML in one tool call or patch, and
-   never invoke the retired Markdown-to-HTML renderer.
+   operation, never in one tool call or patch with the Markdown. Never invoke
+   the retired Markdown-to-HTML renderer.
 2. Run the common validator from the consuming repository:
 
    ```text
@@ -302,7 +305,9 @@ Do not enter Endings while an important decision in the agreed scope is
 unresolved without an explicit impact and resolution point, except a spike whose
 probe is already specified.
 
-For spike and bounded ending details, use the reference in Implementation approval.
+For spike and bounded details, use the reference in Implementation approval.
+
+If you used mockups, follow `Keep the chosen mockup` and `Finish` in design-mockups.md.
 
 **Spike:** Two or three sentences for the probe, get a nod, investigate cheaply, report a recommendation. No spec or plan.
 
@@ -310,14 +315,13 @@ For spike and bounded ending details, use the reference in Implementation approv
 
 **Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, source digest, and validator are required. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 
-Include `## Examples` and `## Agent decisions` under those exact English headings. Do not end the session with those only in chat.
+Include `## Examples` and `## Agent decisions` under those exact English headings; do not leave them only in chat.
 
 ## Acceptance contract for new individual architectural specs
 
 Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`.
-Also read `<pack-root>/skills/sdd-design/references/spec-sections.md`.
-Read it before drafting Examples or Agent decisions.
+Before drafting Examples or Agent decisions, also read `<pack-root>/skills/sdd-design/references/spec-sections.md`.
 
 ## Pack root
 
-`<pack-root>` is the directory that contains `skills/` and `scripts/` — the same definition as the `sdd` skill. Do not copy this SKILL.md alone into another repo.
+`<pack-root>` is the directory that contains `skills/` and `scripts/`. Do not copy this SKILL.md alone into another repo.
