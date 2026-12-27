@@ -105,10 +105,16 @@ def test_a_topic_that_is_not_a_plain_name_is_refused(repo, topic):
     assert not (repo / ".sdd").exists()
 
 
-def test_a_symlinked_topic_is_refused(repo, tmp_path):
-    (repo / ".sdd" / "mockups").mkdir(parents=True)
-    (repo / ".sdd" / "mockups" / "login").symlink_to(tmp_path)
-    assert run(repo, "prepare", "login").returncode == 2
+@pytest.mark.parametrize("linked", [".sdd", ".sdd/mockups", ".sdd/mockups/login"])
+def test_a_symlink_on_the_way_to_the_drafts_is_refused(repo, tmp_path, linked):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (repo / linked).parent.mkdir(parents=True, exist_ok=True)
+    (repo / linked).symlink_to(outside)
+    for command in ("prepare", "start", "stop"):
+        result = run(repo, command, "login")
+        assert result.returncode == 2 and "symbolic link" in result.stderr, command
+    assert list(outside.iterdir()) == []
 
 
 def test_outside_git_is_a_usage_error(tmp_path):

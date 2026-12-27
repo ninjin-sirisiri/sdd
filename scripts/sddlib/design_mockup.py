@@ -117,14 +117,16 @@ def topic_directory(checkout: Path, topic: str) -> Path:
         raise MockupError(
             f"invalid topic {topic!r}: use lowercase letters, digits, and single hyphens"
         )
-    return checkout / ".sdd" / "mockups" / topic
+    directory = checkout / ".sdd" / "mockups" / topic
+    # A link at any level would put drafts and server state outside the checkout.
+    for path in (directory.parent.parent, directory.parent, directory):
+        if path.is_symlink():
+            raise MockupError(f"{path} is a symbolic link")
+    return directory
 
 
 def prepare(checkout: Path, topic: str) -> Path:
     directory = topic_directory(checkout, topic)
-    for path in (directory.parent, directory):
-        if path.is_symlink():
-            raise MockupError(f"{path} is a symbolic link")
     directory.mkdir(parents=True, exist_ok=True)
     # Keeps drafts out of Git even where the checkout does not ignore .sdd/.
     ignore = directory.parent / ".gitignore"
