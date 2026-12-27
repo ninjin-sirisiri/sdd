@@ -35,6 +35,8 @@ RULES = [
     ("AC-05", GUIDE, "Author the mockup", 'When the environment variable `CLAUDE_CODE_REMOTE` is `true`, follow "Show it in a cloud session".'),
     ("AC-05", GUIDE, "Show it in a cloud session", "Show the same HTML file inside the app with the host's file display tool."),
     ("AC-05", GUIDE, "Show it in a cloud session", '`SendUserFile` with `display: "render"`'),
+    ("AC-05", GUIDE, "Show it in a cloud session", "ask them to press that file in the conversation to open it"),
+    ("AC-05", GUIDE, "Show it in a cloud session", '"delivered" does not mean that the human can see the mockup'),
     ("AC-05", GUIDE, "Show it in a cloud session", "Do not start the server"),
     ("AC-05", GUIDE, "Show it in a cloud session", "do not give a `localhost` or `127.0.0.1` URL"),
     ("AC-05", GUIDE, "Show it in a cloud session", "A description in text does not replace showing the mockup."),

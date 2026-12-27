@@ -535,7 +535,7 @@ During `sdd-design`, you can choose between looks by seeing them instead of read
 
 - **How it starts.** At the first question about how something looks, the agent asks once whether to show mockups. If you decline, that design continues in text. Other questions stay in text either way.
 - **On your own computer.** The agent starts a small local server and gives you a URL to open. A revised mockup appears on the open page by itself. Only this computer can connect, and the server returns nothing but the mockup.
-- **In a cloud session.** Your browser cannot reach a server there, so the agent shows the same HTML file inside the Claude app.
+- **In a cloud session.** Your browser cannot reach a server there, so the agent sends the same HTML file to the Claude app. If it does not open by itself, press the file in the conversation.
 - **How you choose.** Answer in the conversation. Mockups are for viewing only: they contain no script and load nothing from other files or sites.
 - **What stays.** Only the chosen mockup is committed, in `docs/sdd/mockups/`, with a link from the spec. Drafts stay in `.sdd/mockups/`, outside Git.
 - **When it stops.** The agent stops the server when the design ends. If it is left running, it stops after 30 minutes without a page view or a new mockup; an open page alone does not count.

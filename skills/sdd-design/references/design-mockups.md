@@ -57,6 +57,8 @@ The human's browser cannot reach a server in this environment. Do not start the 
 
 Show the same HTML file inside the app with the host's file display tool. On Claude Code, use `SendUserFile` with `display: "render"`. After a revision, show the file again.
 
+The app may show only a file card and not open the mockup by itself. Each time, tell the human the file name and ask them to press that file in the conversation to open it. A tool result such as "delivered" does not mean that the human can see the mockup. If they say that pressing it does not show the mockup, follow "When it cannot be shown".
+
 A description in text does not replace showing the mockup.
 
 ## Wait for the answer
