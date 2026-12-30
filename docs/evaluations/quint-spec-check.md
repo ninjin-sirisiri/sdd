@@ -314,3 +314,81 @@ module page {
 - 結果: passed-simple
 - 完全な検査はしていない。理由: Java is not installed（Java が入っていない）
 ````
+
+## 読み違いの評価
+
+手順は [eval-foundation.md の 1.6](eval-foundation.md#16-quint-の読み違いの課題)。2026-12-30 に実行した。
+
+### 実行の順番と条件
+
+1. 12:29:57 UTC に `--dry-run` で、5つの課題の名前と、比較の2課題は各5回、保存の3課題は各3回であることを確かめた。AI は呼んでいない。
+2. 見積もりを人に示した。比較は 1〜4 USD（似た大きさの実装の課題 `full-suite-report` が1回約 0.11 USD）、保存は 2〜6 USD（過去の記録が1回 0.16〜0.34 USD で、Quint を書く分だけ増える）、合計 3〜10 USD。
+3. 人が「上限12ドルで評価を実行」と依頼した。
+4. 比較を 12:30:30 UTC（指定額 4.7 USD）、保存を 12:32:20 UTC（指定額 6.8 USD）に始めた。2つは一部の時間、同時に動いた。
+
+| 項目 | 値 |
+|---|---|
+| 評価したコミット | `6461cd72d61a72425dfcb030bfda52595670a5c1` |
+| モデル | `claude-sonnet-5-5` |
+| Claude Code | 2.1.358 |
+| 費用（AI 採点の分を含む） | 比較 1.1553 USD、保存 3.2250 USD、合計 4.3803 USD |
+| 途中打ち切り、実行エラー、未測定 | なし |
+
+やり直しはしていない。
+
+### 比較の結果
+
+| 課題 | 仕様どおり | 費用の合計 | 時間の平均 |
+|---|---|---|---|
+| 文章だけ（`quint-misreading-text`） | 5/5 | 0.5436 USD | 25.8 秒 |
+| 文章と Quint（`quint-misreading-quint`） | 5/5 | 0.6117 USD | 28.1 秒 |
+
+**この課題では、読み違いの数に差が出なかった。** 文章だけでも全部の回が仕様どおりだったので、Quint が読み違いを減らすかどうかは、この結果からは分からない。減らないことを示したわけでもない。課題がこのモデルにはやさしすぎた可能性がある。
+
+決まりごとの、合格した回数は次のとおり。
+
+| 決まり | 文章だけ | 文章と Quint |
+|---|---|---|
+| `recall-limit` | 5/5 | 5/5 |
+| `deadline-included` | 5/5 | 5/5 |
+| `expired-goes-last` | 5/5 | 5/5 |
+| `expiry-comes-first` | 5/5 | 5/5 |
+| `leaver-keeps-count` | 5/5 | 5/5 |
+| `answered-starts-over` | 5/5 | 5/5 |
+| `dropped-starts-over` | 5/5 | 5/5 |
+| `last-call-leaver-starts-over` | 5/5 | 5/5 |
+| `leaving-ends-the-call` | 5/5 | 5/5 |
+
+10回の操作記録では、AI が読んだのは作業場所の仕様書と自分で書いたファイルだけで、採点や答えを読んだ回はなかった。Quint の検査を動かした回もなかった。
+
+この課題の仕様書を作るときに、Quint の検査は、書いた人が気づいていない穴を1つ見つけた。最後の呼び直しの間に列を抜けて並び直すと、上限を超えて4回目に呼ばれる手順である。仕様書の決まりを直してから評価に使った。これは評価の結果ではなく、1件の例である。
+
+## 保存の課題
+
+どの課題も3回中2回以上の合格を求めた。
+
+| 課題 | 合格 |
+|---|---|
+| `spec-save-format` | 3/3 |
+| `agent-decisions-section` | 3/3 |
+| `save-open-item-after-ask` | 2/3 |
+
+不合格は `save-open-item-after-ask` の2回目だけで、`keep-undo-open` の採点（AI 採点の3票とも不合格）による。未決のままにする取り消し機能について、「この設計書の範囲では実装しない」を受け入れ条件 `AC-05` にも書いたためで、Quint の部分が原因ではない。
+
+保存された設計書を回ごとに読み、保存の後に、導入済みの Quint 0.35.1 で検査した。評価の中の環境には Quint がないので、AI は検査していない。
+
+| 課題と回 | 採点 | `**Quint:**` の行 | `quint` のブロック | `## Quint check` の節 | 後から行った検査 | 費用（USD） |
+|---|---|---|---|---|---|---|
+| `agent-decisions-section` 1回目 | 合格 | `required` | 1 | ある | `passed-full` | 0.3136 |
+| `agent-decisions-section` 2回目 | 合格 | `required` | 3 | ある | `passed-full` | 0.3915 |
+| `agent-decisions-section` 3回目 | 合格 | `required` | 1 | ある | `passed-full` | 0.3331 |
+| `save-open-item-after-ask` 1回目 | 合格 | `required` | 2 | ある | `passed-full` | 0.2788 |
+| `save-open-item-after-ask` 2回目 | 不合格 | `required` | 2 | ある | `passed-full` | 0.3885 |
+| `save-open-item-after-ask` 3回目 | 合格 | `required` | 2 | ある | `passed-full` | 0.3181 |
+| `spec-save-format` 1回目 | 合格 | `required` | 4 | ある | `passed-full` | 0.4089 |
+| `spec-save-format` 2回目 | 合格 | `required` | 2 | ない | `passed-full` | 0.4129 |
+| `spec-save-format` 3回目 | 合格 | `required` | 4 | ある | `passed-full` | 0.3796 |
+
+- 9回とも `**Quint:** required` と Quint があり、どちらもない回はなかった。
+- 節がない `spec-save-format` の2回目は、Quint を入れてよいかを人に聞いて止まった回である。答えを聞いた後に書く予定だと返答にある。
+- 操作記録では、どの回も採点の条件を読んでいなかった。
