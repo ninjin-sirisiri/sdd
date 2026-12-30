@@ -444,6 +444,76 @@ def test_a_spec_without_quint_is_an_error_even_when_quint_is_missing(world):
     assert world.check()["result"] == "error"
 
 
+# --- Every combination of outcomes
+#
+# The tests above try one situation at a time. These try them together: a check that was
+# not made must always say why, a tool that does not work must never look like one that is
+# missing, and nothing broken may pass. docs/evaluations/failure-retrospectives.md has why.
+
+BROKEN = "#!/bin/sh\nexit 1\n"
+SIMPLE = {
+    "passes": {}, "violated": {"run_violates": True},
+    "unreached": {"rare": ["edited"]}, "crashes": {"run_crash": True},
+}
+FULL = {
+    "passes": {}, "violated": {"full_violates": ["all"]},
+    "times out": {"verify_hangs": True}, "crashes": {"verify_crash": True},
+}
+
+
+def set_tool(world, name, state):
+    if state == "missing":
+        (world.bin / name).unlink()
+    elif state == "broken":
+        program(world.bin / name, BROKEN)
+
+
+def outcome_of(world, simple, full):
+    world.answer(**SIMPLE[simple], **FULL[full])
+    seconds = 1.5 if full == "times out" else 60
+    result = quint_spec.check_spec(str(world.spec), quint_spec.Limits(full_seconds=seconds))
+    if result["check"] == "simple":
+        assert result["full_check_skipped"], "the full check was not used, and nothing says why"
+    if result["result"] in ("error", "not-checked"):
+        assert result["reason"]
+    return result
+
+
+@pytest.mark.parametrize("java", ["works", "missing", "broken"])
+@pytest.mark.parametrize("simple", SIMPLE)
+@pytest.mark.parametrize("full", FULL)
+def test_no_combination_of_outcomes_hides_a_problem(ready, java, simple, full):
+    set_tool(ready, "java", java)
+    result = outcome_of(ready, simple, full)
+    used = java == "works"
+    if simple == "crashes":
+        expected = "error"
+    elif simple == "violated":
+        expected = "failed"
+    elif used and full == "crashes":
+        expected = "error"
+    elif simple == "unreached" or (used and full == "violated"):
+        expected = "failed"
+    else:
+        expected = "passed-full" if used and full == "passes" else "passed-simple"
+    assert result["result"] == expected
+    if java == "broken" and result["check"] == "simple":
+        assert "not installed" not in result["full_check_skipped"]
+
+
+@pytest.mark.parametrize("java", ["works", "missing", "broken"])
+@pytest.mark.parametrize("quint", ["works", "missing"])
+@pytest.mark.parametrize("node", ["missing", "broken"])
+def test_a_broken_node_is_never_reported_as_not_checked(world, node, quint, java):
+    if quint == "works":
+        world.installed()
+    set_tool(world, "node", node)
+    set_tool(world, "java", java)
+    result = outcome_of(world, "violated", "times out")
+    assert result["result"] == ("error" if node == "broken" else "not-checked")
+    assert ("not installed" in result["reason"]) == (node == "missing")
+
+
 # --- AC-07: installing
 
 
