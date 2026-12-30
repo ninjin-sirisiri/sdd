@@ -40,6 +40,8 @@ FULL_SECONDS = 300
 COMMAND_SECONDS = 300
 INSTALL_SECONDS = 900
 
+NODE_BROKEN = "Node.js is installed, but node --version did not work"
+
 EXIT_CODES = {
     "passed-full": 0, "passed-simple": 0, "failed": 1, "error": 2, "not-checked": 3,
 }
@@ -48,7 +50,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _OBSERVED = re.compile(r"^(\S+) was observed in (\d+) trace\(s\) out of \d+ explored", re.M)
 _VIOLATED = re.compile(r"^\s*❌\s*(\S+)\s*$", re.M)
 _LOCATION = re.compile(r"\S*spec\.qnt:(\d+)")
-_DEEP_FENCE = re.compile(r"^(?: {4,}|[ ]*\t\s*)(?:`{3,}|~{3,})[ \t]*quint[ \t]*$")
+_DEEP_FENCE = re.compile(r"^(?: {4,}|[ ]*\t\s*)(?:`{3,}|~{3,})[ \t]*quint(?:[ \t].*)?$")
 _JAVA_VERSION = re.compile(r'version "(?:1\.)?(\d+)')
 
 # Used once by ``install`` to make Quint fetch its model checker and to prove it runs.
@@ -92,7 +94,8 @@ def extract(markdown: str) -> Extracted:
         fenced = tracker.consume(line)
         is_open = tracker.open_line is not None
         if not was_open and is_open:
-            in_quint = line.strip().lstrip("`~").strip() == "quint"
+            # The language name is the first word; a title may follow it.
+            in_quint = line.strip().lstrip("`~").split()[:1] == ["quint"]
             indent = len(line) - len(line.lstrip(" "))
         elif was_open and is_open and in_quint:
             leading = len(line) - len(line.lstrip(" "))
@@ -200,7 +203,7 @@ def _java_problem() -> str | None:
 
     output = _version_output("java", "-version")
     if output is None:
-        return "Java is not installed"
+        return "Java is not installed" if _tool("java") is None else "java -version did not work"
     match = _JAVA_VERSION.search(output)
     if match is None:
         return "the version of Java could not be read"
@@ -240,6 +243,8 @@ class Tools:
     @property
     def not_checked_reason(self) -> str | None:
         if not self.node:
+            if _tool("node") is not None:
+                return NODE_BROKEN
             return "Node.js is not installed"
         if self.quint is None:
             return f"Quint {VERSION} is not installed"
@@ -529,6 +534,10 @@ class _Checker:
             return ["unknown"]
 
 
+def _too_slow(checker: _Checker) -> str:
+    return f"the full check did not finish in {checker.limits.full_seconds:g} seconds"
+
+
 def _check(checker: _Checker) -> Outcome:
     module = checker.module()
     missing = [
@@ -544,11 +553,14 @@ def _check(checker: _Checker) -> Outcome:
             # Random steps wander; the full check finds the shortest way to break a rule.
             try:
                 shortest = checker.full(module, [])
-            except (QuintError, TimedOut):
-                pass
+            except TimedOut:
+                skipped = _too_slow(checker)
+            except QuintError as error:
+                skipped = str(error)
             else:
                 if shortest.violated:
                     return shortest
+                skipped = "the full check did not reach the broken rule within its step limit"
         return Outcome(
             "failed", "simple", full_check_skipped=skipped, violated=violated, trace=trace
         )
@@ -556,7 +568,7 @@ def _check(checker: _Checker) -> Outcome:
         try:
             return checker.full(module, unseen)
         except TimedOut:
-            skipped = f"the full check did not finish in {checker.limits.full_seconds:g} seconds"
+            skipped = _too_slow(checker)
     if unseen:
         return Outcome(
             "failed", "simple", full_check_skipped=skipped, unreached=unseen,
@@ -569,6 +581,8 @@ def check_spec(path: str, limits: Limits) -> dict:
     try:
         extracted = _read_spec(path)
         tools = find_tools()
+        if tools.not_checked_reason == NODE_BROKEN:
+            raise QuintError(NODE_BROKEN)
         if tools.not_checked_reason is not None:
             outcome = Outcome("not-checked", reason=tools.not_checked_reason)
         else:

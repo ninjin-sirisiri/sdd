@@ -221,11 +221,15 @@ def test_extract_maps_lines_and_removes_the_fence_indent():
     assert found.lines == [4, 5]
 
 
+def test_extract_takes_a_block_with_a_title():
+    assert quint_spec.extract("```quint title\nmodule a {}\n```\n").text == "module a {}\n"
+
+
 @pytest.mark.parametrize("text, message", [
     ("# nothing\n", "no quint code block"),
     ("```quint\n```\n", "no quint code block"),
     ("```quint\nmodule a {}\n", "never closed"),
-    ("```quint title\nmodule a {}\n```\n", "no quint code block"),
+    ("```quintet\nmodule a {}\n```\n", "no quint code block"),
     ("```quint\nmodule a {\n```\n\n    ```quint\n    }\n    ```\n", "at most 3 spaces"),
 ])
 def test_extract_refuses_what_it_would_lose(text, message):
@@ -268,12 +272,22 @@ def test_broken_rule_in_the_simple_check_shows_the_shortest_steps(ready):
     assert result["trace"] == [{"md": 0}, {"md": 1}]
 
 
-@pytest.mark.parametrize("plan", [{}, {"verify_crash": True}, {"deadlock": True}])
-def test_a_rule_broken_only_in_the_simple_check_still_fails(ready, plan):
+@pytest.mark.parametrize("plan, why", [
+    ({}, "step limit"), ({"verify_crash": True}, "something else"), ({"deadlock": True}, "no step"),
+])
+def test_a_rule_broken_only_in_the_simple_check_still_fails(ready, plan, why):
     ready.answer(run_violates=True, **plan)
     result = ready.check()
     assert (result["result"], result["check"]) == ("failed", "simple")
     assert (result["violated"], result["trace"]) == (["safe"], [{"md": 0}, {"md": 1}])
+    assert why in result["full_check_skipped"]
+
+
+def test_a_broken_rule_says_when_the_full_check_timed_out(ready):
+    ready.answer(run_violates=True, verify_hangs=True)
+    result = quint_spec.check_spec(str(ready.spec), quint_spec.Limits(full_seconds=1.5))
+    assert (result["result"], result["check"]) == ("failed", "simple")
+    assert "did not finish" in result["full_check_skipped"]
 
 
 def test_rule_broken_only_in_the_full_check_fails(ready):
@@ -410,6 +424,19 @@ def test_errors_are_never_a_pass(ready, plan, words):
     ready.answer(**plan)
     result = ready.check()
     assert result["result"] == "error" and words in result["reason"]
+
+
+def test_a_node_that_does_not_work_is_an_error(ready):
+    program(ready.bin / "node", "#!/bin/sh\nexit 1\n")
+    result = ready.check()
+    assert result["result"] == "error" and "node --version did not work" in result["reason"]
+
+
+def test_a_java_that_does_not_work_is_not_called_missing(ready):
+    program(ready.bin / "java", "#!/bin/sh\nexit 1\n")
+    result = ready.check()
+    assert result["result"] == "passed-simple"
+    assert result["full_check_skipped"] == "java -version did not work"
 
 
 def test_a_spec_without_quint_is_an_error_even_when_quint_is_missing(world):
