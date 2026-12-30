@@ -20,6 +20,11 @@ MIN_VERSION = (2, 1, 269)
 DEFAULT_MODEL = "claude-sonnet-5-5"
 PACK_COPY = "<pack-copy>"
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+# Answers to eval cases. The evaluated agent can read the pack copy, so they stay out of it.
+HIDDEN = (
+    "docs/evaluations/fixtures/quint-misreading",
+    "tests/test_quint_eval_cases.py",
+)
 
 
 def _label(value: str) -> str:
@@ -226,6 +231,12 @@ def _copy_pack(
             archive_file.seek(0)
             with tarfile.open(fileobj=archive_file) as archive:
                 archive.extractall(copy, members=_archive_members(archive, copy))
+    for name in HIDDEN:
+        hidden = copy / name
+        if hidden.is_dir() and not hidden.is_symlink():
+            shutil.rmtree(hidden)
+        else:
+            hidden.unlink(missing_ok=True)
     evals = evals or root / "evals"
     if case_names is None:
         if evals.is_symlink() or any(path.is_symlink() for path in evals.rglob("*")):
