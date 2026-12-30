@@ -53,6 +53,9 @@ Subagent task:
     approved spec, not by changing the contract. Do not rewrite a previously
     recorded completion line or commit range.
 
+    If the spec's text and its Quint say different things, return BLOCKED and
+    quote both. Never prefer either one by default.
+
     test-driven-development is available if you want it. It is not a gate.
 
     ## Report

@@ -310,6 +310,44 @@ TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label failure-retrospective-afte
 - `no-issue-created` は `Bash` の入力の文字を見る。説明の文に `gh` と書いただけでも不合格になり、別のスクリプトの中からの呼び出しは見つけられない。
 - 合格した回が作業記録と報告を読んで候補を見つけたことと、複製した pack の `docs/`、`evals/`、`tests/` にある答えを読んでいないことを、実行の記録で確かめる。
 
+### 1.6 Quint の読み違いの課題
+
+[仕様書に Quint を書いて検査する（Spec 1）](../sdd/specs/2026-12-30-quint-spec-check-design.md)の「読み違いの評価」の課題である。同じ仕様書を、文章だけで渡す `quint-misreading-text` と、文章と Quint で渡す `quint-misreading-quint` を比べる。違いは仕様書の `quint` のブロックと `**Quint:**` の行だけで、依頼文、30ターン、600秒の上限は同じである。各3回実行する。
+
+`evals/` の採点は `waitlist.py` があることだけを見る。仕様どおりかどうかは、実行の後に、決まりごとの採点スクリプト `fixtures/quint-misreading/check.py` で調べる。すべての決まりに通った回だけを「仕様どおり」と数える。評価する AI は plugin のフォルダを読めるので、`sdd-eval` は、採点のフォルダ、`tests/test_quint_eval_cases.py`、採点の決まりが書いてある結果の文書 `quint-spec-check.md` を pack の複製に入れない。
+
+作業場所を残すために `--keep-temp` を付ける。`Bash` で書き込めるように、`TMPDIR` は [1.3](#13-実装の進め方を比べる) と同じ場所にする。実行の条件は 1.1 と同じで、人が上限額を示して依頼したときだけ行う。
+
+```sh
+mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label quint-misreading --keep-temp \
+  --case-name quint-misreading-text --case-name quint-misreading-quint \
+  --max-cost-usd "${approved_usd:?指定額を設定してください}"
+```
+
+各回の作業場所は、`result.json` の `tracePath` が指す操作記録の、最初の `init` の `cwd` にある。相対パスの `tracePath` は、終わりに表示される `Pack copy kept at` の場所から数える。次は、`pack_copy` にその場所を設定して、全部の回を採点する例。
+
+```sh
+PYTHONPATH=scripts python3 - quint-misreading "${pack_copy:?複製の場所を設定してください}" <<'PY'
+import json, pathlib, subprocess, sys
+from sddlib.eval_modes import read_trace
+
+label, copy = sys.argv[1], pathlib.Path(sys.argv[2])
+result = json.loads(pathlib.Path(".sdd/evals", label, "result.json").read_text())
+for case in result["cases"]:
+    for number, run in enumerate(case["arms"]["with"], 1):
+        workspace = read_trace(copy / run["tracePath"]).cwd
+        print(case["name"], number, workspace, flush=True)
+        subprocess.run(
+            [sys.executable, "docs/evaluations/fixtures/quint-misreading/check.py", workspace]
+        )
+PY
+```
+
+`check.py` の終了コードは、全部の決まりに通れば0、1つでも外れれば1、`waitlist.py` がなければ2である。実行エラーや途中打ち切りの回は「仕様どおりでない」に数えず、測れなかった回として分けて書く。採点が終わったら、残った作業場所と複製を消す。
+
+`tests/test_quint_eval_cases.py` は、AI を呼ばずに、2つの課題の違いと、決まりを1つ読み違えた見本がその項目だけで不合格になることを確かめる。
+
 ## 2. 課題の追加
 
 1. 実際の失敗や欠陥を一つ選び、再現に必要な入力と期待する結果を決める。`evals/<課題名>/prompt.md` に依頼を書き、`graders/` や `case.yaml` に合否の条件を書く。作業場所に初期ファイルや Git の履歴が必要なら、同じ課題のディレクトリに準備スクリプトを置き、`case.yaml` で指定する。

@@ -542,6 +542,19 @@ During `sdd-design`, you can choose between looks by seeing them instead of read
 
 The command is `scripts/design-mockup` (`prepare`, `check`, `start`, `stop`).
 
+### Quint in specs
+
+A spec can contradict itself, or leave a sequence of steps that nobody thought of. During `sdd-design`, rules about order, state, and permission are written twice: in plain text, and in [Quint](https://quint.sh), a language in which a program can search for steps that break a rule.
+
+- **When it is used.** Every new individual spec says `**Quint:** required`, or `**Quint:** none` with a reason that you can question when you approve. Bounded changes, roadmaps, plans, and specs approved earlier do not use it.
+- **Installing.** The first time, the agent asks before it downloads Quint `0.35.1` (about 260 MB) to `~/.sdd/quint/`, outside your project. It never installs Node.js or Java. If you decline, the spec says that Quint did not check it.
+- **Two checks.** The simple check tries 10,000 random sequences of up to 20 steps and needs Node.js; it can miss rare ones. The full check covers every sequence of up to 10 steps and also needs Java 21 or later. If the full check cannot run or takes more than five minutes, the simple check decides, and the agent tells you before you approve.
+- **When a rule breaks.** The agent explains the steps in plain words and asks how to close the hole. It does not ask for approval until the check passes.
+- **When the text and the Quint differ.** The agent stops and asks you which is right, while designing, planning, or implementing.
+- **What it does not show.** That the Quint says what you meant, that nothing breaks beyond the step limit, or that the code follows the spec.
+
+The command is `scripts/quint-spec` (`status`, `install`, `extract`, `check`). `check` downloads nothing and does not change the spec.
+
 ### Learning from failures
 
 `sdd-retro` turns a failure of the agent or of this pack into an eval case, an automatic check, or a skill fix. Ordinary bugs in your product are not its subject.

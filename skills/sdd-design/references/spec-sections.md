@@ -52,6 +52,12 @@ acceptance criteria, or `## Agent decisions`, or record an agent decision
 justified by the open point. A non-goals section may only refer to the open
 item; do not restate the handling there.
 
+## Quint
+
+Every new individual architectural spec has one `**Quint:**` line, and a spec
+with `**Quint:** required` also has `quint` blocks and a `## Quint check`
+section. `<pack-root>/skills/sdd-design/references/quint.md` says when and how.
+
 ## Self-review
 
 Self-review: no placeholders, no contradictions, one interpretation per requirement, scope that fits one plan.

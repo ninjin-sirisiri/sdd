@@ -16,7 +16,7 @@ On a confused or mismatched follow-up, go straight to Re-explain and wait.
 **Only at a new design's entry.** In a follow-up turn, including a resumed or
 reloaded interview, skip this whole entry section. If the human asks to
 enable or disable during that design, tell them it can be changed at the
-start of a new `sdd-design`; continue this design without running `select`.
+start of a new `sdd-design`.
 
 Before asking the plan-check choice, read `<pack-root>/skills/sdd-design/references/plan-check-entry.md`.
 
@@ -101,11 +101,11 @@ Explain each term at its first use anywhere in the reply, including context
 before questions. Use plain words for pack terms, English technical terms,
 and code names (including proposed names). For each option, say what changes
 for the user if it is chosen, with a concrete example. Per option, say in one sentence what
-changes for the user if they choose it. Name an operation, command, or code name
-only when the decision needs it, and say what it does.
+changes for the user if they choose it.
 
 Mention an ADR number, a document name, or a code name only when the human's
 decision needs it; in the question, say in plain words what it decided or does.
+Likewise for operations and commands.
 
 Before the first question about how something looks, read
 `<pack-root>/skills/sdd-design/references/design-mockups.md`.
@@ -183,8 +183,8 @@ constraints in chat. Distinguish the results required now, prohibited
 substitutes, and evidence of completion from future work. Get explicit
 confirmation of this understanding. If an answer is ambiguous about what it
 changes, show the difference from the previous proposal and confirm it before
-saving. For a roadmap, present the split and order too. For a new roadmap,
-confirm the split and order before saving and keep the approval after saving.
+saving. For a roadmap, present the split and order too; for a new one,
+confirm them before saving and keep the approval after saving.
 A chat outline is not a saved document.
 
 When confirming a new individual architectural spec, show concrete examples
@@ -319,8 +319,10 @@ Include `## Examples` and `## Agent decisions` under those exact English heading
 
 ## Acceptance contract for new individual architectural specs
 
-Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`.
+Before writing a new individual architectural spec, read `<pack-root>/skills/sdd-design/references/acceptance-contract.md`
+and `<pack-root>/skills/sdd-design/references/quint.md`.
 Before drafting Examples or Agent decisions, also read `<pack-root>/skills/sdd-design/references/spec-sections.md`.
+While `quint-spec check` returns `failed` or `error`, do not ask for approval of the spec.
 
 ## Pack root
 

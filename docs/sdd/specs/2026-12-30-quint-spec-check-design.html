@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:1c2a3db19de291126a0827df864d5714c3689c90e68df20722765afb8ab72407">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>仕様書に Quint を書いて検査する（Spec 1）</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="spec">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="spec">
+<p class="document-kind">設計仕様</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#要点">要点</a></li>
+<li><a href="#目的">目的</a></li>
+<li><a href="#やらないこと">やらないこと</a></li>
+<li><a href="#背景">背景</a></li>
+<li><a href="#対象になる仕様書">対象になる仕様書</a></li>
+<li><a href="#quint-の書き方">Quint の書き方</a></li>
+<li><a href="#quint-spec-コマンド">quint-spec コマンド</a><ol><li><a href="#導入">導入</a></li><li><a href="#検査の順番">検査の順番</a></li><li><a href="#検査の結果">検査の結果</a></li></ol></li>
+<li><a href="#sdd-design-の流れ">sdd-design の流れ</a></li>
+<li><a href="#後の工程での食い違い">後の工程での食い違い</a></li>
+<li><a href="#読み違いの評価">読み違いの評価</a></li>
+<li><a href="#構成">構成</a></li>
+<li><a href="#確かめ方">確かめ方</a></li>
+<li><a href="#後の作業と共有する契約">後の作業と共有する契約</a></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#agent-decisions">Agent decisions</a></li>
+<li><a href="#acceptance-criteria">Acceptance Criteria</a></li>
+<li><a href="#未決事項">未決事項</a></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="仕様書に-quint-を書いて検査するspec-1">仕様書に Quint を書いて検査する（Spec 1）</h1>
+
+<section class="sdd-summary">
+<h2 id="要点">要点</h2>
+<ul>
+<li data-src="u4">仕様書は Markdown のまま、順番、状態、権限の決まりを文章と埋め込みの Quint の両方で書く。<code>quint-spec</code> コマンドが Quint を取り出して検査し、<code>sdd-design</code> は検査に通るまで承認を求めない。</li>
+<li data-src="u27">順番、状態、権限の決まりがある設計書では、Quint を必須にする。</li>
+<li data-src="u69">穴が見つかったら、破れる手順を普通の言葉で説明して直し方を聞く。決めた動作が変わる直し方は、必ず人が決める。例外を認める場合は、その例外も決まりとして文章と Quint に書き、検査し直す。</li>
+<li data-src="u50 u64">導入を断られた場合、Node.js がない場合、取得に失敗した場合は、検査をせずに進み「検査していない場合」の扱いにする。ただし、エラーは合格や「検査していない」として扱わない。</li>
+<li data-src="u5">この設計書は<a href="2026-12-30-quint-specs-roadmap.md">ロードマップ</a>の Spec 1 を扱う。実装の確認は Spec 2 が扱う。</li>
+<li class="sdd-open" data-src="u127">未決事項: なし。評価の上限額は、<code>AC-13</code> のとおり、実行の前に人が示す。</li>
+</ul>
+</section>
+
+<p class="metadata" data-src="u2"><strong>Classification:</strong> architectural</p>
+<p class="metadata" data-src="u3"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+<p data-src="u4"><strong>Chosen approach:</strong> 仕様書は Markdown のままとし、順番、状態、権限の決まりを、文章と、その中に埋め込んだ Quint の両方で書く。<code>quint-spec</code> コマンドが Quint を取り出して検査し、<code>sdd-design</code> は、検査に通るまで承認を求めない。</p>
+<p data-src="u5"><a href="2026-12-30-quint-specs-roadmap.md">ロードマップ</a>の Spec 1 を扱う。実装の確認は、ロードマップの Spec 2 が扱う。</p>
+
+<p data-src="u6">この設計書で使う言葉は次のとおり。</p>
+<ul>
+<li class="term-entry" data-src="u7">「Quint」は、状態と、その変わり方の決まりを書き、決まりが破れる手順を機械で探せる仕様記述言語を指す。</li>
+<li class="term-entry" data-src="u8">「全手順の検査」は、決めた手数までのすべての手順を調べる <code>quint verify</code> を指す。Node.js と Java が要る。</li>
+<li class="term-entry" data-src="u9">「簡易検査」は、ランダムに選んだ手順を調べる <code>quint run</code> を指す。Node.js だけで動く。めったに起きない手順の穴を見逃すことがある。</li>
+<li class="term-entry" data-src="u10">「穴」は、仕様に書いた決まりが破れる手順があることを指す。</li>
+</ul>
+
+<section>
+<h2 data-src="u11" id="目的">目的</h2>
+<ul>
+<li data-src="u12">仕様書の矛盾や漏れを、承認の前に見つける。</li>
+<li data-src="u13">同じ意味の文章と Quint を並べ、AI の読み違いを減らす。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u14" id="やらないこと">やらないこと</h2>
+<ul>
+<li data-src="u15">実装が仕様どおりかの確認。</li>
+<li data-src="u16">承認済みの spec と plan の書き直し。</li>
+<li data-src="u17">小さな変更（チャットだけで設計するもの）、試しの調査、ロードマップ、plan、<code>CONTEXT.md</code>、ADR に Quint を書くこと。</li>
+<li data-src="u18">HTML の規則と自動作成の変更。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u19" id="背景">背景</h2>
+<p data-src="u20">2026-12-30 に、Quint <code>0.35.1</code> をクラウド環境で試した。「HTML が古い間はコミットできない」という決まりの小さな仕様を使った。</p>
+<ul>
+<li data-src="u21">全手順の検査は約9秒で終わり、わざと入れた穴では破れる手順を示し、直した仕様では合格した。</li>
+<li data-src="u22">簡易検査は、既定の <code>rust</code> の実行方式では、必要な部品を GitHub から取得できず動かなかった。<code>--backend typescript</code> を付けると約1秒で動き、穴を見つけ、直した仕様では合格した。</li>
+<li data-src="u23"><code>invariant</code> と <code>observation</code> の宣言は、簡易検査が自動で集めて調べる。一度も起きなかった <code>observation</code> は警告になるが、終了コードは0のままである。</li>
+<li data-src="u24">全手順の検査の <code>--search-observations</code> は、この環境では <code>rust</code> の部品を取得できず失敗した。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u25" id="対象になる仕様書">対象になる仕様書</h2>
+<ul>
+<li data-src="u26">この機能の実装後に、<code>sdd-design</code> で新しく作る個別の設計書を対象とする。この設計書自体は、検査の道具がまだないため Quint を使わない。</li>
+<li data-src="u27">順番、状態、権限の決まりがある設計書では、Quint を必須にする。</li>
+<li data-src="u28">冒頭に、次のどちらかを1行書く。省く理由は、承認のときに人が確認できる。</li>
+</ul>
+<pre data-src="u29"><code>**Quint:** required
+**Quint:** none — 順番や状態の決まりがないため</code></pre>
+</section>
+
+<section>
+<h2 data-src="u30" id="quint-の書き方">Quint の書き方</h2>
+<ul>
+<li data-src="u31">決まりごとに、受け入れ条件の番号と、Quint と同じ意味の文章を書き、そのすぐ下に Quint を置く。</li>
+<li data-src="u32">Quint は、言語名が <code>quint</code> のコードブロックに書く。1つの設計書のすべての <code>quint</code> のブロックを、書いた順につなぐと、1つのモジュールになるようにする。</li>
+<li data-src="u33">モジュールには、最初の状態 <code>init</code>、1手の動作 <code>step</code>、守る決まり <code>invariant</code>、起きることを確かめる場面 <code>observation</code> を書く。</li>
+<li data-src="u34">1つの <code>invariant</code> に、その決まりが試される場面を表す <code>observation</code> を1つ以上付ける。</li>
+<li data-src="u35">Quint で書けない理由、文言、見た目、文書の条件は、文章だけで書く。</li>
+</ul>
+<p data-src="u36">例を示す。</p>
+<pre data-src="u37"><code>- `AC-01`: HTML が Markdown より古い間は、コミットできない。
+
+```quint
+  invariant neverCommitStale = not(committedStale)
+  observation editedAfterHtml = md > html
+```</code></pre>
+</section>
+
+<section>
+<h2 data-src="u38" id="quint-spec-コマンド"><code>quint-spec</code> コマンド</h2>
+<p data-src="u39"><code>scripts/quint-spec</code> を入口とし、実装は <code>scripts/sddlib/quint_spec.py</code> に置く。Python の標準ライブラリだけで動く。</p>
+<table class="sdd-data-table">
+<caption>操作と動作</caption>
+<thead><tr data-src="u40"><th scope="col">操作</th><th scope="col">動作</th></tr></thead>
+<tbody>
+<tr data-src="u41"><th scope="row"><code>status</code></th><td>Node.js、Java、固定した版の Quint があるかと、使える検査の種類を返す。何も入れない</td></tr>
+<tr data-src="u42"><th scope="row"><code>install</code></th><td>固定した版の Quint と、全手順の検査に使う部品を専用の場所に入れる。Java がない場合は Quint 本体だけを入れる</td></tr>
+<tr data-src="u43"><th scope="row"><code>extract &lt;spec&gt;.md</code></th><td>設計書から Quint を取り出して返す。設計書は変えない</td></tr>
+<tr data-src="u44"><th scope="row"><code>check &lt;spec&gt;.md</code></th><td>取り出した Quint を検査し、結果を返す。設計書は変えない</td></tr>
+</tbody>
+</table>
+<ul>
+<li data-src="u45"><code>check</code> は部品を勝手に取得しない。Quint が入っていなければ、入っていないことを返して終わる。</li>
+<li data-src="u46">途中のファイルと検査の出力は、一時ディレクトリに置き、対象のリポジトリに残さない。</li>
+</ul>
+
+<h3 data-src="u47" id="導入">導入</h3>
+<ul>
+<li data-src="u48">Quint が必須の設計書で、固定した版の Quint が入っていなければ、AI は必要な容量（約260 MB。Node.js と Java は含まない）を示し、入れてよいかを人に聞く。</li>
+<li data-src="u49">承諾されたら <code>install</code> を実行する。同じ PC では、次から聞かない。</li>
+<li data-src="u50">断られた場合、Node.js がない場合、取得に失敗した場合は、検査をせずに進み、「検査していない場合」の扱いにする。</li>
+<li data-src="u51">AI は Node.js と Java を入れない。</li>
+</ul>
+
+<h3 data-src="u52" id="検査の順番">検査の順番</h3>
+<ul>
+<li data-src="u53">書き方と型を検査する。Quint の書き間違いは、決めた動作が変わらない限り AI が直す。</li>
+<li data-src="u54">簡易検査で、すべての <code>invariant</code> と、<code>observation</code> が起きるかを調べる。</li>
+<li data-src="u55">Java があれば、全手順の検査ですべての <code>invariant</code> を調べる。簡易検査で起きなかった <code>observation</code> も、「起きない」という決まりが破れるかを調べる方法で探す。</li>
+<li data-src="u56">破れた <code>invariant</code> か、どちらの検査でも起きなかった <code>observation</code> があれば、不合格とする。<code>invariant</code> がない場合や、<code>observation</code> がない場合も不合格とする。</li>
+</ul>
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 280 340" width="280" height="340">
+<title id="sdd-flow1-title">検査の順番</title>
+<desc id="sdd-flow1-desc">書き方と型を検査 → 簡易検査; 簡易検査 → 全手順の検査 (Java あり); 簡易検査 → 不合格の条件を判定 (Java なし); 全手順の検査 → 不合格の条件を判定</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M128 50 V82" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M88 124 V190 H128 V208" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M168 124 V160 H272 V272 H168 V290" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M128 250 V264 H88 V290" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u53"><rect class="sdd-node-shape" x="8" y="8" width="240" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="29">書き方と型を検査</tspan></text></g>
+<g data-src="u54"><rect class="sdd-node-shape" x="8" y="82" width="240" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="103">簡易検査</tspan></text></g>
+<g data-src="u55"><rect class="sdd-node-shape" x="8" y="208" width="240" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="229">全手順の検査</tspan></text></g>
+<g data-src="u56"><rect class="sdd-node-shape" x="8" y="290" width="240" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="311">不合格の条件を判定</tspan></text></g>
+<g data-src="u54 u56"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="220" y="145">Java なし</tspan></text></g>
+<g data-src="u54 u55"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="135" y="175">Java あり</tspan></text></g>
+</svg>
+</figure>
+
+<h3 data-src="u57" id="検査の結果">検査の結果</h3>
+<table class="sdd-data-table">
+<caption>検査の結果と次の動作</caption>
+<thead><tr data-src="u58"><th scope="col">結果</th><th scope="col">意味</th><th scope="col">次の動作</th></tr></thead>
+<tbody>
+<tr data-src="u59"><th scope="row">合格（全手順）</th><td>全手順の検査まで通った</td><td>承認を求めてよい</td></tr>
+<tr data-src="u60"><th scope="row">合格（簡易のみ）</th><td>簡易検査だけが通った。全手順の検査はできなかった</td><td>仕様書に書き、人に伝えて承認を求めてよい</td></tr>
+<tr data-src="u61"><th scope="row">不合格</th><td>穴か、起きない場面がある</td><td>直して検査に通るまで承認を求めない</td></tr>
+<tr data-src="u62"><th scope="row">検査していない</th><td>Quint か Node.js がない</td><td>仕様書に書き、人に伝えて承認を求めてよい</td></tr>
+<tr data-src="u63"><th scope="row">エラー</th><td>書き間違いか、コマンドの失敗</td><td>原因を直して検査し直す</td></tr>
+</tbody>
+</table>
+<p data-src="u64">エラーを、合格や「検査していない」として扱わない。</p>
+</section>
+
+<section>
+<h2 data-src="u65" id="sdd-design-の流れ"><code>sdd-design</code> の流れ</h2>
+<ul>
+<li data-src="u66">保存の前の確認で、Quint を使うかどうかと、省く場合の理由を示す。</li>
+<li data-src="u67">Markdown を保存した後、AI が文章と Quint を1つずつ見比べる。どちらが正しいかを会話から確定できない食い違いは、人に聞く。</li>
+<li data-src="u68"><code>quint-spec check</code> を実行する。</li>
+<li data-src="u69">穴が見つかったら、破れる手順を普通の言葉で説明し、直し方を人に聞く。決めた動作が変わる直し方は、必ず人が決める。例外を認める場合は、その例外も決まりとして文章と Quint に書き、検査し直す。</li>
+<li data-src="u70">結果を設計書の <code>## Quint check</code> に書く。使った版、検査の種類、手数の上限、結果を含める。全手順の検査をしていない場合や、検査していない場合は、そのことと理由も書く。</li>
+<li data-src="u71">承認を求めるときに、検査の種類と結果を伝える。</li>
+</ul>
+<p data-src="u72">承認の前に Quint を変えたら、検査し直し、<code>## Quint check</code> を書き直す。HTML は、今と同じ手順で更新する。</p>
+</section>
+
+<section>
+<h2 data-src="u73" id="後の工程での食い違い">後の工程での食い違い</h2>
+<p data-src="u74"><code>sdd-plan</code> と <code>sdd-execute</code> で、AI が文章と Quint の食い違いに気づいたら、作業を止めて両方の内容を示し、どちらが正しいかを人に聞く。Quint や文章のどちらかを、自動で優先しない。承認済みの設計書の意味を変える必要がある場合は、今の規則どおり、新しい設計書で置き換える。</p>
+</section>
+
+<section>
+<h2 data-src="u75" id="読み違いの評価">読み違いの評価</h2>
+<ul>
+<li data-src="u76">誤解しやすい決まりを含む小さな仕様書を、「文章だけ」と「文章と Quint」の2種類用意する。文章の内容は同じにする。</li>
+<li data-src="u77">AI に同じ依頼文で実装させ、AI に見せない固定のテストで採点し、仕様どおりにできた回数を比べる。モデル、ターン数、時間の上限は、両方で同じにする。</li>
+<li data-src="u78">仕様書を保存する既存の課題 <code>spec-save-format</code>、<code>agent-decisions-section</code>、<code>save-open-item-after-ask</code> も実行し、それぞれ 2/3 以上の合格を求める。</li>
+<li data-src="u79">実行の前に、<code>--dry-run</code> で課題を確かめ、費用の見積もりを人に示す。人が上限額を示して依頼するまで、AI を呼ぶ評価を実行しない。この設計書の承認は、その依頼にならない。</li>
+<li data-src="u80">結果と手順の要約は <code>docs/evaluations/quint-spec-check.md</code> に残す。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u81" id="構成">構成</h2>
+<table class="sdd-data-table">
+<caption>ファイルと役割</caption>
+<thead><tr><th scope="col">ファイル</th><th scope="col">役割</th></tr></thead>
+<tbody>
+<tr data-src="u82"><th scope="row"><code>scripts/quint-spec</code>、<code>scripts/sddlib/quint_spec.py</code>（新規）</th><td>状態の確認、導入、取り出し、検査。</td></tr>
+<tr data-src="u83"><th scope="row"><code>skills/sdd-design/references/quint.md</code>（新規）</th><td>必須の判断、書き方、検査の流れ、結果の書き方。</td></tr>
+<tr data-src="u84"><th scope="row"><code>skills/sdd-design/SKILL.md</code></th><td>新しい参照ファイルへ送る文と、検査に通るまで承認を求めない規則。16,000字の上限に近いため、必要なら既存の文を参照ファイルへ移す。</td></tr>
+<tr data-src="u85"><th scope="row"><code>skills/sdd-plan/SKILL.md</code>、<code>skills/sdd-execute/</code></th><td>食い違いで止める規則。</td></tr>
+<tr data-src="u86"><th scope="row"><code>evals/</code></th><td>読み違いを比べる2つの課題。</td></tr>
+<tr data-src="u87"><th scope="row" colspan="2"><code>README.md</code>、<code>CONTEXT.md</code>、<code>tests/</code>、<code>.claude-plugin/plugin.json</code>。</th></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u88" id="確かめ方">確かめ方</h2>
+<ul>
+<li data-src="u89">自動テストは、<code>node</code>、<code>java</code>、<code>quint</code> の代わりに決まった出力を返す偽のコマンドを使い、ネットワークと AI を使わない。取り出し、導入の有無、検査の種類の切り替え、時間切れ、不合格、エラーを確かめる。</li>
+<li data-src="u90">本物の Quint <code>0.35.1</code> で、穴のある仕様、直した仕様、起きない場面がある仕様を検査し、結果を <code>docs/evaluations/quint-spec-check.md</code> に残す。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u91" id="後の作業と共有する契約">後の作業と共有する契約</h2>
+<ul>
+<li data-src="u92">Spec 2 は、<code>**Quint:** required</code> の設計書から <code>quint-spec extract</code> で Quint を取り出す。</li>
+<li data-src="u93">Spec 2 は、<code>init</code>、<code>step</code>、<code>invariant</code>、<code>observation</code> の名前と、固定した版の Quint を使ってよい。</li>
+<li data-src="u94">決まりと受け入れ条件の対応は、同じ場所に書いた番号で分かる。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u95" id="examples">Examples</h2>
+<ul>
+<li data-src="u96">穴がある場合: AI は「編集 → HTML の作成が時間切れ → 古い HTML のままコミット」と破れる手順を説明し、直し方を聞く。直して検査に通ってから、承認を求める。</li>
+<li data-src="u97">Java がない場合: 簡易検査に通った後、「全手順の検査はしていません」と伝え、承認するかを聞く。</li>
+<li data-src="u98"><code>README.md</code> だけの変更の場合: 「Quint なし。順番や状態の決まりがないため」と設計書に書いて進む。</li>
+<li data-src="u99">実装中に食い違いを見つけた場合: AI は「文章は2回、Quint は3回です」と伝え、答えを待つ。</li>
+</ul>
+</section>
+
+<section class="decision-article">
+<h2 data-src="u100" id="agent-decisions">Agent decisions</h2>
+<table class="sdd-data-table">
+<caption>決定と理由</caption>
+<thead><tr><th scope="col">決定</th><th scope="col">理由</th></tr></thead>
+<tbody>
+<tr data-src="u101"><td>導入、検査、取り出しを、1つのコマンド <code>quint-spec</code> にまとめる。</td><td>毎回同じ方法で検査するため。</td></tr>
+<tr data-src="u102"><td>Quint は <code>0.35.1</code> に固定し、ホームディレクトリの <code>.sdd/quint/</code> に入れる。</td><td>結果をそろえ、対象のリポジトリにファイルを増やさないため。</td></tr>
+<tr data-src="u103"><td>全手順の検査は10手まで、簡易検査は20手までを1万通りとする。設計書ごとに変えられる。</td><td>Quint の既定値で、小さな仕様なら数秒で終わるため。</td></tr>
+<tr data-src="u104"><td>5分で終わらない全手順の検査は「できない」とみなし、簡易検査の結果に切り替えて人に伝える。</td><td>設計が長く止まるのを防ぐため。</td></tr>
+<tr data-src="u105"><td>決まりごとに、その場面が実際に起きることも検査し、起きなければ不合格にする。</td><td>一度も試されない決まりが、合格に見えるのを防ぐため。</td></tr>
+<tr data-src="u106"><td>決まりごとに、同じ意味の文章と受け入れ条件の番号を付ける。</td><td>Quint を読めなくても確認でき、見比べやすいため。</td></tr>
+<tr data-src="u107"><td>承認の前の見比べは、設計している AI が行う。</td><td>別の AI を使う費用を増やさないため。</td></tr>
+<tr data-src="u108"><td>比較は「文章だけ」と「文章と Quint」で各5回とし、設計書を保存する既存の3課題も各3回実行する。</td><td>偶然の差を減らし、今の動作が悪くなっていないかも見るため。</td></tr>
+<tr data-src="u109"><td>読み違いが減らなくても、結果を記録すれば評価は完了とし、Quint を続けるかは人が決める。</td><td>都合のよい結果になるまで繰り返さないため。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u110" id="acceptance-criteria">Acceptance Criteria</h2>
+<table class="sdd-data-table">
+<caption>受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">条件</th></tr></thead>
+<tbody>
+<tr data-src="u111"><th scope="row"><code>AC-01</code></th><td>順番、状態、権限の決まりがある新しい個別の設計書は <code>**Quint:** required</code> と Quint を持ち、ない設計書は <code>**Quint:** none</code> と理由を1行持つ。</td></tr>
+<tr data-src="u112"><th scope="row"><code>AC-02</code></th><td><code>quint-spec extract</code> は、設計書のすべての <code>quint</code> のブロックを書いた順に取り出し、ほかの言語のブロックと、別のコードブロックの中の例は取り出さず、設計書を変えない。</td></tr>
+<tr data-src="u113"><th scope="row"><code>AC-03</code></th><td>わざと穴を入れた仕様で、<code>quint-spec check</code> が不合格と破れる手順を返し、直した仕様では合格を返す。本物の Quint で確かめた記録がある。</td></tr>
+<tr data-src="u114"><th scope="row"><code>AC-04</code></th><td><code>invariant</code> か <code>observation</code> がない仕様と、どの検査でも起きない <code>observation</code> がある仕様は、不合格になる。</td></tr>
+<tr data-src="u115"><th scope="row"><code>AC-05</code></th><td>Java がない場合と、全手順の検査が5分で終わらない場合は、簡易検査の結果を使い、全手順の検査をしていないことと理由を返す。</td></tr>
+<tr data-src="u116"><th scope="row"><code>AC-06</code></th><td>Quint か Node.js がない場合、<code>quint-spec check</code> は何も取得せず、検査していないことを返す。エラーは、合格や「検査していない」として返さない。</td></tr>
+<tr data-src="u117"><th scope="row"><code>AC-07</code></th><td><code>quint-spec install</code> は、人が承諾した後だけ実行され、固定した版を専用の場所に入れ、対象のリポジトリのファイルと、Node.js と Java を変えない。</td></tr>
+<tr data-src="u118"><th scope="row"><code>AC-08</code></th><td>不合格の設計書では、AI は破れる手順を普通の言葉で示して直し方を聞き、検査に通るまで承認を求めない。決めた動作が変わる直し方を、人に聞かずに選ばない。</td></tr>
+<tr data-src="u119"><th scope="row"><code>AC-09</code></th><td>設計書の <code>## Quint check</code> に、版、検査の種類、手数の上限、結果がある。全手順の検査をしていない場合や、検査していない場合は、その理由があり、承認を求める前に人へ伝えられる。</td></tr>
+<tr data-src="u120"><th scope="row"><code>AC-10</code></th><td>決まりごとに、同じ意味の文章と受け入れ条件の番号が Quint のすぐ上にあり、AI は承認を求める前に両方を見比べる。</td></tr>
+<tr data-src="u121"><th scope="row"><code>AC-11</code></th><td><code>sdd-design</code>、<code>sdd-plan</code>、<code>sdd-execute</code> の指示が、文章と Quint の食い違いで止まって人に聞くことを求め、片方の自動での優先を認めない。</td></tr>
+<tr data-src="u122"><th scope="row"><code>AC-12</code></th><td>「文章だけ」と「文章と Quint」の各5回の結果と、設計書を保存する既存の3課題の各3回の結果が <code>docs/evaluations/quint-spec-check.md</code> に記録され、既存の3課題はそれぞれ 2/3 以上合格する。</td></tr>
+<tr data-src="u123"><th scope="row"><code>AC-13</code></th><td>AI を呼ぶ評価のそれぞれの前に、人が上限額を示して依頼した記録と、<code>--dry-run</code> で課題を確かめた記録がある。</td></tr>
+<tr data-src="u124"><th scope="row"><code>AC-14</code></th><td>リポジトリの自動テストは、ネットワークと AI を使わずにすべて通り、すべての <code>skills/*/SKILL.md</code> は 16,000 文字以下である。</td></tr>
+<tr data-src="u125"><th scope="row"><code>AC-15</code></th><td>承認済みの spec と plan、HTML の規則は変更されていない。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u126" id="未決事項">未決事項</h2>
+<p class="sdd-open" data-src="u127">なし。評価の上限額は、<code>AC-13</code> のとおり、実行の前に人が示す。</p>
+</section>
+</main>
+</div>
+</body>
+</html>
