@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:1c08ad82f627fda2372828ba7e5a19fda1e9c313b95b83b722734a3dd767e7f9">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>仕様書に Quint を取り入れるロードマップ</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="spec">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="spec">
+<p class="document-kind">設計ロードマップ</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#要点">要点</a></li>
+<li><a href="#目的と完了条件">目的と完了条件</a></li>
+<li><a href="#決まったこと">決まったこと</a></li>
+<li><a href="#開始時に確認した事実">開始時に確認した事実</a></li>
+<li><a href="#spec-の分割">Spec の分割</a><ol><li><a href="#spec-1--quint-で書いて検査する">Spec 1 — Quint で書いて検査する</a></li><li><a href="#spec-2--実装で再生する">Spec 2 — 実装で再生する</a></li></ol></li>
+<li><a href="#依存関係と設計順">依存関係と設計順</a></li>
+<li><a href="#共通する契約の所有">共通する契約の所有</a></li>
+<li><a href="#未決事項">未決事項</a></li>
+<li><a href="#対象外">対象外</a></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="仕様書に-quint-を取り入れるロードマップ">仕様書に Quint を取り入れるロードマップ</h1>
+
+<section class="sdd-summary">
+<h2 id="要点">要点</h2>
+<ul>
+<li data-src="u3 u9">仕様の矛盾や漏れ、実装と仕様のずれ、AI の読み違いを減らすため、Markdown の仕様書の中に Quint を書き、機械で検査し、実装の確認にも使う。</li>
+<li data-src="u11">順番、状態、権限の決まりがある仕様書では Quint を必須にする。省く場合は理由を1行書く。</li>
+<li data-src="u12 u13">接続用ライブラリがある言語では、Quint から作った手順の再生が必須。ない言語では、AI が普通のテストを書き、再生では確かめていないことを記録する。</li>
+<li data-src="u33 u26 u31">次に設計するのは Spec 1（その後に Spec 2）。どちらも未着手で、設計書は作成していない。</li>
+<li class="sdd-open" data-src="u44 u45 u46 u47">未決: 検査できない・落ちた場合に承認や保存を止めるか、AI の読み違いが減ったことの確かめ方（Spec 1 の設計中に決める）。公式チーム以外の接続用ライブラリの採用基準、Quint とコードの対応づけ（Spec 2 の設計中に決める）。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u2" id="目的と完了条件">目的と完了条件</h2>
+<p data-src="u3">この skill pack で仕様書を作る人のために、仕様の矛盾や漏れ、実装と仕様のずれ、AI の読み違いを減らす。そのために、Markdown の仕様書の中に Quint を書き、機械で検査し、実装の確認にも使う。</p>
+<p class="sdd-note" data-src="u4">Quint は、状態と、その変わり方の決まりを書き、決まりが破れる手順を機械で探せる仕様記述言語である。このロードマップで「再生」は、Quint から出した操作の手順を本物のコードで実行し、1手ごとに結果を比べることを指す。「接続用ライブラリ」は、再生を各言語のテストとして動かすためのライブラリを指す。</p>
+<p data-src="u5">全体の完了条件は次のとおり。</p>
+<ul>
+<li data-src="u6">Spec 1 と Spec 2 が、それぞれの完了の目安を満たす。</li>
+<li data-src="u7">AI の読み違いが減ったことを、Spec 1 の設計で決める方法で確かめた結果が残る。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u8" id="決まったこと">決まったこと</h2>
+<ul>
+<li data-src="u9">仕様書は Markdown のままとし、その中に Quint を書く。Quint で検査できない理由や文言は、文章で書く。</li>
+<li data-src="u10">HTML は、今と同じく人が読む文書として残す。</li>
+<li data-src="u11">順番、状態、権限の決まりがある仕様書では、Quint を必須にする。省く場合は、理由を1行書く。</li>
+<li data-src="u12">接続用ライブラリがある言語（JS/TS、Python、Rust など）で実装するときは、Quint から作った手順の再生を必須にする。普通のテストだけで代わりにしない。</li>
+<li data-src="u13">接続用ライブラリがない言語では、AI が Quint の決まりを見て普通のテストを書き、再生では確かめていないことを記録する。</li>
+</ul>
+</section>
+
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 360 250" width="360" height="250">
+<title id="sdd-flow1-title">実装の言語による確認方法</title>
+<desc id="sdd-flow1-desc">実装する言語 → Quint の手順を再生（必須） (接続用ライブラリあり); 実装する言語 → 普通のテストを書き、未再生を記録 (接続用ライブラリなし)</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M153.3 50 V160 H88 V178" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M206.7 50 V108 H272 V178" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u12 u13"><rect class="sdd-node-shape" x="100" y="8" width="160" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="29">実装する言語</tspan></text></g>
+<g data-src="u12"><rect class="sdd-node-shape" x="8" y="178" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="199">Quint の手順を</tspan><tspan x="88" y="221">再生（必須）</tspan></text></g>
+<g data-src="u13"><rect class="sdd-node-shape" x="192" y="178" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="272" y="199">普通のテストを</tspan><tspan x="272" y="221">書き、未再生を記録</tspan></text></g>
+<g data-src="u12 u13"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="268.7" y="71">接続用</tspan><tspan x="268.7" y="93">ライブラリなし</tspan></text></g>
+<g data-src="u12 u13"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="91.3" y="123">接続用</tspan><tspan x="91.3" y="145">ライブラリあり</tspan></text></g>
+</svg>
+</figure>
+
+<section>
+<h2 data-src="u14" id="開始時に確認した事実">開始時に確認した事実</h2>
+<p data-src="u15">2026-12-30 の時点の記録である。</p>
+<ul>
+<li data-src="u16">Quint <code>0.35.1</code> で、「HTML が古い間はコミットできない」という決まりを小さな仕様に書き、わざと確認を抜いて <code>quint verify</code> を実行した。約10秒で、破れる手順が示された。</li>
+<li data-src="u17"><code>quint verify</code> は、既定では決めた手数までの全手順を調べる。Node.js と Java が必要で、試した環境では約 260 MB を使った。</li>
+<li data-src="u18">手順をランダムに試す <code>quint run</code> は、このクラウド環境では必要な部品を GitHub から取得できず、動かなかった。公式資料が示す再生用の手順の作り方は、このコマンドを使う。</li>
+<li data-src="u19">Markdown に書いた Quint を取り出して検査する方法は、<a href="https://github.com/quint-co/quint/blob/main/docs/content/docs/literate.md">公式資料</a>で紹介されている。</li>
+<li data-src="u20"><a href="https://github.com/quint-co/quint/blob/main/skills/quint/guidelines/model-based-testing/drivers.md">公式資料の一覧</a>に、各言語の接続用ライブラリがある。Rust の <code>quint-connect</code> は Quint の開発チームが保守する。JS/TS の <code>@firfi/quint-connect</code> と Python の <code>pytest-quint-connect</code> は、公式チーム以外が開発している。どれもまだ動かしていない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u21" id="spec-の分割">Spec の分割</h2>
+<h3 data-src="u22" id="spec-1--quint-で書いて検査する">Spec 1 — Quint で書いて検査する</h3>
+<ul>
+<li data-src="u23"><strong>目的と範囲:</strong> 設計のときに仕様書へ Quint を書き、承認の前に矛盾や漏れを調べられるようにする。Quint の書き方、取り出し方、検査、必須かどうかの判断と省く理由の書き方を扱う。</li>
+<li data-src="u24"><strong>範囲外:</strong> 実装の確認。Spec 2 が扱う。</li>
+<li data-src="u25"><strong>完了の目安:</strong> わざと穴を入れた仕様で、破れる手順が示される。直すと検査に通る。</li>
+<li data-src="u26"><strong>状態:</strong> 未着手。設計書は作成していない。</li>
+</ul>
+<h3 data-src="u27" id="spec-2--実装で再生する">Spec 2 — 実装で再生する</h3>
+<ul>
+<li data-src="u28"><strong>目的と範囲:</strong> 実装のときに、Quint から作った手順を本物のコードで再生し、仕様とのずれを見つける。接続用ライブラリがない言語で、普通のテストで代えて記録する手順も扱う。</li>
+<li data-src="u29"><strong>範囲外:</strong> 接続用ライブラリがない言語のための、再生用コードの作成。</li>
+<li data-src="u30"><strong>完了の目安:</strong> JS/TS、Python、Rust のそれぞれで、わざと仕様とずらした実装のずれた手順が示され、直すと通る。接続用ライブラリがない言語では、普通のテストで代えたことが記録に残る。</li>
+<li data-src="u31"><strong>状態:</strong> 未着手。設計書は作成していない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u32" id="依存関係と設計順">依存関係と設計順</h2>
+<p data-src="u33">Spec 1、Spec 2 の順に設計する。次に設計するのは Spec 1 である。</p>
+<table>
+<caption>Spec の依存関係</caption>
+<thead><tr data-src="u34"><th scope="col">対象</th><th scope="col">必須の前提</th><th scope="col">理由</th></tr></thead>
+<tbody>
+<tr data-src="u35"><th scope="row">Spec 1</th><td>なし</td><td>Quint の書き方と取り出し方を最初に決める</td></tr>
+<tr data-src="u36"><th scope="row">Spec 2</th><td>Spec 1</td><td>再生する手順を、Spec 1 で決めた形の Quint から作る</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u37" id="共通する契約の所有">共通する契約の所有</h2>
+<table>
+<caption>契約の所有と利用する側</caption>
+<thead><tr data-src="u38"><th scope="col">契約</th><th scope="col">所有</th><th scope="col">利用する側</th></tr></thead>
+<tbody>
+<tr data-src="u39"><th scope="row">仕様書での Quint の書き方、取り出し方、検査の方法</th><td>Spec 1</td><td>Spec 2</td></tr>
+<tr data-src="u40"><th scope="row">Quint が必須かどうかの判断と、省く理由の書き方</th><td>Spec 1</td><td>Spec 2</td></tr>
+<tr data-src="u41"><th scope="row">再生の方法と、普通のテストで代えたときの記録</th><td>Spec 2</td><td>実装と完了確認の工程</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u42" id="未決事項">未決事項</h2>
+<table class="sdd-open">
+<caption>未決事項と決める時期</caption>
+<thead><tr data-src="u43"><th scope="col">内容</th><th scope="col">影響する作業</th><th scope="col">決める時期</th></tr></thead>
+<tbody>
+<tr data-src="u44"><th scope="row">Quint を動かせない環境や、検査に落ちた場合に、承認や保存を止めるか</th><td>Node.js や Java がない人の使い勝手と、Spec 1 の検査の手順</td><td>Spec 1 の設計中</td></tr>
+<tr data-src="u45"><th scope="row">AI の読み違いが減ったことを、どう確かめるか。AI を動かす評価には費用がかかる</th><td>3つ目の目的の完了の判断</td><td>Spec 1 の設計中</td></tr>
+<tr data-src="u46"><th scope="row">公式チーム以外が作った接続用ライブラリを、どんな基準で採用するか</th><td>JS/TS と Python での信頼性と、更新が止まったときの対応</td><td>Spec 2 の設計中</td></tr>
+<tr data-src="u47"><th scope="row">Quint とコードの対応づけを、実装のどの段階で書き、どう確かめるか</th><td>実装時の手間と、ずれの見逃し</td><td>Spec 2 の設計中</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u48" id="対象外">対象外</h2>
+<ul>
+<li data-src="u49">承認済みの spec と plan を、Quint 入りに書き直すこと。</li>
+<li data-src="u50">plan、<code>CONTEXT.md</code>、ADR に Quint を書くこと。</li>
+<li data-src="u51">実装が完全に正しいことの証明。再生で確かめられるのは、試した手順の範囲だけである。</li>
+</ul>
+</section>
+</main>
+</div>
+</body>
+</html>
