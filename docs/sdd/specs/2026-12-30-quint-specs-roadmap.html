@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
-<meta name="sdd-source-digest" content="sha256:0d70fdeac6a2f195f141559be64539aaad15d48c4c8cc228527c95a57d408845">
+<meta name="sdd-source-digest" content="sha256:984e29fd55379626aa5f4f8cc935ae4415f772d5eb918172031d7aa5e1613ba0">
 <meta name="sdd-html-contract" content="authored-v1">
 <title>仕様書に Quint を取り入れるロードマップ</title>
 <link rel="stylesheet" href="../assets/sdd.css">
@@ -42,7 +42,7 @@
 <li data-src="u3 u9">仕様の矛盾や漏れ、実装と仕様のずれ、AI の読み違いを減らすため、Markdown の仕様書の中に Quint を書き、機械で検査し、実装の確認にも使う。</li>
 <li data-src="u11">順番、状態、権限の決まりがある仕様書では Quint を必須にする。省く場合は理由を1行書く。</li>
 <li data-src="u12 u13">接続用ライブラリがある言語では、Quint から作った手順の再生が必須。ない言語では、AI が普通のテストを書き、再生では確かめていないことを記録する。</li>
-<li data-src="u33 u26 u31">Spec 1、Spec 2 の順に設計する。Spec 1 は<a href="2026-12-30-quint-spec-check-design.md">設計書</a>を作成し、承認待ち。Spec 2 は未着手で、設計書は作成していない。</li>
+<li data-src="u33 u26 u31">Spec 1、Spec 2 の順に設計する。Spec 1 は<a href="2026-12-30-quint-spec-check-design.md">設計書</a>が承認済みで、<a href="../plans/2026-12-30-quint-spec-check.md">plan</a> を作成し、実装は未着手。Spec 2 は未着手で、設計書は作成していない。</li>
 <li class="sdd-open" data-src="u44 u45">未決（Spec 2 の設計中に決める）: 公式チーム以外の接続用ライブラリの採用基準、Quint とコードの対応づけを書く段階と確かめ方。</li>
 </ul>
 </section>
@@ -105,7 +105,7 @@
 <li data-src="u23"><strong>目的と範囲:</strong> 設計のときに仕様書へ Quint を書き、承認の前に矛盾や漏れを調べられるようにする。Quint の書き方、取り出し方、検査、必須かどうかの判断と省く理由の書き方を扱う。</li>
 <li data-src="u24"><strong>範囲外:</strong> 実装の確認。Spec 2 が扱う。</li>
 <li data-src="u25"><strong>完了の目安:</strong> わざと穴を入れた仕様で、破れる手順が示される。直すと検査に通る。</li>
-<li data-src="u26"><strong>状態:</strong> <a href="2026-12-30-quint-spec-check-design.md">Spec 1 の設計書</a>を作成した。承認待ち。</li>
+<li data-src="u26"><strong>状態:</strong> <a href="2026-12-30-quint-spec-check-design.md">Spec 1 の設計書</a>は承認済み。<a href="../plans/2026-12-30-quint-spec-check.md">Spec 1 の plan</a>を作成した。実装は未着手。</li>
 </ul>
 <h3 data-src="u27" id="spec-2--実装で再生する">Spec 2 — 実装で再生する</h3>
 <ul>
