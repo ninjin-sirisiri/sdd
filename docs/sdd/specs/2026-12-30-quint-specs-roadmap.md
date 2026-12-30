@@ -36,7 +36,7 @@ Quint は、状態と、その変わり方の決まりを書き、決まりが�
 - 目的と範囲: 設計のときに仕様書へ Quint を書き、承認の前に矛盾や漏れを調べられるようにする。Quint の書き方、取り出し方、検査、必須かどうかの判断と省く理由の書き方を扱う。
 - 範囲外: 実装の確認。Spec 2 が扱う。
 - 完了の目安: わざと穴を入れた仕様で、破れる手順が示される。直すと検査に通る。
-- 状態: [Spec 1 の設計書](2026-12-30-quint-spec-check-design.md)は承認済み。[Spec 1 の plan](../plans/2026-12-30-quint-spec-check.md)を作成した。実装は未着手。
+- 状態: [Spec 1 の設計書](2026-12-30-quint-spec-check-design.md)は承認済み。[Spec 1 の plan](../plans/2026-12-30-quint-spec-check.md)の5つの Task を実装し、完了の目安を満たすことを確かめた。結果は [Quint の検査の記録](../../evaluations/quint-spec-check.md)にある。
 
 ### Spec 2 — 実装で再生する
 
