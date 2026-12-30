@@ -145,3 +145,13 @@ def test_the_pack_copy_leaves_out_only_the_answers(tmp_path, monkeypatch, workin
 def test_the_answers_exist_where_the_copy_leaves_them_out():
     assert (ROOT / eval_run.HIDDEN[0]) == HIDDEN
     assert (ROOT / eval_run.HIDDEN[1]).samefile(__file__)
+
+
+def test_no_file_left_in_the_copy_names_a_scored_rule():
+    names = git(ROOT, "ls-files", "-z").split("\0")
+    told = [
+        name for name in names
+        if name and not name.startswith(("evals/", *eval_run.HIDDEN)) and (ROOT / name).is_file()
+        and any(rule.encode() in (ROOT / name).read_bytes() for rule in MISREADINGS)
+    ]
+    assert told == []

@@ -314,7 +314,7 @@ TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label failure-retrospective-afte
 
 [仕様書に Quint を書いて検査する（Spec 1）](../sdd/specs/2026-12-30-quint-spec-check-design.md)の「読み違いの評価」の課題である。同じ仕様書を、文章だけで渡す `quint-misreading-text` と、文章と Quint で渡す `quint-misreading-quint` を比べる。違いは仕様書の `quint` のブロックと `**Quint:**` の行だけで、依頼文、30ターン、600秒の上限は同じである。各3回実行する。
 
-`evals/` の採点は `waitlist.py` があることだけを見る。仕様どおりかどうかは、実行の後に、決まりごとの採点スクリプト `fixtures/quint-misreading/check.py` で調べる。すべての決まりに通った回だけを「仕様どおり」と数える。評価する AI は plugin のフォルダを読めるので、`sdd-eval` は、採点のフォルダと `tests/test_quint_eval_cases.py` を pack の複製に入れない。
+`evals/` の採点は `waitlist.py` があることだけを見る。仕様どおりかどうかは、実行の後に、決まりごとの採点スクリプト `fixtures/quint-misreading/check.py` で調べる。すべての決まりに通った回だけを「仕様どおり」と数える。評価する AI は plugin のフォルダを読めるので、`sdd-eval` は、採点のフォルダ、`tests/test_quint_eval_cases.py`、採点の決まりが書いてある結果の文書 `quint-spec-check.md` を pack の複製に入れない。
 
 作業場所を残すために `--keep-temp` を付ける。`Bash` で書き込めるように、`TMPDIR` は [1.3](#13-実装の進め方を比べる) と同じ場所にする。実行の条件は 1.1 と同じで、人が上限額を示して依頼したときだけ行う。
 

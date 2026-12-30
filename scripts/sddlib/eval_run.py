@@ -24,6 +24,7 @@ PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 HIDDEN = (
     "docs/evaluations/fixtures/quint-misreading",
     "tests/test_quint_eval_cases.py",
+    "docs/evaluations/quint-spec-check.md",  # The results name the scored rules.
 )
 
 
