@@ -25,6 +25,10 @@ the approved spec's meaning, return to sdd-design for a new approved spec that
 identifies what it replaces and restates the requirements that still apply.
 Plan from that new spec in a new file; do not retrofit the old documents.
 
+If the spec's text and its Quint say different things, stop, show both to the
+human, and ask which is right. Never prefer either one by default. Do not edit
+the approved spec; correcting it takes a new spec from sdd-design.
+
 ## Header (required, in this order)
 
 ```markdown
