@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:c62a1df33907382e27409953061cb5f468de62081226aa29d82948e64496de00">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>Quint Replay Implementation Plan</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="plan">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="plan">
+<p class="document-kind">実装計画</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#要点">要点</a></li>
+<li><a href="#global-constraints">Global Constraints</a></li>
+<li><a href="#file-structure">File Structure</a></li>
+<li><a href="#replay">Replay</a></li>
+<li><a href="#task-1-copy-the-quint-of-a-spec-and-run-a-replay-with-the-pinned-quint">Task 1: Copy the Quint of a spec and run a replay with the pinned Quint</a><ol><li><a href="#export-specmd-copyqnt">export &lt;spec&gt;.md &lt;copy&gt;.qnt</a></li><li><a href="#replay----command-args">replay -- &lt;command&gt; [args...]</a></li><li><a href="#verification">Verification</a></li></ol></li>
+<li><a href="#task-2-prove-that-the-pinned-libraries-find-a-drift">Task 2: Prove that the pinned libraries find a drift</a><ol><li><a href="#verification-1">Verification</a></li></ol></li>
+<li><a href="#task-3-make-planning-implementing-and-finishing-use-the-replay">Task 3: Make planning, implementing, and finishing use the replay</a><ol><li><a href="#verification-2">Verification</a></li></ol></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="quint-replay-implementation-plan">Quint Replay Implementation Plan</h1>
+<section class="sdd-summary">
+<h2 id="要点">要点</h2>
+<ul>
+<li data-src="u2"><strong>目的:</strong> 設計書の Quint から作った手順を本物のコードで再生し、実装と仕様のずれを、完了の前と後からの変更で見つけられるようにする。</li>
+<li data-src="u3">今ある <code>quint-spec</code> に <code>export</code> と <code>replay</code> を足し、3言語の見本で確かめ、手順を <code>skills/sdd/references/quint-replay.md</code> に集める。</li>
+<li data-src="u7"><code>**Quint:** required</code> の設計書を、Rust、JS/TS、Python で実装するときは、再生を必須にする。</li>
+<li data-src="u8">ほかの言語では、決まりごとに普通のテストを書き、再生していないことを計画と再生の記録に書く。</li>
+<li data-src="u10">再生を動かせない場合やぶつかった場合は、止めて人に聞く。</li>
+<li data-src="u35">この plan では、設計書の Quint を再生しない。</li>
+<li data-src="u39">Task 1: 設計書の Quint を写し、固定した版の Quint で再生を動かす。</li>
+<li data-src="u65">Task 2: 固定した版のライブラリがずれを見つけることを証明する。</li>
+<li data-src="u86">Task 3: 計画、実装、仕上げで再生を使うようにする。</li>
+</ul>
+</section>
+<section class="metadata">
+<p data-src="u3"><strong>Architecture:</strong> 今ある <code>quint-spec</code> に、設計書の Quint の写しを作る <code>export</code> と、固定した版の Quint で再生のコマンドを動かす <code>replay</code> を足す。3言語の見本を本物のライブラリで再生し、ずれを見つけられることを確かめる。計画、実装、仕上げの手順は <code>skills/sdd/references/quint-replay.md</code> に集め、各 skill からはそこへ送る。</p>
+<p data-src="u4"><strong>Tech Stack:</strong> Python 3.11+ の標準ライブラリ、Quint <code>0.35.1</code>、Node.js、Rust、<code>quint-connect</code> 0.1.2、<code>@firfi/quint-connect</code> 4.1.0、<code>pytest-quint-connect</code> 1.12.0、Markdown の skill、pytest。</p>
+<p data-src="u5"><strong>Spec:</strong> <code>docs/sdd/specs/2026-12-31-quint-replay-design.md</code></p>
+</section>
+
+<section>
+<h2 data-src="u6" id="global-constraints">Global Constraints</h2>
+<ul>
+<li data-src="u7"><code>**Quint:** required</code> の設計書を、Rust、JS/TS、Python で実装するときは、再生を必須にする。</li>
+<li data-src="u8">ほかの言語では、決まりごとに普通のテストを書き、再生していないことを計画と再生の記録に書く。</li>
+<li data-src="u9">再生のテストはプロジェクトに残し、普段のテストとは別に動かす。</li>
+<li data-src="u10">再生を動かせない場合やぶつかった場合は、止めて人に聞く。</li>
+<li data-src="u11">再生できない決まりは、計画に、理由と代わりの確かめ方を書いて承認をもらう。</li>
+<li data-src="u12">決まりごとに、コードをわざと1か所壊し、再生が状態の違いで不合格になることを確かめる。わざと壊したコードは、コミットしない。</li>
+<li data-src="u13">再生は、最大20手の手順を100通り、毎回同じ手順で試す。計画ごとに変えられる。</li>
+<li data-src="u14">ライブラリの版を、試したものに固定する（Rust 0.1.2、JS/TS 4.1.0、Python 1.12.0）。</li>
+<li data-src="u15"><code>replay</code> は何も取得せず、プロジェクトのファイルを変えない。Quint が一度も呼ばれなければ <code>error</code> とする。</li>
+<li data-src="u16">前の決まりを変える設計書には、変えない決まりも含めて、すべての決まりを文章と Quint で書く。</li>
+<li data-src="u17">承認済みの設計書と計画、HTML の規則は変更しない。</li>
+<li data-src="u18">リポジトリの自動テストは、ネットワークと AI を使わない。<code>scripts/</code> は Python の標準ライブラリだけで動く。</li>
+<li data-src="u19">すべての <code>skills/*/SKILL.md</code> は 16,000 文字以下にする。</li>
+<li data-src="u20">AI を呼ぶ評価は行わない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u21" id="file-structure">File Structure</h2>
+<table class="sdd-data-table">
+<caption>ファイルと役割</caption>
+<thead><tr><th scope="col">ファイル</th><th scope="col">役割</th><th scope="col">作業</th></tr></thead>
+<tbody>
+<tr data-src="u22"><td><code>scripts/sddlib/quint_spec.py</code></td><td><code>export</code> と <code>replay</code> を足す</td><td>Task 1</td></tr>
+<tr data-src="u23"><td><code>tests/test_quint_replay.py</code></td><td>上のテスト（新規）</td><td>Task 1</td></tr>
+<tr data-src="u24"><td><code>.claude-plugin/plugin.json</code></td><td>バージョン</td><td>Task 1</td></tr>
+<tr data-src="u25"><td><code>docs/evaluations/fixtures/quint-replay/</code></td><td>3言語の見本と、確かめるスクリプト（新規）</td><td>Task 2</td></tr>
+<tr data-src="u26"><td><code>docs/evaluations/quint-replay.md</code></td><td>本物のライブラリで確かめた結果（新規）</td><td>Task 2</td></tr>
+<tr data-src="u27"><td><code>tests/test_quint_replay_fixtures.py</code></td><td>見本の版と写しのテスト（新規）</td><td>Task 2</td></tr>
+<tr data-src="u28"><td><code>skills/sdd/references/quint-replay.md</code></td><td>再生の手順（新規）</td><td>Task 3</td></tr>
+<tr data-src="u29"><td><code>skills/sdd-design/references/quint.md</code>、<code>exploration.md</code>、<code>spec-sections.md</code></td><td>前の決まりを変えるときの手順</td><td>Task 3</td></tr>
+<tr data-src="u30"><td><code>skills/sdd-plan/SKILL.md</code>、<code>skills/sdd-execute/SKILL.md</code>、<code>skills/sdd-execute/implementer-prompt.md</code>、<code>skills/sdd-finish/SKILL.md</code>、<code>skills/sdd/SKILL.md</code></td><td>手順へ送る文</td><td>Task 3</td></tr>
+<tr data-src="u31"><td><code>tests/test_quint_replay_skill.py</code></td><td>手順の文面のテスト（新規）</td><td>Task 3</td></tr>
+<tr data-src="u32"><td><code>README.md</code>、<code>CONTEXT.md</code>、ロードマップ</td><td>使い方、用語、状態</td><td>Task 3</td></tr>
+</tbody>
+</table>
+<p data-src="u33">skill の文章、<code>README.md</code>、<code>CONTEXT.md</code> は英語、評価の文書は日本語で書く。</p>
+</section>
+
+<section>
+<h2 data-src="u34" id="replay">Replay</h2>
+<p data-src="u35">この plan では、設計書の Quint を再生しない。</p>
+<table class="sdd-data-table">
+<caption>この plan の決まりと再生の有無</caption>
+<thead><tr data-src="u36"><th scope="col">決まり</th><th scope="col">再生</th><th scope="col">理由</th><th scope="col">代わりの確かめ方</th></tr></thead>
+<tbody>
+<tr data-src="u37"><td><code>neverDoneWithDrift</code>、<code>neverDoneUntested</code>、<code>neverCommitBroken</code>、<code>neverExcuseUnasked</code>、<code>neverHideClash</code></td><td>しない</td><td>設計書の Quint が表すのは、AI と人が仕事を進める順序である。その順序を状態として持つコードはなく、skill の文章が指示するだけなので、呼び出して比べるものがない</td><td>Task 3 のテストで、それぞれの指示が文面にあり、1つでも消すと不合格になることを確かめる</td></tr>
+</tbody>
+</table>
+<p class="sdd-note" data-src="u38">この確かめ方で分かるのは、指示が書かれていることまでである。AI が指示を守るかは、設計書のとおり測らない。</p>
+</section>
+
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 280 420" width="280" height="420">
+<title id="sdd-flow1-title">Task の依存関係</title>
+<desc id="sdd-flow1-desc">Task 1: Quint の写しと固定版での再生 → Task 2: 固定版ライブラリがずれを見つける証明 (export と replay); Task 1: Quint の写しと固定版での再生 → Task 3: 計画・実装・仕上げで再生を使う (コマンドと結果の名前); Task 2: 固定版ライブラリがずれを見つける証明 → Task 3: 計画・実装・仕上げで再生を使う (言語ごとのコマンドと設定)</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M88 72 V182 H128 V200" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M168 72 V130 H272 V330 H168 V348" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M128 264 V322 H88 V348" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u39 u40"><rect class="sdd-node-shape" x="8" y="8" width="240" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="29">Task 1: Quint の</tspan><tspan x="128" y="51">写しと固定版での再生</tspan></text></g>
+<g data-src="u65 u66"><rect class="sdd-node-shape" x="8" y="200" width="240" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="221">Task 2: 固定版ライブラリ</tspan><tspan x="128" y="243">がずれを見つける証明</tspan></text></g>
+<g data-src="u86 u87"><rect class="sdd-node-shape" x="8" y="348" width="240" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="128" y="369">Task 3: 計画・実装・</tspan><tspan x="128" y="391">仕上げで再生を使う</tspan></text></g>
+<g data-src="u39 u40 u86 u87"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="220" y="93">コマンドと</tspan><tspan x="220" y="115">結果の名前</tspan></text></g>
+<g data-src="u39 u40 u65 u66"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="136.4" y="145">export </tspan><tspan x="134.4" y="167">と replay</tspan></text></g>
+<g data-src="u65 u66 u86 u87"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="66" y="285">言語ごとの</tspan><tspan x="66" y="307">コマンドと設定</tspan></text></g>
+</svg>
+</figure>
+
+<section>
+<h2 data-src="u39" id="task-1-copy-the-quint-of-a-spec-and-run-a-replay-with-the-pinned-quint">Task 1: Copy the Quint of a spec and run a replay with the pinned Quint</h2>
+<p data-src="u40"><strong>Spec and dependencies:</strong> 設計書の「<code>quint-spec</code> に足す操作」「Agent decisions」。<a href="../specs/2026-12-30-quint-spec-check-design.md">Spec 1 の設計書</a>の「後の作業と共有する契約」にある <code>extract</code> と、固定した版の Quint を使う。前の Task への依存はない。</p>
+<p data-src="u41"><strong>Deliverable:</strong> <code>scripts/sddlib/quint_spec.py</code>、<code>tests/test_quint_replay.py</code>、<code>.claude-plugin/plugin.json</code>。</p>
+<p data-src="u42">今ある <code>extract()</code>、<code>find_tools()</code>、<code>_stop_group()</code>、<code>NODE_BROKEN</code> を使い、同じ処理を2つ作らない。<code>status</code>、<code>install</code>、<code>extract</code>、<code>check</code> の動作と結果は変えない。</p>
+
+<h3 data-src="u43" id="export-specmd-copyqnt"><code>export &lt;spec&gt;.md &lt;copy&gt;.qnt</code></h3>
+<ul>
+<li data-src="u44">1行目は <code>// Generated from &lt;path&gt; by quint-spec. Do not edit.</code> とし、2行目から <code>extract</code> の結果をそのまま置く。<code>&lt;path&gt;</code> は、写しのあるフォルダから設計書への相対パスにする。動かした場所で内容が変わるのを防ぐためである。</li>
+<li data-src="u45">写しの場所にファイルがあり、1行目がこの形でなければ、何も書かずにエラー（終了コード2）にする。この形なら、別の設計書から作ったものでも置き換えてよい。前の決まりを変えるときに使うためである。</li>
+<li data-src="u46">途中で失敗しても、書きかけの写しを残さない。</li>
+<li data-src="u47"><code>--check</code> は何も書かない。写しが同じなら終了コード0、違うか写しがなければ1、設計書を読めないなどの失敗は2にする。</li>
+</ul>
+
+<h3 data-src="u48" id="replay----command-args"><code>replay -- &lt;command&gt; [args...]</code></h3>
+<ul>
+<li data-src="u49">一時ディレクトリに中継用の <code>quint</code> を置き、<code>PATH</code> の先頭に足す。Rust のライブラリは <code>PATH</code> の <code>quint</code> を呼ぶ。<code>QUINT</code>（Python のライブラリ）と <code>QUINT_BIN</code>（JS/TS のライブラリ）にも中継用の <code>quint</code> の絶対パスを、<code>QUINT_HOME</code> に固定した版の <code>home</code> を、<code>QUINT_BACKEND</code> に <code>typescript</code> を設定する。</li>
+<li data-src="u50">中継用の <code>quint</code> は、受け取った引数を記録してから、固定した版を呼ぶ。<code>run</code> と <code>test</code> で <code>--backend</code> も <code>--backend=...</code> もなければ、<code>--backend typescript</code> を足す。既定の <code>rust</code> は、別の部品を取得しようとする。ほかの引数、標準入出力、終了コードはそのまま渡す。</li>
+<li data-src="u51">Quint が呼ばれたと数えるのは、<code>run</code> と <code>test</code> だけにする。版の確認だけで、手順を作っていない場合に合格と見えるのを防ぐためである。</li>
+<li data-src="u52">コマンドの出力は標準エラーへそのまま流し、標準出力には結果の JSON だけを出す。JSON は <code>result</code>、<code>version</code>、<code>command</code>、<code>exit_code</code>、<code>quint_calls</code>、<code>reason</code> を持つ。</li>
+<li data-src="u53">時間の上限は設けない。中断されたら、コマンドが始めたプロセスもすべて止める。</li>
+</ul>
+<table class="sdd-data-table">
+<caption>replay の結果と終了コード</caption>
+<thead><tr data-src="u54"><th scope="col"><code>result</code></th><th scope="col">条件</th><th scope="col">終了コード</th></tr></thead>
+<tbody>
+<tr data-src="u55"><td><code>passed</code></td><td>コマンドが0で終わり、<code>run</code> か <code>test</code> が1回以上呼ばれた</td><td>0</td></tr>
+<tr data-src="u56"><td><code>failed</code></td><td>コマンドが0以外で終わった。<code>reason</code> で、状態の違いとほかの失敗を出力で見分けるよう伝える</td><td>1</td></tr>
+<tr data-src="u57"><td><code>error</code></td><td>コマンドを始められない、0で終わったが <code>run</code> も <code>test</code> も呼ばれなかった、Node.js はあるが動かない</td><td>2</td></tr>
+<tr data-src="u58"><td><code>not-run</code></td><td>Node.js か固定した版の Quint がない。コマンドは始めない</td><td>3</td></tr>
+</tbody>
+</table>
+<p data-src="u59"><code>.claude-plugin/plugin.json</code> の <code>version</code> を <code>0.11.0</code> にする。</p>
+
+<h3 data-src="u60" id="verification">Verification</h3>
+<ul>
+<li data-src="u61"><code>AC-02</code>: <code>tests/test_quint_replay.py</code> で、<code>export</code> した写しの1行目と2行目以降、設計書の SHA-256 が前後で同じこと、違うフォルダから動かしても同じ内容になること、手で書いたファイルを上書きせず中身が残ること、別の設計書から作った写しは置き換えることを調べる。<code>--check</code> は、同じ、1文字違う、写しがない、設計書が壊れている、の4つで終了コードを調べ、どの場合もファイルの一覧と中身が変わらないことを確かめる。どれか1つでも違えば不合格。pytest の出力を残す。</li>
+<li data-src="u62"><code>AC-03</code>: 偽の <code>node</code>、<code>quint</code>、再生のコマンドを使い、道具の状態（そろっている、Node.js がない、Node.js が動かない、Quint がない）、コマンドの終わり方（成功、失敗、始められない）、Quint の呼ばれ方（なし、<code>--version</code> だけ、<code>run</code>、<code>test</code>）の組み合わせをすべて試し、<code>result</code> と終了コードが上の表のとおりであることを調べる。道具がないときにコマンドが一度も動かないこと、偽の <code>npm</code> が一度も呼ばれないこと、プロジェクトの <code>git status --porcelain</code> が空であること、<code>--backend</code> の足し方、4つの環境変数、中断の後にプロセスが残らないことも調べる。<code>--version</code> だけの呼び出しを <code>passed</code> にする実装は、不合格になる。</li>
+<li data-src="u63"><code>AC-15</code>: <code>python3 -m pytest -q tests/test_quint_replay.py tests/test_quint_spec.py</code> が、ネットワークと本物の Quint を使わずに通る。今ある <code>test_only_the_standard_library_is_imported</code> も通ることを確かめる。</li>
+</ul>
+<p data-src="u64">最後に <code>python3 scripts/plugin-version --base origin/main</code> を実行し、出力を報告に残す。</p>
+</section>
+
+<section>
+<h2 data-src="u65" id="task-2-prove-that-the-pinned-libraries-find-a-drift">Task 2: Prove that the pinned libraries find a drift</h2>
+<p data-src="u66"><strong>Spec and dependencies:</strong> 設計書の「背景」「対象」「つなぎのコードの決まり」「確かめ方」。Task 1 の <code>export</code> と <code>replay</code> を使う。</p>
+<p data-src="u67"><strong>Deliverable:</strong> <code>docs/evaluations/fixtures/quint-replay/</code>、<code>docs/evaluations/quint-replay.md</code>、<code>tests/test_quint_replay_fixtures.py</code>。</p>
+<p data-src="u68">見本は、定員2人の予約機能とする。設計書の形の <code>spec.md</code> に、「定員を超えない」「先に待った人から呼ぶ」「同じ人は二重に予約できない」の3つの決まりを、文章と Quint で書く。二重の予約は、起きないように手順から除くのではなく、断られる操作として Quint に書く。除くと、コードが断らなくても再生で気づけない。<code>quint-spec check</code> に合格させ、写しは <code>quint-spec export</code> で作る。</p>
+<p data-src="u69"><code>rust/</code>、<code>js/</code>、<code>python/</code> に、それぞれ次を置く。</p>
+<ul>
+<li data-src="u70">予約機能のコード。環境変数 <code>REPLAY_DRIFT</code> が <code>capacity</code>、<code>order</code>、<code>twice</code> のときだけ、対応する決まりを破る。何もなければ仕様どおりに動く。</li>
+<li data-src="u71">つなぎのコード。設計書の「つなぎのコードの決まり」に従う。</li>
+<li data-src="u72">固定した版の依存。Rust は <code>=0.1.2</code>、JS/TS は <code>4.1.0</code>、Python は <code>==1.12.0</code> と書く。</li>
+</ul>
+<p data-src="u73">試作で分かったことを使う。</p>
+<ul>
+<li data-src="u74">Rust は、<code>anyhow</code> と <code>serde</code> を直接の依存に足す。<code>QUINT_VERBOSE=2</code> はコンパイルのときに読まれ、これがないと状態の違いが出ない。</li>
+<li data-src="u75">JS/TS は、<code>backend: "typescript"</code> を指定し、<code>stateCheck</code> で状態を比べる。<code>stateCheck</code> を省くと、動くかどうかしか調べない。</li>
+<li data-src="u76">Python は、<code>convention</code> を <code>mbt</code>、<code>quint_version</code> を <code>0.35.1</code> にし、<code>actions</code> に <code>init</code> も書く。<code>--quint-fresh</code> を付け、前の手順を使い回させない。<code>--quint</code> は <code>=</code> でつないで渡すか、環境変数 <code>QUINT</code> に任せる。</li>
+<li data-src="u77">Python のファイル名は、リポジトリの普段の pytest に拾われない名前にし、コマンドで直接指定する。</li>
+</ul>
+<p data-src="u78"><code>verify.py</code> は、見本を一時ディレクトリに写してライブラリを取得し、3言語のそれぞれを、仕様どおり、3つのずれ、元に戻した状態の順に <code>quint-spec replay</code> で動かす。3言語は同時に動かす。ずれた場合は、<code>failed</code> であることに加え、出力にずれた操作と、仕様とコードの状態の両方があることを確かめる。結果を1つの JSON で出し、期待と1つでも違えば0以外で終わる。リポジトリには何も残さない。</p>
+<p data-src="u79"><code>docs/evaluations/quint-replay.md</code> に、日時、環境（OS、Node.js、Rust、Python の版）、実行したコマンド、15回の結果の表、言語ごとのずれの表示の抜粋、この結果から言えないことを書く。人の名前、メールアドレス、セッションの URL は書かない。</p>
+<p data-src="u80">この Task は、npm、crates.io、PyPI からライブラリを一時ディレクトリに取得する。この plan の承認を、その承諾とする。リポジトリの依存には足さない。取得できない場合は、結果を作らずに止めて人に聞く。</p>
+
+<h3 data-src="u81" id="verification-1">Verification</h3>
+<ul>
+<li data-src="u82"><code>AC-01</code>: <code>python3 docs/evaluations/fixtures/quint-replay/verify.py</code> を本物の Quint で実行し、3言語とも、仕様どおりは <code>passed</code>、3つのずれはそれぞれ <code>failed</code> で操作と状態の違いが表示され、元に戻すと <code>passed</code> になることを確かめる。コンパイルの失敗や例外で <code>failed</code> になった回があれば不合格。JSON の全体を <code>.sdd/reports/</code> に、要約を <code>docs/evaluations/quint-replay.md</code> に残す。</li>
+<li data-src="u83"><code>AC-03</code>: 同じ実行で、どの回も <code>quint_calls</code> が1以上であることと、<code>QUINT_HOME</code> の中のファイルの一覧が前後で同じで、<code>rust</code> の部品が取得されていないことを確かめる。</li>
+<li data-src="u84"><code>AC-15</code>: <code>tests/test_quint_replay_fixtures.py</code> で、見本の写しが <code>spec.md</code> と同じこと、3つの依存の版が上の値に固定されていること、つなぎのコードがすべての操作の名前を持つことを、ネットワークを使わずに調べる。版を1つ変えた写しで不合格になることも確かめる。</li>
+</ul>
+<p data-src="u85">最後に <code>git status --porcelain</code> を実行し、この Task の成果物以外が増えていないことを報告に残す。</p>
+</section>
+
+<section>
+<h2 data-src="u86" id="task-3-make-planning-implementing-and-finishing-use-the-replay">Task 3: Make planning, implementing, and finishing use the replay</h2>
+<p data-src="u87"><strong>Spec and dependencies:</strong> 設計書の「対象」「流れ」「順序の決まり」「つなぎのコードの決まり」「再生の記録」「前の決まりを変えるとき」。Task 1 のコマンドと結果の名前、Task 2 で動いた言語ごとのコマンドと設定を使う。</p>
+<p data-src="u88"><strong>Deliverable:</strong> <code>skills/sdd/references/quint-replay.md</code>、<code>skills/sdd-design/references/{quint,exploration,spec-sections}.md</code>、<code>skills/sdd-plan/SKILL.md</code>、<code>skills/sdd-execute/SKILL.md</code>、<code>skills/sdd-execute/implementer-prompt.md</code>、<code>skills/sdd-finish/SKILL.md</code>、<code>skills/sdd/SKILL.md</code>、<code>tests/test_quint_replay_skill.py</code>、<code>README.md</code>、<code>CONTEXT.md</code>、<code>docs/sdd/specs/2026-12-30-quint-specs-roadmap.md</code> と、自動で作られる HTML。</p>
+<p data-src="u89"><code>quint-replay.md</code> は次の節を、この見出しで置く。</p>
+<table class="sdd-data-table">
+<caption>quint-replay.md の節と内容</caption>
+<thead><tr><th scope="col">見出し</th><th scope="col">内容</th></tr></thead>
+<tbody>
+<tr data-src="u90"><td><code>## When it applies</code></td><td><code>**Quint:** required</code> の設計書と3言語の組み合わせで必須とする。ほかの言語では、決まりごとに普通のテストを書き、再生していないことを計画と記録に残す。<code>**Quint:** none</code> では新しく作らない。</td></tr>
+<tr data-src="u91"><td><code>## Plan it</code></td><td>言語、Node.js、Quint、ライブラリの条件を調べ、動かせなければ計画を保存する前に止めて聞く。計画の <code>## Replay</code> に、決まりごとの再生の有無、しない理由と代わりの確かめ方、ライブラリの名前と版、写しとテストの場所、コマンドを書く。計画の承認が、開発用の依存を足す承諾になる。再生の作業は、その機能を作る Task の中に書く。</td></tr>
+<tr data-src="u92"><td><code>## Write the driver</code></td><td>本物のコードを呼び、本物の状態を読む。期待値を実際の値として返さない。手順ごとに新しい状態から始める。知らない操作は失敗にする。比べない状態は、理由を記録に書く。3言語の設定を、Task 2 の見本を指して短く示す。再生は普段のテストと別のコマンドにする。</td></tr>
+<tr data-src="u93"><td><code>## Run it</code></td><td><code>export</code> と <code>replay</code> の使い方と、4つの <code>result</code> ごとの次の動作を表にする。</td></tr>
+<tr data-src="u94"><td><code>## When the replay fails</code></td><td>状態の違いなら、コードを仕様に合わせて直す。仕様のほうが間違っていそうなら、止めて聞く。写し、つなぎのコード、Quint を書き換えて合格にしない。</td></tr>
+<tr data-src="u95"><td><code>## Break each rule once</code></td><td>再生に合格し、正しいコードをコミットしてから、決まりごとに1か所壊す。状態の違いで不合格になることを確かめ、コンパイルの失敗や例外は数えない。気づけなければ、つなぎのコードを直してやり直す。壊したコードはコミットしない。元に戻し、差分がないことを確かめ、もう一度再生して合格するまで完了にしない。</td></tr>
+<tr data-src="u96"><td><code>## When it cannot run</code></td><td>止めて理由を伝え、環境を直すか、今回だけ普通のテストで代えるかを聞いて待つ。AI だけの判断で代えない。例外は今回だけとし、理由と一緒に記録する。承認の後に再生できない決まりが見つかった場合も、止めて聞く。</td></tr>
+<tr data-src="u97"><td><code>## Keep the record</code></td><td><code>docs/sdd/replays/&lt;name&gt;.md</code> に、設計書の「再生の記録」の項目を書く。HTML は作らない。短い見本を載せる。</td></tr>
+<tr data-src="u98"><td><code>## Later changes</code></td><td>仕上げの前と、計画のない小さな変更を完了と伝える前に、記録されたすべての再生を最後のコードで動かす。前の合格や例外を使わない。記録がなければ何もしない。変えるつもりのない再生が新しい決まりとぶつかったら、人が決めるまで再生と Quint を書き換えず、完了にもしない。</td></tr>
+<tr data-src="u99"><td><code>## Replace an earlier replay</code></td><td>前の決まりを変える設計書の実装では、写しと再生を置き換え、記録の「今有効な設計書」を更新し、決まりごとに壊して試す。</td></tr>
+</tbody>
+</table>
+<p data-src="u100">各ファイルには、次だけを足す。</p>
+<ul>
+<li data-src="u101"><code>quint.md</code>: <code>## Change rules of an earlier spec</code> の節。変えない決まりも含めて全部を文章と Quint で書くこと、「変える」「そのまま」「なくす」の一覧を保存の前に人へ見せて確かめてもらうこと、<code>## Changed rules</code> に残すこと、前の設計書と計画を変えないこと、複数の設計書にまたがる場合と、再生がまだない場合の扱いを書く。</li>
+<li data-src="u102"><code>exploration.md</code>: <code>docs/sdd/replays/</code> の記録を設計の調査で読み、変えようとしている決まりを調べる文。</li>
+<li data-src="u103"><code>spec-sections.md</code>: <code>## Changed rules</code> が要る場合の1文。</li>
+<li data-src="u104"><code>sdd-plan</code>: <code>## Replay</code> の節を書く条件と、手順へ送る文。</li>
+<li data-src="u105"><code>sdd-execute</code> と <code>implementer-prompt.md</code>: <code>## Replay</code> のある計画では手順を読んで従い、終わるまで Task を完了にしない文。<code>implementer-prompt.md</code> では、止めて聞く場面で <code>NEEDS_CONTEXT</code> を返す。</li>
+<li data-src="u106"><code>sdd-finish</code>: メニューの前に <code>## Later changes</code> に従う文。</li>
+<li data-src="u107"><code>sdd/SKILL.md</code>: 計画のない小さな変更でも、完了と伝える前に <code>## Later changes</code> に従う文。</li>
+</ul>
+<p data-src="u108"><code>skills/sdd-execute/SKILL.md</code> は15,993字なので、意味を変えずに重複した言い回しを短くして収める。規則を削って収めない。短くした箇所は、前後の文を報告に並べる。<code>skills/sdd-design/SKILL.md</code> は変えない。</p>
+<p data-src="u109"><code>README.md</code> の「Quint in specs」の後に「Replaying Quint on real code」の節を足し、使う条件、3言語と版、残るファイル、止まる条件、分からないことを書く。<code>CONTEXT.md</code> には、<code>docs/formats/context.md</code> の規則で「Replay」と「Replay record」を足す。ロードマップの Spec 2 の状態を、実装まで終わったことと結果の場所に直す。Markdown の保存の後、HTML は自動で作らせ、<code>html-docs check</code> で確かめる。</p>
+
+<h3 data-src="u110" id="verification-2">Verification</h3>
+<p data-src="u111">どの条件も <code>tests/test_quint_replay_skill.py</code> で調べる。今ある <code>tests/test_quint_skill.py</code> と同じ形で、節ごとに必要な文を並べ、1つずつ消した写しで不合格になることを確かめる。pytest の出力を残す。</p>
+<ul>
+<li data-src="u112"><code>AC-04</code>: <code>## Later changes</code> に、最後のコードでの合格か人の例外が要ること、前の合格と例外を使わないことがあり、<code>sdd-execute</code> と <code>implementer-prompt.md</code> に、終わるまで Task を完了にしない文があるかを調べる。</li>
+<li data-src="u113"><code>AC-05</code>: <code>## Break each rule once</code> に、決まりごとに壊すこと、状態の違いだけを数えること、コンパイルの失敗と例外を数えないこと、気づけなければやり直すことがあるかを調べる。</li>
+<li data-src="u114"><code>AC-06</code>: 同じ節に、壊したコードをコミットしないこと、元に戻して差分がないことを確かめること、再生に合格するまで完了にしないことがあるかを調べる。</li>
+<li data-src="u115"><code>AC-07</code>: <code>## When it cannot run</code> に、止めて理由を伝えること、2つの選択肢、答えを待つこと、AI だけの判断で代えないことがあり、<code>## Run it</code> の <code>not-run</code> の行が、この節へ送ることを調べる。</li>
+<li data-src="u116"><code>AC-08</code>: <code>## Later changes</code> に、ぶつかったら聞いて待つこと、人が決めるまで再生と Quint を書き換えず、完了にもしないことがあり、<code>## When the replay fails</code> に、書き換えて合格にしないことがあるかを調べる。</li>
+<li data-src="u117"><code>AC-09</code>: <code>## Plan it</code> に <code>## Replay</code> の項目がすべてあり、<code>## When it cannot run</code> に、承認の後に見つかった決まりで止まることがあり、<code>sdd-plan</code> がこの手順へ送ることを調べる。</li>
+<li data-src="u118"><code>AC-10</code>: <code>## When it applies</code> に、ほかの言語での普通のテストと、計画と記録の両方に残すことがあるかを調べる。</li>
+<li data-src="u119"><code>AC-11</code>: <code>## Write the driver</code> の4つの決まりがあるかを調べる。</li>
+<li data-src="u120"><code>AC-12</code>: <code>## Write the driver</code> に普段のテストと別のコマンドにすることがあり、<code>## Keep the record</code> に、今有効な設計書、コマンド、版、決まりごとの結果、例外があるかを調べる。載せた見本が、その項目をすべて持つことも調べる。</li>
+<li data-src="u121"><code>AC-13</code>: <code>## Later changes</code> に、すべての再生を最後のコードで動かすことと、記録がなければ何もしないことがあり、<code>sdd-finish</code> と <code>sdd/SKILL.md</code> がこの節へ送ることを調べる。</li>
+<li data-src="u122"><code>AC-14</code>: <code>quint.md</code> の新しい節に、全部の決まりを書くこと、3つに分けた一覧を保存の前に見せること、<code>## Changed rules</code> に残すこと、前の文書を変えないことがあり、<code>## Replace an earlier replay</code> に置き換えがあるかを調べる。<code>exploration.md</code> が記録を読ませることも調べる。</li>
+<li data-src="u123"><code>AC-15</code>: 全件の pytest を4つに分けて同時に動かし、4つすべてが通ることを確かめる。<code>python3</code> で数えた <code>skills/*/SKILL.md</code> の文字数がどれも16,000以下であることと、<code>git diff</code> で消えた規則がないことを、1文ずつ確かめて報告に残す。言語ごとの版が、手順、<code>README.md</code>、Task 2 の見本で同じこともテストする。</li>
+<li data-src="u124"><code>AC-16</code>: <code>git diff --name-only origin/main -- docs/sdd/specs docs/sdd/plans</code> の結果が、この設計書、この plan、ロードマップとその HTML だけであることを確かめる。承認された後の設計書と plan に差分がないこと、<code>scripts/sddlib/html_policy.py</code>、<code>html_authored.py</code>、<code>html_worker.py</code>、<code>html_semantic.py</code> に差分がないことも確かめる。1つでも違えば不合格。</li>
+</ul>
+</section>
+</main>
+</div>
+</body>
+</html>

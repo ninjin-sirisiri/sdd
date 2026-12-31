@@ -12,6 +12,8 @@ the consuming checkout.
 
 Use verification-before-completion. Require full-suite evidence that covers the final state: executor, exact command, actual output, target revision or commit, and scope. Reuse evidence from the task reports or an earlier run when it still covers the final state. Otherwise run the consuming repo's full test suite and read the output. If it fails, report failures and do not show the menu.
 
+Then follow "Later changes" in `<pack-root>/skills/sdd/references/quint-replay.md`. Do not show the menu until every replay recorded in `docs/sdd/replays/` passes on the final code, or the human allows an exception for this change.
+
 Confirm the base branch (plan, conversation, or upstream). If unsure, ask.
 
 ## Spec reflection check

@@ -57,6 +57,8 @@ item; do not restate the handling there.
 Every new individual architectural spec has one `**Quint:**` line, and a spec
 with `**Quint:** required` also has `quint` blocks and a `## Quint check`
 section. `<pack-root>/skills/sdd-design/references/quint.md` says when and how.
+A spec that changes rules of an earlier spec also has a `## Changed rules`
+section, as that file says.
 
 ## Self-review
 

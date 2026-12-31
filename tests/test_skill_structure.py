@@ -655,6 +655,18 @@ QUINT_DIFFERS = (
     "If the spec's text and its Quint differ, stop, show both to the human, and ask\n"
     "which is right. Never prefer either one by default.\n\n"
 )
+# What docs/sdd/specs/2026-12-31-quint-replay-design.md added after it, and to the router.
+QUINT_REPLAY = (
+    "For a plan with a `## Replay` section, follow\n"
+    "`<pack-root>/skills/sdd/references/quint-replay.md`, as must a subagent. A Task\n"
+    "is not complete until its replay steps are done.\n\n"
+)
+ROUTER_REPLAY = (
+    "Before you report a code change made without a plan as complete, including a review fix, "
+    'follow "Later changes" in `<pack-root>/skills/sdd/references/quint-replay.md`: every replay '
+    "recorded in `docs/sdd/replays/` runs again on the final code. Without records there is "
+    "nothing to do.\n\n"
+)
 
 
 def read_pack(path):
@@ -772,6 +784,8 @@ def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
         text = with_dropped_hosts(name)
         if name == "skills/sdd/SKILL.md":
             text = without_retro_routes(text)
+            assert text.count(ROUTER_REPLAY) == 1
+            text = text.replace(ROUTER_REPLAY, "")
         assert text == evaluated_main_default[name], name
     adopted = sections_of(with_dropped_hosts(EXECUTE))
     assert adopted.pop(CHECK)
@@ -782,8 +796,9 @@ def test_the_adopted_skills_are_the_evaluated_ones_plus_the_independent_check(
     adopted["## Close"] = (
         adopted["## Close"].replace(CHECK_IS_NOT_A_REVIEWER, "").replace(RETRO_OFFER, "")
     )
-    assert adopted["## Approved documents"].count(QUINT_DIFFERS) == 1
-    adopted["## Approved documents"] = adopted["## Approved documents"].replace(QUINT_DIFFERS, "")
+    for added in (QUINT_DIFFERS, QUINT_REPLAY):
+        assert adopted["## Approved documents"].count(added) == 1
+        adopted["## Approved documents"] = adopted["## Approved documents"].replace(added, "")
     assert adopted.pop(RESUME)
     for heading, changes in MAIN_AFTER_COMPACTION.items():
         for added, evaluated in changes:
@@ -943,8 +958,9 @@ def test_a_lost_limit_to_claude_code_is_found(name, scoped, unscoped):
 def test_the_records_and_the_stops_did_not_change():
     before = sections_of((EVALUATED / EXECUTE).read_text(encoding="utf-8"))
     after = sections_of(read_pack(EXECUTE))
-    assert after["## Approved documents"].count(QUINT_DIFFERS) == 1
-    after["## Approved documents"] = after["## Approved documents"].replace(QUINT_DIFFERS, "")
+    for added in (QUINT_DIFFERS, QUINT_REPLAY):
+        assert after["## Approved documents"].count(added) == 1
+        after["## Approved documents"] = after["## Approved documents"].replace(added, "")
     for heading in ("## Preconditions", "## Approved documents", "## Workspace",
                     "## Branch baseline", "## Controller stops"):
         assert after[heading] == before[heading], heading

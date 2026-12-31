@@ -78,6 +78,8 @@ Before controller-session implementation (sdd-execute Task 1, or a bounded chang
 
 TDD is a strong way to protect behavior, not a gate. Bounded work may use it or another verification approach justified by the behavior and regression risk. sdd-execute applies the same standard.
 
+Before you report a code change made without a plan as complete, including a review fix, follow "Later changes" in `<pack-root>/skills/sdd/references/quint-replay.md`: every replay recorded in `docs/sdd/replays/` runs again on the final code. Without records there is nothing to do.
+
 Do not invoke the Superpowers plugin, grill-with-docs, grilling, or domain-modeling. Supporting skills in this pack are the Superpowers copies (TDD, debugging, verification, worktrees, review). Pipeline skills stay sdd-* — do not use brainstorming, writing-plans, executing-plans, subagent-driven-development, or finishing-a-development-branch.
 
 ## HTML synchronization

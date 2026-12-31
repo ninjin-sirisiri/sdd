@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
-<meta name="sdd-source-digest" content="sha256:103a53aa7fd40faabba3c16481a3dccb1f9b82f120529340923326693efd1635">
+<meta name="sdd-source-digest" content="sha256:8e07abde0729904321fc684c4eec9c1beb1578505f10fc800dac3e1433122200">
 <meta name="sdd-html-contract" content="authored-v1">
 <title>仕様書に Quint を取り入れるロードマップ</title>
 <link rel="stylesheet" href="../assets/sdd.css">
@@ -42,8 +42,9 @@
 <li data-src="u3 u9">仕様の矛盾や漏れ、実装と仕様のずれ、AI の読み違いを減らすため、Markdown の仕様書の中に Quint を書き、機械で検査し、実装の確認にも使う。</li>
 <li data-src="u11">順番、状態、権限の決まりがある仕様書では Quint を必須にする。省く場合は理由を1行書く。</li>
 <li data-src="u12 u13">接続用ライブラリがある言語では、Quint から作った手順の再生が必須。ない言語では、AI が普通のテストを書き、再生では確かめていないことを記録する。</li>
-<li data-src="u33 u26 u31">Spec 1、Spec 2 の順に設計する。Spec 1 は<a href="2026-12-30-quint-spec-check-design.md">設計書</a>が承認済みで、<a href="../plans/2026-12-30-quint-spec-check.md">plan</a> の5つの Task を実装し、完了の目安を満たすことを確かめた。Spec 2 は未着手で、設計書は作成していない。</li>
-<li class="sdd-open" data-src="u44 u45">未決（Spec 2 の設計中に決める）: 公式チーム以外の接続用ライブラリの採用基準、Quint とコードの対応づけを書く段階と確かめ方。</li>
+<li data-src="u31">再生を必須にする言語は、実際に試した Rust、JS/TS、Python の3つに限ると決めた（Spec 2）。</li>
+<li data-src="u33">Spec 1、Spec 2 の順に設計し、どちらも実装まで終わった。</li>
+<li class="sdd-open" data-src="u43">未決事項: なし。</li>
 </ul>
 </section>
 
@@ -112,13 +113,13 @@
 <li data-src="u28"><strong>目的と範囲:</strong> 実装のときに、Quint から作った手順を本物のコードで再生し、仕様とのずれを見つける。接続用ライブラリがない言語で、普通のテストで代えて記録する手順も扱う。</li>
 <li data-src="u29"><strong>範囲外:</strong> 接続用ライブラリがない言語のための、再生用コードの作成。</li>
 <li data-src="u30"><strong>完了の目安:</strong> JS/TS、Python、Rust のそれぞれで、わざと仕様とずらした実装のずれた手順が示され、直すと通る。接続用ライブラリがない言語では、普通のテストで代えたことが記録に残る。</li>
-<li data-src="u31"><strong>状態:</strong> 未着手。設計書は作成していない。</li>
+<li data-src="u31"><strong>状態:</strong> <a href="2026-12-31-quint-replay-design.md">Spec 2 の設計書</a>は承認済み。<a href="../plans/2026-12-31-quint-replay.md">Spec 2 の plan</a>の3つの Task を実装し、3言語で完了の目安を満たすことを確かめた。結果は <a href="../../evaluations/quint-replay.md">Quint の再生の記録</a>にある。接続用ライブラリがない言語については、記録を残す手順を定めた。再生を必須にする言語は、実際に試した Rust、JS/TS、Python の3つに限ると決めた。</li>
 </ul>
 </section>
 
 <section>
 <h2 data-src="u32" id="依存関係と設計順">依存関係と設計順</h2>
-<p data-src="u33">Spec 1、Spec 2 の順に設計する。次に設計するのは Spec 1 である。</p>
+<p data-src="u33">Spec 1、Spec 2 の順に設計する。Spec 1 と Spec 2 は、どちらも実装まで終わった。</p>
 <table>
 <caption>Spec の依存関係</caption>
 <thead><tr data-src="u34"><th scope="col">対象</th><th scope="col">必須の前提</th><th scope="col">理由</th></tr></thead>
@@ -144,23 +145,16 @@
 
 <section>
 <h2 data-src="u42" id="未決事項">未決事項</h2>
-<table class="sdd-open">
-<caption>未決事項と決める時期</caption>
-<thead><tr data-src="u43"><th scope="col">内容</th><th scope="col">影響する作業</th><th scope="col">決める時期</th></tr></thead>
-<tbody>
-<tr data-src="u44"><th scope="row">公式チーム以外が作った接続用ライブラリを、どんな基準で採用するか</th><td>JS/TS と Python での信頼性と、更新が止まったときの対応</td><td>Spec 2 の設計中</td></tr>
-<tr data-src="u45"><th scope="row">Quint とコードの対応づけを、実装のどの段階で書き、どう確かめるか</th><td>実装時の手間と、ずれの見逃し</td><td>Spec 2 の設計中</td></tr>
-</tbody>
-</table>
-<p class="sdd-note" data-src="u46">Spec 1 の設計中に決めるとしていた、検査に落ちた場合や Quint を動かせない場合の扱いと、AI の読み違いの確かめ方は、<a href="2026-12-30-quint-spec-check-design.md">Spec 1 の設計書</a>で決めた。</p>
+<p class="sdd-open" data-src="u43">なし。接続用ライブラリの採用の基準と、Quint とコードの対応づけを書く段階と確かめ方は、<a href="2026-12-31-quint-replay-design.md">Spec 2 の設計書</a>に書いた。</p>
+<p class="sdd-note" data-src="u44">Spec 1 の設計中に決めるとしていた、検査に落ちた場合や Quint を動かせない場合の扱いと、AI の読み違いの確かめ方は、<a href="2026-12-30-quint-spec-check-design.md">Spec 1 の設計書</a>で決めた。</p>
 </section>
 
 <section>
-<h2 data-src="u47" id="対象外">対象外</h2>
+<h2 data-src="u45" id="対象外">対象外</h2>
 <ul>
-<li data-src="u48">承認済みの spec と plan を、Quint 入りに書き直すこと。</li>
-<li data-src="u49">plan、<code>CONTEXT.md</code>、ADR に Quint を書くこと。</li>
-<li data-src="u50">実装が完全に正しいことの証明。再生で確かめられるのは、試した手順の範囲だけである。</li>
+<li data-src="u46">承認済みの spec と plan を、Quint 入りに書き直すこと。</li>
+<li data-src="u47">plan、<code>CONTEXT.md</code>、ADR に Quint を書くこと。</li>
+<li data-src="u48">実装が完全に正しいことの証明。再生で確かめられるのは、試した手順の範囲だけである。</li>
 </ul>
 </section>
 </main>

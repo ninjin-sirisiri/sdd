@@ -3,139 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; img-src &#x27;self&#x27; data:; style-src &#x27;self&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;; frame-ancestors &#x27;none&#x27;; script-src &#x27;none&#x27;; connect-src &#x27;none&#x27;">
-<meta name="sdd-source-digest" content="sha256:4282919705d3629969112f74d584114f0570404ec23dc594c97fdb5310d67214">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:6bf11fd511fba6bff04e3f76fa9d3cde0e0981b3487ac5daf98703a29ea517b5">
+<meta name="sdd-html-contract" content="authored-v1">
 <title>SDD</title>
 <link rel="stylesheet" href="docs/sdd/assets/sdd.css">
 </head>
-<body data-document-kind="glossary">
+<body class="sdd-authored" data-document-kind="glossary">
 <a class="skip-link" href="#content">Skip to content</a>
-<header class="document-header">
+<header class="document-header" data-document-kind="glossary">
 <p class="document-kind">Glossary</p>
 </header>
 <div class="document-layout">
 <aside class="document-outline" aria-labelledby="outline-label">
 <details open>
-<summary id="outline-label">On this page</summary>
-<nav aria-label="Document sections">
+<summary id="outline-label">Contents</summary>
+<nav aria-label="Table of contents">
 <ol>
-<li><a href="#terms">Terms</a></li>
+<li><a href="#terms">Terms</a><ol><li><a href="#planning-and-execution">Planning and execution</a></li><li><a href="#documents-and-html">Documents and HTML</a></li><li><a href="#evaluation-and-replay">Evaluation and replay</a></li></ol></li>
 </ol>
 </nav>
 </details>
 </aside>
 <main id="content" tabindex="-1">
-<h1 id="sdd">SDD</h1>
-<p>Skill pack for spec-driven design, plans, isolated execution, and stacked PRs.</p>
-<section id="terms-section">
-<h2 id="terms">Terms</h2>
+<h1 data-src="u1" id="sdd">SDD</h1>
+
+<section class="sdd-summary">
+<ul>
+<li data-src="u2">SDD is a skill pack for spec-driven design, plans, isolated execution, and stacked PRs.</li>
+<li data-src="u28">Edit-order guarantee: a Target document must be successfully edited before its Agent-authored HTML may be edited, and one operation may not edit both.</li>
+<li data-src="u20">HTML freshness gate: prevents a change from being committed when an edited Canonical Markdown document lacks its current Agent-authored HTML companion.</li>
+<li data-src="u12">Land: merge stacked PRs from the bottom of the stack into the confirmed base branch, without rebasing or restacking descendants.</li>
+</ul>
+</section>
+
+<p data-src="u2">Skill pack for spec-driven design, plans, isolated execution, and stacked PRs.</p>
+
+<section>
+<h2 data-src="u3" id="terms">Terms</h2>
+
+<section>
+<h3 id="planning-and-execution">Planning and execution</h3>
 <dl>
-<div class="term-entry">
-<dt>Spec roadmap:</dt>
-<dd>
-<p>A cross-spec document that records the overall goal, spec boundaries, completion criteria, dependencies, and design order before individual specs are designed. It coordinates the work without replacing individual specs, their shared contracts, or implementation plans.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: all-spec implementation plan, shared-spec document</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Implementation worktree:</dt>
-<dd>
-<p>The optional isolated git checkout created before execute (or bounded TDD). At most one per plan. Its branch is not a stack branch.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: review worktree</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Review worktree:</dt>
-<dd>
-<p>A git worktree attached to an existing stack branch so that stacked PR can be updated in place.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: review branch, fix branch</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Stack branch:</dt>
-<dd>
-<p>The git ref <code>sdd-stack/task-N</code> that is the head of that task's stacked PR. Review fixes move this ref; they do not add another branch.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: worktree</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Land:</dt>
-<dd>
-<p>Merge stacked PRs from the bottom of the stack into the confirmed base branch, without rebasing or restacking descendants.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: restack</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Canonical Markdown:</dt>
-<dd>
-<p>The authoritative Markdown document from which the human-facing document artifact is derived.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: HTML source, preview source</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Agent-authored HTML:</dt>
-<dd>
-<p>A human-facing HTML artifact whose content structure and visual hierarchy are intentionally shaped by the agent rather than copied as a near-verbatim Markdown preview.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: Markdown preview, mechanical conversion</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Agent edit hook:</dt>
-<dd>
-<p>A host-level hook that observes or rejects an agent's file-edit operation to enforce the ordering between a canonical Markdown document and its Agent-authored HTML.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: Git hook, commit hook</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>HTML freshness gate:</dt>
-<dd>
-<p>A repository-level check that prevents a change from being committed when an edited Canonical Markdown document lacks its current Agent-authored HTML companion.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: preview check, render hook</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Target document:</dt>
-<dd>
-<p>A Canonical Markdown document at <code>CONTEXT.md</code>, <code>docs/adr/</code>, <code>docs/sdd/specs/</code>, or <code>docs/sdd/plans/</code> whose Agent-authored HTML companion is governed by the SDD synchronization rules.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: arbitrary Markdown, source document</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Document digest:</dt>
-<dd>
-<p>The SHA-256 identity of a Target document's exact content, recorded with its Agent-authored HTML to establish that the two artifacts correspond.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: file timestamp, commit-only freshness</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>HTML bootstrap:</dt>
-<dd>
-<p>An explicit first-time operation that creates Agent-authored HTML companions for existing Target documents without relaxing the normal Markdown-before-HTML edit order.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: automatic backfill, preview generation</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Edit-order guarantee:</dt>
-<dd>
-<p>A Target document must be successfully edited before its Agent-authored HTML may be edited, and one operation may not edit both artifacts.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: atomic Markdown/HTML edit, HTML-first edit</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>HTML worker:</dt>
-<dd>
-<p>A process started by a Target document edit that authors, checks, and saves its Agent-authored HTML in place of the main agent, in checkouts where a person has enabled it.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: renderer, main agent, HTML subagent</p>
-</dd>
-</div>
-<div class="term-entry">
-<dt>Behavior eval:</dt>
-<dd>
-<p>A test in which a real agent performs a fixed task and the result is graded against criteria set beforehand, so the pack's behavior can be compared before and after a change.</p>
-<p class="avoid-terms"><strong>Avoid</strong>: unit test, code review</p>
-</dd>
-</div>
+<dt class="term-entry" data-src="u4"><strong>Spec roadmap</strong></dt>
+<dd data-src="u4">A cross-spec document that records the overall goal, spec boundaries, completion criteria, dependencies, and design order before individual specs are designed. It coordinates the work without replacing individual specs, their shared contracts, or implementation plans.</dd>
+<dd class="avoid-terms" data-src="u5"><em>Avoid</em>: all-spec implementation plan, shared-spec document</dd>
+
+<dt class="term-entry" data-src="u6"><strong>Implementation worktree</strong></dt>
+<dd data-src="u6">The optional isolated git checkout created before execute (or bounded TDD). At most one per plan. Its branch is not a stack branch.</dd>
+<dd class="avoid-terms" data-src="u7"><em>Avoid</em>: review worktree</dd>
+
+<dt class="term-entry" data-src="u8"><strong>Review worktree</strong></dt>
+<dd data-src="u8">A git worktree attached to an existing stack branch so that stacked PR can be updated in place.</dd>
+<dd class="avoid-terms" data-src="u9"><em>Avoid</em>: review branch, fix branch</dd>
+
+<dt class="term-entry" data-src="u10"><strong>Stack branch</strong></dt>
+<dd data-src="u10">The git ref <code>sdd-stack/task-N</code> that is the head of that task's stacked PR. Review fixes move this ref; they do not add another branch.</dd>
+<dd class="avoid-terms" data-src="u11"><em>Avoid</em>: worktree</dd>
+
+<dt class="term-entry" data-src="u12"><strong>Land</strong></dt>
+<dd data-src="u12">Merge stacked PRs from the bottom of the stack into the confirmed base branch, without rebasing or restacking descendants.</dd>
+<dd class="avoid-terms" data-src="u13"><em>Avoid</em>: restack</dd>
 </dl>
+</section>
+
+<section>
+<h3 id="documents-and-html">Documents and HTML</h3>
+<dl>
+<dt class="term-entry" data-src="u14"><strong>Canonical Markdown</strong></dt>
+<dd data-src="u14">The authoritative Markdown document from which the human-facing document artifact is derived.</dd>
+<dd class="avoid-terms" data-src="u15"><em>Avoid</em>: HTML source, preview source</dd>
+
+<dt class="term-entry" data-src="u16"><strong>Agent-authored HTML</strong></dt>
+<dd data-src="u16">A human-facing HTML artifact whose content structure and visual hierarchy are intentionally shaped by the agent rather than copied as a near-verbatim Markdown preview.</dd>
+<dd class="avoid-terms" data-src="u17"><em>Avoid</em>: Markdown preview, mechanical conversion</dd>
+
+<dt class="term-entry" data-src="u18"><strong>Agent edit hook</strong></dt>
+<dd data-src="u18">A host-level hook that observes or rejects an agent's file-edit operation to enforce the ordering between a canonical Markdown document and its Agent-authored HTML.</dd>
+<dd class="avoid-terms" data-src="u19"><em>Avoid</em>: Git hook, commit hook</dd>
+
+<dt class="term-entry" data-src="u20"><strong>HTML freshness gate</strong></dt>
+<dd data-src="u20">A repository-level check that prevents a change from being committed when an edited Canonical Markdown document lacks its current Agent-authored HTML companion.</dd>
+<dd class="avoid-terms" data-src="u21"><em>Avoid</em>: preview check, render hook</dd>
+
+<dt class="term-entry" data-src="u22"><strong>Target document</strong></dt>
+<dd data-src="u22">A Canonical Markdown document at <code>CONTEXT.md</code>, <code>docs/adr/</code>, <code>docs/sdd/specs/</code>, or <code>docs/sdd/plans/</code> whose Agent-authored HTML companion is governed by the SDD synchronization rules.</dd>
+<dd class="avoid-terms" data-src="u23"><em>Avoid</em>: arbitrary Markdown, source document</dd>
+
+<dt class="term-entry" data-src="u24"><strong>Document digest</strong></dt>
+<dd data-src="u24">The SHA-256 identity of a Target document's exact content, recorded with its Agent-authored HTML to establish that the two artifacts correspond.</dd>
+<dd class="avoid-terms" data-src="u25"><em>Avoid</em>: file timestamp, commit-only freshness</dd>
+
+<dt class="term-entry" data-src="u26"><strong>HTML bootstrap</strong></dt>
+<dd data-src="u26">An explicit first-time operation that creates Agent-authored HTML companions for existing Target documents without relaxing the normal Markdown-before-HTML edit order.</dd>
+<dd class="avoid-terms" data-src="u27"><em>Avoid</em>: automatic backfill, preview generation</dd>
+
+<dt class="term-entry" data-src="u28"><strong>Edit-order guarantee</strong></dt>
+<dd data-src="u28">A Target document must be successfully edited before its Agent-authored HTML may be edited, and one operation may not edit both artifacts.</dd>
+<dd class="avoid-terms" data-src="u29"><em>Avoid</em>: atomic Markdown/HTML edit, HTML-first edit</dd>
+
+<dt class="term-entry" data-src="u30"><strong>HTML worker</strong></dt>
+<dd data-src="u30">A process started by a Target document edit that authors, checks, and saves its Agent-authored HTML in place of the main agent, in checkouts where a person has enabled it.</dd>
+<dd class="avoid-terms" data-src="u31"><em>Avoid</em>: renderer, main agent, HTML subagent</dd>
+</dl>
+</section>
+
+<section>
+<h3 id="evaluation-and-replay">Evaluation and replay</h3>
+<dl>
+<dt class="term-entry" data-src="u32"><strong>Behavior eval</strong></dt>
+<dd data-src="u32">A test in which a real agent performs a fixed task and the result is graded against criteria set beforehand, so the pack's behavior can be compared before and after a change.</dd>
+<dd class="avoid-terms" data-src="u33"><em>Avoid</em>: unit test, code review</dd>
+
+<dt class="term-entry" data-src="u34"><strong>Replay</strong></dt>
+<dd data-src="u34">Running steps that a spec's Quint produced on the real code and comparing the state after each step, to find where the code and the spec differ.</dd>
+<dd class="avoid-terms" data-src="u35"><em>Avoid</em>: simulation, proof, ordinary test</dd>
+
+<dt class="term-entry" data-src="u36"><strong>Replay record</strong></dt>
+<dd data-src="u36">The document in a consuming project that names the current spec of a feature, how to run its Replay, and which rules it covers.</dd>
+<dd class="avoid-terms" data-src="u37"><em>Avoid</em>: test report, log</dd>
+</dl>
+</section>
 </section>
 </main>
 </div>

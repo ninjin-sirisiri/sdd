@@ -88,6 +88,11 @@ or context, with the owning canonical spec references; do not leave them only
 in the plan header or treat roadmap approval as approval of an unresolved
 contract. Plan only the approved individual spec, not the remaining roadmap.
 
+When the spec says `**Quint:** required`, read
+`<pack-root>/skills/sdd/references/quint-replay.md` before drafting, and add the
+`## Replay` section it describes. If the replay cannot run here, stop and ask
+before saving the plan.
+
 ## Acceptance checks in each Task
 
 For a spec declaring `**Acceptance contract:**` `sdd-ac-v1`, use its

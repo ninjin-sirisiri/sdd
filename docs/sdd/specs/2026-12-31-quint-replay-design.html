@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:51ccd4eefe415a09ad14b619de313346b0efb3f5eeb8f292e17065d152aebd54">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>Quint の手順を実装で再生する（Spec 2）</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="spec">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="spec">
+<p class="document-kind">設計仕様</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#要点">要点</a></li>
+<li><a href="#目的">目的</a></li>
+<li><a href="#やらないこと">やらないこと</a></li>
+<li><a href="#背景">背景</a></li>
+<li><a href="#対象">対象</a></li>
+<li><a href="#流れ">流れ</a><ol><li><a href="#設計sdd-design">設計（sdd-design）</a></li><li><a href="#計画sdd-plan">計画（sdd-plan）</a></li><li><a href="#実装sdd-execute">実装（sdd-execute）</a></li><li><a href="#仕上げsdd-finish-と小さな変更">仕上げ（sdd-finish と小さな変更）</a></li></ol></li>
+<li><a href="#順序の決まり">順序の決まり</a></li>
+<li><a href="#quint-spec-に足す操作">quint-spec に足す操作</a></li>
+<li><a href="#つなぎのコードの決まり">つなぎのコードの決まり</a></li>
+<li><a href="#再生の記録">再生の記録</a></li>
+<li><a href="#前の決まりを変えるとき">前の決まりを変えるとき</a></li>
+<li><a href="#構成">構成</a></li>
+<li><a href="#確かめ方">確かめ方</a></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#agent-decisions">Agent decisions</a></li>
+<li><a href="#quint-check">Quint check</a></li>
+<li><a href="#acceptance-criteria">Acceptance Criteria</a></li>
+<li><a href="#未決事項">未決事項</a></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="quint-の手順を実装で再生するspec-2">Quint の手順を実装で再生する（Spec 2）</h1>
+
+<section class="sdd-summary">
+<h2 id="要点">要点</h2>
+<ul>
+<li data-src="u5">設計書の Quint の写しと、本物のコードにつなぐテストをプロジェクトに残し、<code>quint-spec</code> コマンドに足す操作で、普段のテストとは別に動かす。実装の完了の前と、後から変更したときに再生し、動かせない場合やぶつかった場合は人に聞く。</li>
+<li data-src="u33"><code>**Quint:** required</code> の設計書を、Rust、JS/TS、Python で実装するときは、再生を必須にする。</li>
+<li data-src="u58"><code>AC-04</code>: 再生を必須とする変更は、今のコードで再生に合格するまで完了にしない。仕様とずれたコードのまま完了できるのは、再生を動かせず、人が今回だけの例外を認めた場合だけである。後から変更したコードには、前の合格も例外も使わない。再生しないことを計画で承認した決まりは、計画に書いた代わりの確かめ方で確かめる。</li>
+<li class="sdd-open" data-src="u157 u158">未決事項: なし。</li>
+</ul>
+</section>
+
+<ul class="metadata">
+<li data-src="u2"><strong>Classification:</strong> architectural</li>
+<li data-src="u3"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></li>
+<li data-src="u4"><strong>Quint:</strong> required</li>
+</ul>
+
+<p data-src="u6"><a href="2026-12-30-quint-specs-roadmap.md">ロードマップ</a>の Spec 2 を扱う。Quint の書き方と検査は、<a href="2026-12-30-quint-spec-check-design.md">Spec 1 の設計書</a>に従う。</p>
+
+<p data-src="u7">この設計書で使う言葉は次のとおり。</p>
+<ul>
+<li class="term-entry" data-src="u8">「再生」は、Quint から出した操作の手順を本物のコードで実行し、1手ごとに、仕様とコードの状態を比べることを指す。</li>
+<li class="term-entry" data-src="u9">「接続用ライブラリ」は、再生を各言語のテストとして動かすためのライブラリを指す。</li>
+<li class="term-entry" data-src="u10">「つなぎのコード」は、Quint の操作ごとに本物のコードを呼び、その後の状態を読み取る、テスト用の短いコードを指す。</li>
+<li class="term-entry" data-src="u11">「写し」は、設計書から取り出し、プロジェクトに置いた Quint のファイルを指す。</li>
+<li class="term-entry" data-src="u12">「再生の記録」は、再生の動かし方と、確かめた決まりを書いた <code>docs/sdd/replays/</code> の文書を指す。</li>
+</ul>
+
+<section>
+<h2 data-src="u13" id="目的">目的</h2>
+<ul>
+<li data-src="u14">実装と仕様のずれを、実装の完了の前に見つける。</li>
+<li data-src="u15">後からの変更で生まれたずれも、同じ再生で見つける。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u16" id="やらないこと">やらないこと</h2>
+<ul>
+<li data-src="u17">実装が完全に正しいことの証明。確かめられるのは、試した手順の範囲だけである。</li>
+<li data-src="u18">Rust、JS/TS、Python 以外の言語のための、再生の部品の作成。</li>
+<li data-src="u19">承認済みの設計書と計画の書き直し。</li>
+<li data-src="u20">利用者のプロジェクトで、プッシュ後の自動テストに再生を加えること。</li>
+<li data-src="u21">AI を呼ぶ評価。AI がこの手順を守るかは、測らないままになる。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u22" id="背景">背景</h2>
+<p data-src="u23">2026-12-31 に、Quint <code>0.35.1</code> と3つの接続用ライブラリを、クラウド環境の一時的な場所で試した。定員2人とキャンセル待ちがある小さな予約機能を各言語で作り、100通り、最大15手の手順を再生した。</p>
+<table class="sdd-data-table">
+<caption>言語ごとの試行結果</caption>
+<thead><tr data-src="u24"><th scope="col">言語</th><th scope="col">ライブラリと版</th><th scope="col">仕様どおりのコード</th><th scope="col">定員を3人にしたコード</th><th scope="col">待ち順を逆にしたコード</th></tr></thead>
+<tbody>
+<tr data-src="u25"><th scope="row">Rust</th><td><code>quint-connect</code> 0.1.2</td><td>合格</td><td>不合格</td><td>不合格</td></tr>
+<tr data-src="u26"><th scope="row">JS/TS</th><td><code>@firfi/quint-connect</code> 4.1.0</td><td>合格</td><td>不合格</td><td>不合格</td></tr>
+<tr data-src="u27"><th scope="row">Python</th><td><code>pytest-quint-connect</code> 1.12.0</td><td>合格</td><td>不合格</td><td>不合格</td></tr>
+</tbody>
+</table>
+<ul>
+<li data-src="u28">どの言語でも、ずれた操作と、仕様とコードの状態の違いが表示された。Rust では <code>QUINT_VERBOSE=2</code> が要る。</li>
+<li data-src="u29">Rust のライブラリは、Quint の実行方式を選べない。既定の方式の部品はこの環境で取得できなかったため、<code>--backend typescript</code> を足す中継用の <code>quint</code> を <code>PATH</code> の先頭に置いて動かした。</li>
+<li data-src="u30">Python のライブラリは、前に作った手順を使い回すことがある。<code>--quint-fresh</code> を付けると、毎回作り直す。</li>
+<li data-src="u31">JS/TS のライブラリは Node.js 22.19 以上が要る。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u32" id="対象">対象</h2>
+<ul>
+<li data-src="u33"><code>**Quint:** required</code> の設計書を、Rust、JS/TS、Python で実装するときは、再生を必須にする。</li>
+<li data-src="u34">ロードマップは「接続用ライブラリがある言語（JS/TS、Python、Rust など）」としていた。この設計では、実際に試したこの3言語に限る。ほかの言語は、同じ方法で試して、ずれを見つけられることを確かめてから足す。</li>
+<li data-src="u35">ほかの言語では、決まりごとに普通のテストを書き、再生していないことを計画と再生の記録に書く。</li>
+<li data-src="u36"><code>**Quint:** none</code> の設計書では、新しい再生を作らない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u37" id="流れ">流れ</h2>
+<h3 data-src="u38" id="設計sdd-design">設計（<code>sdd-design</code>）</h3>
+<ul>
+<li data-src="u39">再生の記録を読み、変えようとしている決まりが前の設計書にないかを調べる。</li>
+<li data-src="u40">前の決まりを変える場合は、「前の決まりを変えるとき」に従う。</li>
+</ul>
+<h3 data-src="u41" id="計画sdd-plan">計画（<code>sdd-plan</code>）</h3>
+<ul>
+<li data-src="u42">実装する言語と、Node.js、Quint、言語の版、接続用ライブラリの条件を調べる。計画の段階で動かせないと分かったら、計画を保存する前に止めて人に聞く。</li>
+<li data-src="u43">計画に <code>## Replay</code> の節を書く。決まりごとに、再生するか、しないかを書く。再生しない決まりには、理由と、代わりの確かめ方を書く。</li>
+<li data-src="u44">接続用ライブラリの名前と版、写しとテストの置き場所、再生のコマンドも書く。計画の承認を、そのライブラリを開発用の依存として足してよいという承諾とする。</li>
+<li data-src="u45">写し、つなぎのコード、再生の実行を、その機能を作る Task に入れる。</li>
+</ul>
+<h3 data-src="u46" id="実装sdd-execute">実装（<code>sdd-execute</code>）</h3>
+<ul>
+<li data-src="u47">写しを作り、つなぎのコードを書いて再生する。</li>
+<li data-src="u48">ずれが見つかったら、コードを仕様に合わせて直し、再生し直す。仕様のほうが間違っていそうなら、止めて人に聞く。</li>
+<li data-src="u49">決まりごとに、コードをわざと1か所壊し、再生が状態の違いで不合格になることを確かめる。コンパイルの失敗や例外は、見つけたことに数えない。</li>
+<li data-src="u50">元に戻し、もう一度再生して合格することを確かめる。</li>
+<li data-src="u51">再生の記録を書く。</li>
+</ul>
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 384 510" width="384" height="510">
+<title id="sdd-flow1-title">実装での再生の流れ</title>
+<desc id="sdd-flow1-desc">写しとつなぎのコードを作り再生 → コードを直して再生し直す (ずれ); 写しとつなぎのコードを作り再生 → 止めて人に聞く (仕様が誤りそう); 写しとつなぎのコードを作り再生 → 決まりごとに壊して不合格を確認; コードを直して再生し直す → 決まりごとに壊して不合格を確認; 決まりごとに壊して不合格を確認 → 元に戻して合格を確認; 元に戻して合格を確認 → 再生の記録を書く</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M140 72 V146 H88 V164" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 72 V116 H272 V164" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M220 72 V86 H376 V250 H206.7 V268" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M88 228 V242 H153.3 V268" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 332 V364" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 428 V460" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u47"><rect class="sdd-node-shape" x="100" y="8" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="29">写しとつなぎの</tspan><tspan x="180" y="51">コードを作り再生</tspan></text></g>
+<g data-src="u48"><rect class="sdd-node-shape" x="8" y="164" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="185">コードを直して</tspan><tspan x="88" y="207">再生し直す</tspan></text></g>
+<g data-src="u48"><rect class="sdd-node-shape" x="192" y="164" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="272" y="196">止めて人に聞く</tspan></text></g>
+<g data-src="u49"><rect class="sdd-node-shape" x="100" y="268" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="289">決まりごとに</tspan><tspan x="180" y="311">壊して不合格を確認</tspan></text></g>
+<g data-src="u50"><rect class="sdd-node-shape" x="100" y="364" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="385">元に戻して</tspan><tspan x="180" y="407">合格を確認</tspan></text></g>
+<g data-src="u51"><rect class="sdd-node-shape" x="100" y="460" width="160" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="481">再生の記録を書く</tspan></text></g>
+<g data-src="u47 u48"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="242" y="101">仕様が誤りそう</tspan></text></g>
+<g data-src="u47 u48"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="114" y="131">ずれ</tspan></text></g>
+</svg>
+</figure>
+<p data-src="u52">再生できない決まりが計画の承認の後に見つかったら、止めて人に聞く。</p>
+<h3 data-src="u53" id="仕上げsdd-finish-と小さな変更">仕上げ（<code>sdd-finish</code> と小さな変更）</h3>
+<p data-src="u54"><code>docs/sdd/replays/</code> に記録されたすべての再生を動かし、最後のコードで合格したことを確かめてから、仕上げに進む。計画のない小さな変更でも、完了と伝える前に同じことをする。記録がないプロジェクトでは、何もしない。</p>
+</section>
+
+<section>
+<h2 data-src="u55" id="順序の決まり">順序の決まり</h2>
+<p data-src="u56">次の Quint は、1つの変更が完了するまでの順序を表す。<code>code</code> はコードが仕様に合っているか（<code>good</code>、<code>drifted</code>）と、わざと壊した状態（<code>broken</code>）を表す。<code>committed</code> は、最後にコミットしたコードの状態である。<code>oldRule</code> は前の決まりとの関係で、<code>kept</code> はぶつかっていない、<code>clash</code> はぶつかっている、<code>changed</code> は人が前の決まりを変えると決めたことを表す。設計書の承認で変えると決めた場合も <code>changed</code> とする。</p>
+<pre data-src="u57"><code>module replay {
+  var code: str
+  var committed: str
+  var replayed: str
+  var sensed: bool
+  var runnable: bool
+  var asked: bool
+  var excused: bool
+  var oldRule: str
+  var rewritten: bool
+  var done: bool
+
+  action init = {
+    nondet c = Set("good", "drifted").oneOf()
+    nondet r = Set(true, false).oneOf()
+    nondet o = Set("kept", "changed").oneOf()
+    all {
+      code' = c, committed' = "none", replayed' = "none", sensed' = false,
+      runnable' = r, asked' = false, excused' = false,
+      oldRule' = o, rewritten' = false, done' = false,
+    }
+  }
+
+  action runReplay = all {
+    runnable, not(done), oldRule != "clash",
+    replayed' = if (code == "good") "passed" else "failed",
+    sensed' = (sensed or code == "broken"),
+    code' = code, committed' = committed, runnable' = runnable, asked' = asked,
+    excused' = excused, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+  }
+
+  action fixCode = all {
+    code == "drifted", replayed == "failed",
+    code' = "good", replayed' = "none",
+    committed' = committed, sensed' = sensed, runnable' = runnable, asked' = asked,
+    excused' = excused, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+  }
+
+  action breakCode = all {
+    code == "good", replayed == "passed", not(sensed), not(done),
+    code' = "broken", replayed' = "none",
+    committed' = committed, sensed' = sensed, runnable' = runnable, asked' = asked,
+    excused' = excused, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+  }
+
+  action restoreCode = all {
+    code == "broken", sensed,
+    code' = "good", replayed' = "none",
+    committed' = committed, sensed' = sensed, runnable' = runnable, asked' = asked,
+    excused' = excused, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+  }
+
+  action commitCode = all {
+    code != "broken", not(done),
+    committed' = code,
+    code' = code, replayed' = replayed, sensed' = sensed, runnable' = runnable, asked' = asked,
+    excused' = excused, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+  }
+
+  action askHuman = all {
+    not(runnable), not(asked), not(done),
+    asked' = true,
+    code' = code, committed' = committed, replayed' = replayed, sensed' = sensed,
+    runnable' = runnable, excused' = excused, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+  }
+
+  action humanAnswers = {
+    nondet allowed = Set(true, false).oneOf()
+    all {
+      asked, not(runnable), not(excused),
+      excused' = allowed, runnable' = not(allowed),
+      code' = code, committed' = committed, replayed' = replayed, sensed' = sensed,
+      asked' = asked, oldRule' = oldRule, rewritten' = rewritten, done' = done,
+    }
+  }
+
+  action findClash = all {
+    oldRule == "kept", not(done),
+    oldRule' = "clash", replayed' = "none",
+    code' = code, committed' = committed, sensed' = sensed, runnable' = runnable, asked' = asked,
+    excused' = excused, rewritten' = rewritten, done' = done,
+  }
+
+  action humanSettlesClash = {
+    nondet choice = Set("kept", "changed").oneOf()
+    all {
+      oldRule == "clash",
+      oldRule' = choice,
+      code' = code, committed' = committed, replayed' = replayed, sensed' = sensed,
+      runnable' = runnable, asked' = asked, excused' = excused, rewritten' = rewritten, done' = done,
+    }
+  }
+
+  action rewriteReplay = all {
+    oldRule == "changed", not(rewritten), not(done),
+    rewritten' = true, replayed' = "none", sensed' = false,
+    code' = code, committed' = committed, runnable' = runnable, asked' = asked,
+    excused' = excused, oldRule' = oldRule, done' = done,
+  }
+
+  action finish = all {
+    not(done), code != "broken", committed == code, oldRule != "clash",
+    oldRule == "changed" implies rewritten,
+    or { all { replayed == "passed", sensed }, excused },
+    done' = true,
+    code' = code, committed' = committed, replayed' = replayed, sensed' = sensed,
+    runnable' = runnable, asked' = asked, excused' = excused, oldRule' = oldRule, rewritten' = rewritten,
+  }
+
+  action changeLater = {
+    nondet c = Set("good", "drifted").oneOf()
+    nondet r = Set(true, false).oneOf()
+    nondet o = Set("kept", "changed").oneOf()
+    all {
+      done,
+      code' = c, committed' = committed, replayed' = "none", sensed' = sensed,
+      runnable' = r, asked' = false, excused' = false,
+      oldRule' = o, rewritten' = false, done' = false,
+    }
+  }
+
+  action step = any {
+    runReplay, fixCode, breakCode, restoreCode, commitCode, askHuman, humanAnswers,
+    findClash, humanSettlesClash, rewriteReplay, finish, changeLater,
+  }</code></pre>
+<p data-src="u58"><code>AC-04</code>: 再生を必須とする変更は、今のコードで再生に合格するまで、完了にしない。仕様とずれたコードのまま完了できるのは、再生を動かせず、人が今回だけの例外を認めた場合だけである。後から変更したコードには、前の合格も例外も使わない。再生しないことを計画で承認した決まりは、計画に書いた代わりの確かめ方で確かめる。</p>
+<pre data-src="u59"><code>  invariant neverDoneWithDrift = (done and not(excused)) implies (code == "good" and committed == "good")
+  observation driftIsFound = code == "drifted" and replayed == "failed"
+  observation changedAfterDone = not(done) and committed != "none" and code != committed and replayed == "none"</code></pre>
+<p data-src="u60"><code>AC-05</code>: 決まりごとにコードを壊し、再生が不合格になることを確かめるまで、完了にしない。例外は、人が認めた場合だけである。再生を置き換えたら、新しい再生でも試す。再生を置き換えない後からの変更では、壊して試すことはやり直さず、再生に合格すればよい。</p>
+<pre data-src="u61"><code>  invariant neverDoneUntested = done implies (sensed or excused)
+  observation doneAfterBreaking = done and sensed</code></pre>
+<p data-src="u62"><code>AC-06</code>: わざと壊したコードは、コミットしない。元に戻して再生に合格するまで、完了にしない。</p>
+<pre data-src="u63"><code>  invariant neverCommitBroken = committed != "broken" and not(done and code == "broken")
+  observation brokenAndFound = code == "broken" and replayed == "failed"</code></pre>
+<p data-src="u64"><code>AC-07</code>: 再生を動かせないときに、人に聞かずに例外としない。</p>
+<pre data-src="u65"><code>  invariant neverExcuseUnasked = excused implies asked
+  observation humanAllowedIt = done and excused</code></pre>
+<p data-src="u66"><code>AC-08</code>: 前の決まりとぶつかったら、人が決めるまで、再生を書き換えず、完了にもしない。再生を書き換えるのは、人が前の決まりを変えると決めた場合だけで、その場合は置き換えるまで完了にしない。</p>
+<pre data-src="u67"><code>  invariant neverHideClash = and {
+    oldRule == "clash" implies not(done),
+    rewritten implies oldRule == "changed",
+    (done and oldRule == "changed") implies rewritten,
+  }
+  observation clashIsFound = oldRule == "clash"
+  observation replacedAfterAnswer = done and rewritten
+}</code></pre>
+</section>
+
+<section>
+<h2 data-src="u68" id="quint-spec-に足す操作"><code>quint-spec</code> に足す操作</h2>
+<table class="sdd-data-table">
+<caption>足す操作と動作</caption>
+<thead><tr data-src="u69"><th scope="col">操作</th><th scope="col">動作</th></tr></thead>
+<tbody>
+<tr data-src="u70"><th scope="row"><code>export &lt;spec&gt;.md &lt;写し&gt;.qnt</code></th><td>設計書の Quint を写しに書く。1行目に、元の設計書のパスを注釈で書く。この操作で作っていないファイルは上書きしない</td></tr>
+<tr data-src="u71"><th scope="row"><code>export --check &lt;spec&gt;.md &lt;写し&gt;.qnt</code></th><td>写しが設計書と同じかを調べる。何も書かない</td></tr>
+<tr data-src="u72"><th scope="row"><code>replay -- &lt;コマンド&gt;</code></th><td>固定した版の Quint を使う設定で、プロジェクトの再生のコマンドを動かし、結果を返す</td></tr>
+</tbody>
+</table>
+<p data-src="u73"><code>replay</code> は、中継用の <code>quint</code> を一時ディレクトリに置いて <code>PATH</code> の先頭に足す。中継用の <code>quint</code> は、固定した版を呼び、実行方式の指定がなければ <code>--backend typescript</code> を足し、呼ばれたことを記録する。各ライブラリが Quint を探すときに使う環境変数も設定する。何も取得せず、プロジェクトのファイルを変えない。ただし、動かすコマンド自体が作るファイルは除く。</p>
+<table class="sdd-data-table">
+<caption>再生の結果と次の動作</caption>
+<thead><tr data-src="u74"><th scope="col">結果</th><th scope="col">意味</th><th scope="col">次の動作</th></tr></thead>
+<tbody>
+<tr data-src="u75"><th scope="row"><code>passed</code></th><td>コマンドが成功し、Quint が1回以上呼ばれた</td><td>合格とする</td></tr>
+<tr data-src="u76"><th scope="row"><code>failed</code></th><td>コマンドが失敗した</td><td>出力を読み、状態の違いか、書き間違いなどの失敗かを見分けて直す</td></tr>
+<tr data-src="u77"><th scope="row"><code>not-run</code></th><td>Quint か Node.js がない</td><td>止めて人に聞く</td></tr>
+<tr data-src="u78"><th scope="row"><code>error</code></th><td>Quint が一度も呼ばれなかったか、コマンドを始められない</td><td>原因を直して動かし直す。合格や <code>not-run</code> として扱わない</td></tr>
+</tbody>
+</table>
+<p data-src="u79">この道具を入れていない人は、同じ版の Quint を用意し、再生の記録にあるコマンドを直接動かせる。その方法も再生の記録に書く。</p>
+</section>
+
+<section>
+<h2 data-src="u80" id="つなぎのコードの決まり">つなぎのコードの決まり</h2>
+<ul>
+<li data-src="u81">本物のコードを呼び、本物の状態を読み取る。仕様の期待値を、実際の値として返さない。</li>
+<li data-src="u82">手順ごとに、新しい状態から始める。</li>
+<li data-src="u83">設計書の Quint のすべての操作を扱う。知らない操作は失敗にする。</li>
+<li data-src="u84">決まりに関わる状態を、すべて比べる。比べない状態があれば、再生の記録に理由を書く。</li>
+<li data-src="u85">再生を通すために、写しだけを書き換えない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u86" id="再生の記録">再生の記録</h2>
+<p data-src="u87">機能ごとに <code>docs/sdd/replays/&lt;名前&gt;.md</code> を1つ置く。HTML は作らない。次を書く。</p>
+<ul>
+<li data-src="u88">今有効な設計書と、それが置き換えた設計書</li>
+<li data-src="u89">写しと、つなぎのコードの場所</li>
+<li data-src="u90">再生のコマンド、Quint とライブラリの版、手順の数と手数の上限</li>
+<li data-src="u91">決まりごとに、再生したか、壊して試した結果。再生していない決まりは、理由と代わりの確かめ方</li>
+<li data-src="u92">人が認めた例外と、その理由</li>
+</ul>
+<p data-src="u93">ほかの言語で実装した場合も、再生のコマンドを「なし」として同じ文書を置く。</p>
+</section>
+
+<section>
+<h2 data-src="u94" id="前の決まりを変えるとき">前の決まりを変えるとき</h2>
+<ul>
+<li data-src="u95">新しい設計書に、変えない決まりも含めて、すべての決まりを文章と Quint で書く。前の設計書と計画は変えない。</li>
+<li data-src="u96">設計書を保存する前に、前の決まりを「変える」「そのまま」「なくす」に分けた一覧を人に見せ、確かめてもらう。設計書の <code>## Changed rules</code> に同じ一覧を書く。</li>
+<li data-src="u97">複数の前の設計書の決まりにまたがる場合は、そのすべての決まりを新しい設計書に書く。</li>
+<li data-src="u98">実装では、前の写しと再生を新しいものに置き換え、再生の記録の「今有効な設計書」を更新する。新しい再生も、決まりごとに壊して試す。</li>
+<li data-src="u99">再生がまだない前の設計書は、今の規則どおりに文章で引き継ぐ。その順番、状態、権限の決まりを変えるときは、新しい設計書で Quint を書く。</li>
+</ul>
+<p data-src="u100">変えるつもりのない再生が不合格になったら、まず出力を読む。コードのずれなら、コードを直す。新しい決まりとぶつかっているなら、止めて「前の決まりを変えるのか、新しい決まりを直すのか」を人に聞く。</p>
+</section>
+
+<section>
+<h2 data-src="u101" id="構成">構成</h2>
+<table class="sdd-data-table">
+<caption>ファイルと役割</caption>
+<thead><tr><th scope="col">ファイル</th><th scope="col">内容</th></tr></thead>
+<tbody>
+<tr data-src="u102"><th scope="row"><code>scripts/quint-spec</code>、<code>scripts/sddlib/quint_spec.py</code></th><td><code>export</code> と <code>replay</code> を足す。</td></tr>
+<tr data-src="u103"><th scope="row"><code>skills/sdd/references/quint-replay.md</code>（新規）</th><td>対象、計画の書き方、つなぎのコード、壊して試す手順、再生の記録、止める条件。</td></tr>
+<tr data-src="u104"><th scope="row"><code>skills/sdd-design/references/quint.md</code></th><td>前の決まりを変えるときの手順。</td></tr>
+<tr data-src="u105"><th scope="row"><code>skills/sdd-plan/SKILL.md</code>、<code>skills/sdd-execute/</code>、<code>skills/sdd-finish/SKILL.md</code>、<code>skills/sdd/SKILL.md</code></th><td>新しい参照ファイルへ送る短い文。16,000字の上限を守るため、必要なら既存の文を参照ファイルへ移す。</td></tr>
+<tr data-src="u106"><th scope="row"><code>docs/evaluations/fixtures/quint-replay/</code>（新規）</th><td>3言語の見本。仕様どおりのコードと、わざとずらしたコードを持つ。</td></tr>
+<tr data-src="u107"><th scope="row"><code>docs/evaluations/quint-replay.md</code>（新規）</th><td>本物のライブラリで確かめた結果。</td></tr>
+<tr data-src="u108"><th scope="row" colspan="2"><code>README.md</code>、<code>CONTEXT.md</code>、<code>tests/</code>、<code>.claude-plugin/plugin.json</code>。</th></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u109" id="確かめ方">確かめ方</h2>
+<ul>
+<li data-src="u110">自動テストは、<code>quint</code> と再生のコマンドの代わりに、決まった動作をする偽のコマンドを使い、ネットワークと AI を使わない。結果の種類、Quint が呼ばれない場合、写しの違い、上書きの拒否を、組み合わせも含めて確かめる。</li>
+<li data-src="u111">3言語の見本を、本物の Quint と固定した版のライブラリで再生し、仕様どおりのコードと、ずらしたコードの結果を記録に残す。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u112" id="examples">Examples</h2>
+<table class="sdd-data-table">
+<caption>場面ごとの例</caption>
+<thead><tr><th scope="col">場面と対応</th></tr></thead>
+<tbody>
+<tr data-src="u113"><td>ずれが見つかった場合: AI は「bさんが取り消した後、仕様ではdさんが入りますが、コードではaさんが入りました」と確かめ、コードを仕様に合わせて直し、もう一度再生する。仕様のほうが間違っていそうなら、止めて聞く。</td></tr>
+<tr data-src="u114"><td>Node.js がない場合: AI は止めて、「Node.js を入れて再生する」か「今回だけ普通のテストで代える」かを聞く。</td></tr>
+<tr data-src="u115"><td>同時の予約がある場合: 計画に「再生できない。同時に起きるため。代わりにこのテストで確かめる」と書かれ、人が承認するかを決める。</td></tr>
+<tr data-src="u116"><td>Go で作る場合: 計画に、再生はせず普通のテストで確かめると書かれ、完成後の記録にも残る。</td></tr>
+<tr data-src="u117"><td>3か月後に直す場合: AI は仕上げの前に、残っている再生を動かし、待ち順のずれを見つける。</td></tr>
+<tr data-src="u118"><td>定員を2人から4人に変える場合: AI は「変える：定員。そのまま：待ち順、二重予約の禁止。なくす：なし」と見せる。承認後の実装で、定員4人の再生に置き換え、待ち順と二重予約も引き続き確かめる。</td></tr>
+<tr data-src="u119"><td>うっかりぶつかった場合: 「まとめて取り消す」機能を足したら、待ち順の再生が不合格になった。新しい決まりどおりに作ると待ち順が守れないため、AI は止めて、どちらの決まりを直すかを聞く。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="decision-article">
+<h2 data-src="u120" id="agent-decisions">Agent decisions</h2>
+<table class="sdd-data-table">
+<caption>決定と理由</caption>
+<thead><tr><th scope="col">決定</th><th scope="col">理由</th></tr></thead>
+<tbody>
+<tr data-src="u121"><td>今ある <code>quint-spec</code> コマンドに、再生用の操作を足す。</td><td>理由: 同じ版の Quint で、3言語とも同じように動かすため。</td></tr>
+<tr data-src="u122"><td>その操作は、Quint が一度も呼ばれなければエラーにする。</td><td>理由: テストが1件も動いていないのに、合格に見えるのを防ぐため。</td></tr>
+<tr data-src="u123"><td>設計書の Quint の写しをプロジェクトに置き、設計書と同じかを機械で確かめる。</td><td>理由: この道具を入れていない仲間も動かせるようにし、写しだけが古くなるのを防ぐため。</td></tr>
+<tr data-src="u124"><td>再生は、最大20手の手順を100通り、毎回同じ手順で試す。計画ごとに変えられる。</td><td>理由: 試作では3言語とも数秒以内に終わり、同じ失敗を再現できるため。</td></tr>
+<tr data-src="u125"><td>ライブラリの版を、試したものに固定する（Rust 0.1.2、JS/TS 4.1.0、Python 1.12.0）。</td><td>理由: 更新が速く、確かめていない版がずれを見逃すのを防ぐため。</td></tr>
+<tr data-src="u126"><td>ライブラリは開発用としてだけ足し、名前と版を計画に書く。計画の承認を、足してよいという承諾とする。</td><td>理由: 利用者に配る製品には不要で、実装中に止まる回数を減らせるため。</td></tr>
+<tr data-src="u127"><td>つなぎのコードは、その機能を作る作業の中で書く。</td><td>理由: ずれに早く気づけるため。</td></tr>
+<tr data-src="u128"><td>再生のコマンド、版、壊して試した結果、再生していない決まりを、<code>docs/sdd/replays/</code> の短い文書に残す。</td><td>理由: 後から直す AI が、どの再生を動かすか分かるようにするため。</td></tr>
+<tr data-src="u129"><td>仕上げの前に、そこに記録された再生をすべて動かす。小さな変更でも同じにする。</td><td>理由: 後からのずれを見つけるため。</td></tr>
+<tr data-src="u130"><td>AI を呼ぶ評価は行わない。</td><td>理由: 費用がかかり、再生がずれを見つけられるかは AI なしで確かめられるため。その代わり、AI がこの手順を守るかは測らないままになる。</td></tr>
+<tr data-src="u131"><td>再生の記録に「今はどの設計書が有効か」を書き、置き換えたら更新する。</td><td>理由: 前の設計書は書き換えないので、どれが最新かを1か所で分かるようにするため。</td></tr>
+<tr data-src="u132"><td>新しい設計書を作るとき、AI はこの記録を先に読み、変えようとしている決まりがないかを調べる。</td><td>理由: 前の決まりを知らずに変えるのを、設計の段階で防ぐため。</td></tr>
+<tr data-src="u133"><td>1つの変更が前の設計書2つの決まりにまたがる場合は、両方の決まりを新しい設計書に書く。</td><td>理由: 決まり同士の食い違いを、まとめて検査できるようにするため。</td></tr>
+<tr data-src="u134"><td>再生がまだない前の設計書は、今の規則どおりに文章で引き継ぐ。順番や状態の決まりを変えるときは、新しい設計書で Quint を書く。</td><td>理由: 古い設計書をすべて Quint に直す手間をかけず、変えるところから順に広げるため。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u135" id="quint-check">Quint check</h2>
+<ul>
+<li data-src="u136">版: Quint <code>0.35.1</code></li>
+<li data-src="u137">検査の種類: 全手順の検査</li>
+<li data-src="u138">上限: 全手順の検査は10手まで、簡易検査は20手までを1万通り</li>
+<li data-src="u139">結果: 合格（全手順）。すべての決まりが守られ、すべての場面が起きた。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u140" id="acceptance-criteria">Acceptance Criteria</h2>
+<table class="sdd-data-table">
+<caption>受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">条件</th></tr></thead>
+<tbody>
+<tr data-src="u141"><th scope="row"><code>AC-01</code></th><td>Rust、JS/TS、Python のそれぞれで、本物の Quint と固定した版のライブラリを使い、わざとずらしたコードの再生が、ずれた操作と状態の違いを示して不合格になり、直すと合格した記録がある。</td></tr>
+<tr data-src="u142"><th scope="row"><code>AC-02</code></th><td><code>quint-spec export</code> は、設計書の Quint を元の設計書のパス付きで写しに書き、この操作で作っていないファイルを上書きしない。<code>--check</code> は、写しが設計書と違えば不合格を返し、何も書かない。どちらも設計書を変えない。</td></tr>
+<tr data-src="u143"><th scope="row"><code>AC-03</code></th><td><code>quint-spec replay</code> は、固定した版の Quint でコマンドを動かし、<code>passed</code>、<code>failed</code>、<code>not-run</code>、<code>error</code> を区別して返す。コマンドが成功しても Quint が一度も呼ばれなければ <code>error</code> とし、何も取得しない。</td></tr>
+<tr data-src="u144"><th scope="row"><code>AC-04</code></th><td>指示は、再生を必須とする変更を、今のコードで再生に合格するか、人が今回だけの例外を認めるまで完了にしないことを求め、後から変更したコードに前の合格や例外を使うことを認めない。</td></tr>
+<tr data-src="u145"><th scope="row"><code>AC-05</code></th><td>指示は、決まりごとにコードを壊し、再生が状態の違いで不合格になることを確かめるよう求め、コンパイルの失敗や例外を、見つけたことに数えない。</td></tr>
+<tr data-src="u146"><th scope="row"><code>AC-06</code></th><td>指示は、わざと壊したコードのコミットを禁じ、元に戻して再生に合格するまで完了にしないことを求める。</td></tr>
+<tr data-src="u147"><th scope="row"><code>AC-07</code></th><td>指示は、対象の3言語で再生を動かせないときに、止めて理由を伝え、環境を直すか今回だけ普通のテストで代えるかを人に聞くことを求め、AI だけの判断で代えることを認めない。</td></tr>
+<tr data-src="u148"><th scope="row"><code>AC-08</code></th><td>指示は、変えるつもりのない再生が新しい決まりとぶつかって不合格になったときに、人が決めるまで再生と Quint を書き換えず、完了にもしないことを求める。</td></tr>
+<tr data-src="u149"><th scope="row"><code>AC-09</code></th><td>指示は、計画の <code>## Replay</code> に、決まりごとの再生の有無、再生しない理由と代わりの確かめ方、ライブラリの名前と版、再生のコマンドを書くことを求め、承認の後に見つかった再生できない決まりでは、止めて人に聞くことを求める。</td></tr>
+<tr data-src="u150"><th scope="row"><code>AC-10</code></th><td>指示は、3言語以外の実装では、決まりごとに普通のテストを書き、再生していないことを計画と再生の記録に残すことを求める。</td></tr>
+<tr data-src="u151"><th scope="row"><code>AC-11</code></th><td>指示は、つなぎのコードが本物のコードを呼んで本物の状態を読み取り、期待値を実際の値として返さず、知らない操作を失敗にすることを求める。</td></tr>
+<tr data-src="u152"><th scope="row"><code>AC-12</code></th><td>指示は、再生のテストをプロジェクトに残して普段のテストと別のコマンドにし、再生の記録に、今有効な設計書、コマンド、版、決まりごとの結果、例外を書くことを求める。</td></tr>
+<tr data-src="u153"><th scope="row"><code>AC-13</code></th><td>指示は、<code>sdd-finish</code> の前と、計画のない小さな変更の完了の前に、記録されたすべての再生を最後のコードで動かすことを求め、記録がないプロジェクトでは何も求めない。</td></tr>
+<tr data-src="u154"><th scope="row"><code>AC-14</code></th><td>指示は、前の決まりを変える新しい設計書に、変えない決まりも含むすべての決まりを文章と Quint で書き、「変える」「そのまま」「なくす」の一覧を保存の前に人へ見せて <code>## Changed rules</code> に残し、実装で前の再生を置き換えることを求める。前の設計書と計画は変えない。</td></tr>
+<tr data-src="u155"><th scope="row"><code>AC-15</code></th><td>リポジトリの自動テストは、ネットワークと AI を使わずにすべて通り、すべての <code>skills/*/SKILL.md</code> は 16,000 文字以下である。</td></tr>
+<tr data-src="u156"><th scope="row"><code>AC-16</code></th><td>承認済みの設計書と計画、HTML の規則は変更されていない。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u157" id="未決事項">未決事項</h2>
+<p class="sdd-open" data-src="u158">なし。</p>
+</section>
+</main>
+</div>
+</body>
+</html>

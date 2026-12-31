@@ -1,0 +1,13 @@
+{
+  "name": "booking",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "replay": "node replay.js"
+  },
+  "devDependencies": {
+    "@firfi/quint-connect": "4.1.0",
+    "zod": "4.6.7"
+  }
+}

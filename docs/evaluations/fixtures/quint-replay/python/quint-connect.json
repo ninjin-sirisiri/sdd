@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "booking",
+  "module": "booking",
+  "model": "../booking.qnt",
+  "quint_version": "0.35.1",
+  "convention": "mbt",
+  "invariant": "withinCapacity",
+  "observe": ["seats", "waiting", "answer"],
+  "actions": {
+    "init": "Booking()",
+    "book": "Booking.book",
+    "cancel": "Booking.cancel"
+  },
+  "witnesses": [],
+  "mutants": [],
+  "bounds": {"seed": 1, "max_samples": 100, "max_steps": 20, "n_traces": 100}
+}

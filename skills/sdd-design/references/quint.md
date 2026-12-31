@@ -127,3 +127,16 @@ If the Quint changes before approval, check again and rewrite this section. Afte
 Before the question that asks for approval, tell the human which check ran and its result. For `passed-simple` and `not-checked`, say plainly that the full check, or any check, was not done and why, and let them choose: approve as it is, or install what is missing and check again.
 
 A passed check does not replace the human's approval, and it does not show that the code will follow the spec.
+
+## Change rules of an earlier spec
+
+When the new spec changes a rule about order, state, or permission that an earlier approved spec set:
+
+1. Write every rule in the new spec, in the text and in Quint, including the rules that stay as they are. When the change touches rules of more than one earlier spec, write all the rules of each of them.
+2. Before saving, show the human the earlier rules in three lists: changed, unchanged, and removed. Put each rule in exactly one list, and wait until they confirm.
+3. Write the same lists in a top-level `## Changed rules` section of the new spec, and name the specs it replaces.
+4. Leave the earlier spec and plan, Markdown and HTML, as they are.
+
+An earlier spec without Quint keeps its rules in text: carry them over in text as before. When the change touches its order, state, or permission rules, write those in Quint in the new spec. Do not add Quint to the earlier spec.
+
+The replay of the earlier spec is replaced during implementation, as `<pack-root>/skills/sdd/references/quint-replay.md` says, not while designing.
