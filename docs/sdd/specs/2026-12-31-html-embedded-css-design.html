@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<meta name="sdd-source-digest" content="sha256:12b27a24434dc263159815645eee8a943c24fa8add39da1cd69c12700eedead7">
+<meta name="sdd-html-contract" content="authored-v1">
+<title>HTML への CSS の埋め込みと機械による仕上げ</title>
+<link rel="stylesheet" href="../assets/sdd.css">
+</head>
+<body class="sdd-authored" data-document-kind="spec">
+<a class="skip-link" href="#content">本文へ移動</a>
+<header class="document-header" data-document-kind="spec">
+<p class="document-kind">設計仕様</p>
+</header>
+<div class="document-layout">
+<aside class="document-outline" aria-labelledby="outline-label">
+<details open>
+<summary id="outline-label">この文書の構成</summary>
+<nav aria-label="文書内の目次">
+<ol>
+<li><a href="#要点">要点</a></li>
+<li><a href="#背景">背景</a></li>
+<li><a href="#目的と対象外">目的と対象外</a></li>
+<li><a href="#置き換える範囲">置き換える範囲</a></li>
+<li><a href="#html-の形">HTML の形</a></li>
+<li><a href="#仕上げ">仕上げ</a><ol><li><a href="#自動作成が有効なとき">自動作成が有効なとき</a></li><li><a href="#自動作成が無効なとき">自動作成が無効なとき</a></li></ol></li>
+<li><a href="#付け直し">付け直し</a></li>
+<li><a href="#検査とコミット">検査とコミット</a></li>
+<li><a href="#順序と権限の規則">順序と権限の規則</a></li>
+<li><a href="#ai-の混乱を防ぐ対策">AI の混乱を防ぐ対策</a></li>
+<li><a href="#構成">構成</a></li>
+<li><a href="#エラーと拒否">エラーと拒否</a></li>
+<li><a href="#確かめ方">確かめ方</a></li>
+<li><a href="#changed-rules">Changed rules</a><ol><li><a href="#変わる規則">変わる規則</a></li><li><a href="#変わらない規則">変わらない規則</a></li><li><a href="#なくす規則">なくす規則</a></li></ol></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#agent-decisions">Agent decisions</a></li>
+<li><a href="#未決事項">未決事項</a></li>
+<li><a href="#acceptance-criteria">Acceptance Criteria</a></li>
+</ol>
+</nav>
+</details>
+</aside>
+<main id="content" tabindex="-1">
+<h1 data-src="u1" id="html-への-css-の埋め込みと機械による仕上げ">HTML への CSS の埋め込みと機械による仕上げ</h1>
+
+<section class="sdd-summary">
+<h2 id="要点">要点</h2>
+<ul>
+<li data-src="u5"><strong>方針:</strong> AI は HTML の本文だけを書く。その後、sdd のプログラムが、リポジトリ内の <code>docs/sdd/assets/sdd.css</code> の中身、指紋、安全の設定、目次などを HTML に付ける。既存の HTML も、本文を変えずに同じ形へ変換する。</li>
+<li data-src="u12"><strong>現状の問題:</strong> Claude Desktop で HTML を開くと、ほかのファイルが読み込まれない。今の HTML は CSS をリンクで読み込むため、CSS のない表示になる。</li>
+<li data-src="u48"><strong>重要な条件:</strong> 仕上げの検査に落ちたら、HTML を変えず、指紋も付けない。見つかった問題をすべて示す。</li>
+<li data-src="u106"><strong>コミット:</strong> HTML だけの変更はコミットできない規則を改め、自動部分だけの変更ならコミットできる。</li>
+<li data-src="u112">内容が古い HTML は、引き続きコミットできない。</li>
+<li class="sdd-open" data-src="u131 u132"><strong>未決事項:</strong> ない。</li>
+</ul>
+</section>
+
+<p class="metadata" data-src="u2"><strong>Classification:</strong> architectural</p>
+<p class="metadata" data-src="u3"><strong>Acceptance contract:</strong> <code>sdd-ac-v1</code></p>
+<p class="metadata" data-src="u4"><strong>Quint:</strong> required</p>
+
+<p data-src="u6">この設計書で使う言葉は次のとおり。</p>
+<table class="sdd-data-table">
+<caption>用語</caption>
+<thead><tr><th scope="col">言葉</th><th scope="col">意味</th></tr></thead>
+<tbody>
+<tr data-src="u7"><th scope="row">指紋</th><td>Markdown の正確な内容から計算した SHA-256 の値。HTML の <code>sdd-source-digest</code> に書き、HTML がどの Markdown に対応するかを示す。</td></tr>
+<tr data-src="u8"><th scope="row">自動部分</th><td>HTML のうち、sdd が付けて管理する部分。CSS、指紋、安全の設定などを含む。</td></tr>
+<tr data-src="u9"><th scope="row">仕上げ</th><td>AI が書いた本文を検査し、自動部分を付けること。</td></tr>
+<tr data-src="u10"><th scope="row">付け直し</th><td>本文と指紋を変えずに、CSS と安全の設定だけを今の内容にすること。</td></tr>
+</tbody>
+</table>
+
+<section>
+<h2 data-src="u11" id="背景">背景</h2>
+<ul>
+<li data-src="u12">Claude Desktop で HTML を開くと、ほかのファイルが読み込まれない。今の HTML は CSS をリンクで読み込むため、CSS のない表示になる。</li>
+<li data-src="u13">今の検査は、HTML 内の <code>&lt;style&gt;</code> を禁止し、共通の CSS へのリンクを1つ求める。</li>
+<li data-src="u14">HTML の自動作成が有効なリポジトリでは、指紋、目次、安全の設定をすでにプログラムが付けている。無効なリポジトリでは、作業中の AI が指紋と見出しの <code>id</code> を書き写している。</li>
+<li data-src="u15">このリポジトリには、CSS をリンクで読み込む HTML が63件ある。すべて <code>html-docs check</code> に通る。検証記録（<code>semantic-v1</code> の receipt）が付いた HTML はない。</li>
+<li data-src="u16">2026-12-31 に、既存の設計書1件の CSS を <code>&lt;style&gt;</code> に置き換え、CSP（ブラウザに読み込みの制限を伝える設定）に CSS の照合値を書いて、Chromium で単独のファイルとして開いた。CSS は効いた。CSS を1か所書き換えると、照合値が合わず、CSS は効かなかった。Claude Desktop では試していない。</li>
+<li data-src="u17">この checkout では設計履歴の自動記録が有効でない。面談の回答は、会話をもとに照合した。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u18" id="目的と対象外">目的と対象外</h2>
+<ul>
+<li data-src="u19"><strong>目的:</strong> HTML のファイルを1つだけ開いても、CSS の付いた表示になる。</li>
+<li data-src="u20"><strong>目的:</strong> AI は本文だけを書く。CSS、指紋などの必要な情報は、sdd が機械的に付ける。自動作成が無効なリポジトリでも同じにする。</li>
+<li data-src="u21"><strong>目的:</strong> 既存の63件を、本文と指紋を変えずに変換する。</li>
+<li data-src="u22"><strong>目的:</strong> CSS を変えた後、1回のコマンドで作成済みの HTML に反映できる。</li>
+<li data-src="u23"><strong>目的:</strong> CSS が自動で入っていることに、後で HTML を読む AI が混乱しない。</li>
+<li data-src="u24"><strong>対象外:</strong> 本文の作り直し、デザインの変更、Markdown への CSS の追加。</li>
+<li data-src="u25"><strong>対象外:</strong> 承認済みの spec と plan の Markdown の書き換え。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u26" id="置き換える範囲">置き換える範囲</h2>
+<p data-src="u27">次の文書の規則のうち、「Changed rules」の「変わる規則」に挙げたものを置き換える。文書の Markdown は書き換えない。HTML は、CSS の付け直しだけを行う。</p>
+<ul>
+<li data-src="u28"><a href="2026-09-01-agent-authored-html-design.md">Agent-authored HTML の設計</a></li>
+<li data-src="u29"><a href="2026-12-23-html-save-check-design.md">HTML の保存前の検査の設計</a></li>
+<li data-src="u30"><a href="2026-12-24-html-auto-authoring-design.md">HTML の自動作成の設計</a>と、<a href="2026-12-24-html-auto-authoring-wait-design.md">その待ち方の設計</a></li>
+</ul>
+<p data-src="u31"><a href="../../adr/0003-html-edit-order-and-freshness-gate.md">ADR 0003</a> の、Markdown を先に編集し、古い HTML をコミットしない方針は変えない。HTML だけの変更を拒む規則には、自動部分だけの変更という例外を足す。</p>
+</section>
+
+<section>
+<h2 data-src="u32" id="html-の形">HTML の形</h2>
+<ul>
+<li data-src="u33">HTML の head は sdd が作る。文字コード、viewport、CSP、指紋、題、CSS を入れた <code>&lt;style&gt;</code> を1つ含む。CSS へのリンクは入れない。</li>
+<li data-src="u34">CSS は <code>docs/sdd/assets/sdd.css</code> の中身を使う。このファイルがなければ、今と同じく pack の <code>assets/sdd.css</code> を置いてから使う。すでにあれば上書きしない。</li>
+<li data-src="u35">CSP の <code>style-src</code> には、埋め込んだ CSS の SHA-256 の照合値だけを書く。<code>'unsafe-inline'</code> は使わない。</li>
+<li data-src="u36"><code>style</code> 属性、2つ目の <code>&lt;style&gt;</code>、SVG の中の <code>&lt;style&gt;</code>、スクリプト、外部の読み込みは、今と同じく禁止する。</li>
+<li data-src="u37">自動部分の前後に、画面に出ない注記を置く。注記には、sdd が自動で挿入したこと、手で編集せず消さないこと、見た目を変えるときは <code>docs/sdd/assets/sdd.css</code> を編集して <code>html-docs restyle</code> を実行することを書く。</li>
+<li data-src="u38">CSS に、<code>@import</code>、<code>data:</code> 以外の <code>url()</code>、<code>&lt;/style</code> のいずれかがあれば埋め込まない。HTML を変えずに、該当箇所と理由を示す。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u39" id="仕上げ">仕上げ</h2>
+<h3 data-src="u40" id="自動作成が有効なとき">自動作成が有効なとき</h3>
+<p data-src="u41">HTML worker が、本文を組み立てるときに自動部分も付ける。書く AI と確認する AI には CSS を渡さない。検査と確認に通った HTML だけを保存する。</p>
+<h3 data-src="u42" id="自動作成が無効なとき">自動作成が無効なとき</h3>
+<ul>
+<li data-src="u43">AI が Markdown を保存する。</li>
+<li data-src="u44">AI が、別の操作で HTML を保存する。書くのは <code>&lt;body&gt;</code> の中身だけでよい。CSS、指紋、CSP、見出しの <code>id</code>、目次は書かない。</li>
+<li data-src="u45">AI が <code>python3 &lt;pack-root&gt;/scripts/html-docs finish &lt;target&gt;.md</code> を実行する。</li>
+<li data-src="u46">コマンドが、本文を今の Markdown と照らして検査する。通れば自動部分を付け、HTML を一度に置き換える。</li>
+<li data-src="u47">コマンドが、CSS、指紋、安全の設定などを自動で追加したことと、手で編集しないことを AI に伝える。</li>
+<li data-src="u48">検査に落ちたら、HTML を変えず、指紋も付けない。見つかった問題をすべて示す。</li>
+<li data-src="u49">見出しの <code>id</code> と目次は、既定の形（strict）の HTML に付ける。<code>authored-v1</code> と <code>semantic-v1</code> の HTML は、その契約の検査を使い、今ある <code>id</code> と目次を保つ。</li>
+<li data-src="u50">すでに仕上がった HTML に実行すると、自動部分を正しい内容に戻す。CSS や注記は増えない。</li>
+<li data-src="u51">本文が Markdown と合うかは、今ある検査で判断する。今の検査で見つからない違いは、仕上げでも見つからない。</li>
+<li data-src="u52">自動作成が有効なリポジトリでは、このコマンドは何も変えずに止まり、自動で作成されることを示す。</li>
+</ul>
+<figure class="sdd-figure">
+<svg class="sdd-figure-svg" role="img" aria-labelledby="sdd-flow1-title sdd-flow1-desc" viewBox="0 0 360 560" width="360" height="560">
+<title id="sdd-flow1-title">自動作成が無効なときの仕上げ</title>
+<desc id="sdd-flow1-desc">AI が Markdown を保存 → AI が本文だけの HTML を保存; AI が本文だけの HTML を保存 → finish を実行; finish を実行 → 本文を今の Markdown と照らして検査; 本文を今の Markdown と照らして検査 → 自動部分を付けて HTML を置き換える (通る); 本文を今の Markdown と照らして検査 → HTML を変えず、指紋を付けず、問題を示す (落ちる)</desc>
+<defs><marker id="sdd-flow1-arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path class="sdd-arrow" d="M0,0 L9,4.5 L0,9 z"/></marker></defs>
+<g>
+<path class="sdd-edge-line" d="M180 94 V126" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 190 V222" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M180 264 V296" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M153.3 382 V448 H88 V466" marker-end="url(#sdd-flow1-arrow)"/>
+<path class="sdd-edge-line" d="M206.7 382 V418 H272 V466" marker-end="url(#sdd-flow1-arrow)"/>
+</g>
+<g data-src="u43"><rect class="sdd-node-shape" x="100" y="8" width="160" height="86" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="182" y="29">AI が </tspan><tspan x="182" y="51">Markdown </tspan><tspan x="180" y="73">を保存</tspan></text></g>
+<g data-src="u44"><rect class="sdd-node-shape" x="100" y="126" width="160" height="64" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="182" y="147">AI が本文だけの </tspan><tspan x="180" y="169">HTML を保存</tspan></text></g>
+<g data-src="u45"><rect class="sdd-node-shape" x="100" y="222" width="160" height="42" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="180" y="243">finish を実行</tspan></text></g>
+<g data-src="u46"><rect class="sdd-node-shape" x="100" y="296" width="160" height="86" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="182" y="317">本文を今の </tspan><tspan x="180" y="339">Markdown と</tspan><tspan x="180" y="361">照らして検査</tspan></text></g>
+<g data-src="u46"><rect class="sdd-node-shape" x="8" y="466" width="160" height="86" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="88" y="487">自動部分を</tspan><tspan x="90" y="509">付けて HTML </tspan><tspan x="88" y="531">を置き換える</tspan></text></g>
+<g data-src="u48"><rect class="sdd-node-shape" x="192" y="466" width="160" height="86" rx="6"/><text text-anchor="middle" dominant-baseline="central"><tspan x="272" y="487">HTML を変えず、</tspan><tspan x="272" y="509">指紋を付けず、</tspan><tspan x="272" y="531">問題を示す</tspan></text></g>
+<g data-src="u46 u48"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="239.3" y="403">落ちる</tspan></text></g>
+<g data-src="u46"><text class="sdd-edge-label" text-anchor="middle" dominant-baseline="central"><tspan x="120.7" y="433">通る</tspan></text></g>
+</svg>
+</figure>
+<p data-src="u53">保存前の検査は、指紋のない HTML を仕上げ前の本文として通す。指紋が2つある HTML や、形式が正しくない HTML は、今と同じく拒否する。</p>
+</section>
+
+<section>
+<h2 data-src="u54" id="付け直し">付け直し</h2>
+<ul>
+<li data-src="u55"><code>python3 &lt;pack-root&gt;/scripts/html-docs restyle --all</code> は、リポジトリ内のすべての対象文書の HTML を付け直す。Markdown のパスを並べると、その文書だけを付け直す。</li>
+<li data-src="u56">リンク方式の HTML は、埋め込む形に変える。</li>
+<li data-src="u57">本文と指紋は変えない。Markdown より古い HTML は、付け直しても古いままになる。</li>
+<li data-src="u58">AI は呼ばない。自動作成が有効か無効かにかかわらず使える。</li>
+<li data-src="u59">指紋のない HTML と、読めない HTML は変えずに名前と理由を示す。</li>
+<li data-src="u60">検証記録が付いた <code>semantic-v1</code> の HTML は変えずに名前を示す。</li>
+<li data-src="u61">1件が失敗しても、ほかの HTML の付け直しは続ける。最後に、変えた件数、変わらなかった件数、失敗した文書を示す。失敗があれば、終了コードを0以外にする。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u62" id="検査とコミット">検査とコミット</h2>
+<ul>
+<li data-src="u63"><code>html-docs check</code> は、埋め込んだ CSS と CSP の照合値が一致することを確かめる。</li>
+<li data-src="u64">埋め込んだ CSS が今の <code>docs/sdd/assets/sdd.css</code> と違っても、検査に落とさない。違いがあることと <code>restyle</code> のコマンドを知らせる。</li>
+<li data-src="u65">リンク方式の HTML は、Markdown を変えていなければ検査に通す。Markdown を変えた変更では、埋め込んだ形を求める。<code>check --paths</code> はどちらも通し、リンク方式なら変換のコマンドを知らせる。</li>
+<li data-src="u66">Markdown が変わらず、HTML の変更が自動部分だけなら、HTML だけでコミットできる。比べる前後の HTML から自動部分とリンクを除き、残りが同じで、指紋も同じ場合に限る。検証記録の作り直しは求めない。</li>
+<li data-src="u67">この判断は <code>scripts/sddlib/html_policy.py</code> に置き、pre-commit、PR の検査、Claude Code のコミット前の hook で同じものを使う。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u68" id="順序と権限の規則">順序と権限の規則</h2>
+<p data-src="u69">次の Quint は、Markdown の編集、本文の保存、仕上げ、付け直し、コミットの順序を表す。版は番号で表し、<code>-1</code> は指紋がないことを示す。<code>body</code> は本文がどの版の Markdown の内容かを、<code>text</code> は本文の文面の版を示す。</p>
+<pre data-src="u70"><code>module embedded_css {
+  type State = {
+    auto: bool,
+    md: int, css: int,
+    body: int, text: int, digest: int, style: int,
+    cMd: int, cBody: int, cText: int, cDigest: int, cStyle: int,
+    mainWrote: bool, finishRefused: bool, restyledStale: bool,
+    textCommittedAlone: bool, styleCommittedAlone: bool, oldCssCommitted: bool
+  }
+
+  var s: State
+
+  action init = {
+    nondet a = Set(true, false).oneOf()
+    s' = {
+      auto: a,
+      md: 0, css: 0,
+      body: 0, text: 0, digest: 0, style: 0,
+      cMd: 0, cBody: 0, cText: 0, cDigest: 0, cStyle: 0,
+      mainWrote: false, finishRefused: false, restyledStale: false,
+      textCommittedAlone: false, styleCommittedAlone: false, oldCssCommitted: false
+    }
+  }
+
+  action editMarkdown = all { s.md &lt; 2, s' = { ...s, md: s.md + 1 } }
+
+  action editCss = all { s.css &lt; 2, s' = { ...s, css: s.css + 1 } }
+
+  // 自動作成が無効なとき、AI が本文を保存する。古い内容のこともある。
+  action saveBody = all {
+    not(s.auto),
+    s.digest != s.md,
+    s.text &lt; 3,
+    nondet b = 0.to(s.md).oneOf()
+    s' = { ...s, body: b, text: s.text + 1, digest: -1, mainWrote: true }
+  }
+
+  action finish = all {
+    not(s.auto),
+    s.body == s.md,
+    s' = { ...s, digest: s.md, style: s.css }
+  }
+
+  action refuseFinish = all {
+    not(s.auto),
+    s.body != s.md,
+    s' = { ...s, finishRefused: true }
+  }
+
+  // 自動作成が有効なとき、HTML worker が作る。人が頼んだ作り直しも含む。
+  action workerSave = all {
+    s.auto,
+    s.text &lt; 3,
+    s' = { ...s, body: s.md, text: s.text + 1, digest: s.md, style: s.css }
+  }
+
+  action restyle = all {
+    s.digest != -1,
+    s.style != s.css,
+    s' = { ...s, style: s.css, restyledStale: s.restyledStale or s.digest != s.md }
+  }
+
+  action record = s' = {
+    ...s,
+    cMd: s.md, cBody: s.body, cText: s.text, cDigest: s.digest, cStyle: s.style,
+    textCommittedAlone: s.textCommittedAlone or (s.md == s.cMd and s.text != s.cText),
+    styleCommittedAlone: s.styleCommittedAlone or (s.md == s.cMd and s.style != s.cStyle),
+    oldCssCommitted: s.oldCssCommitted or s.style != s.css
+  }
+
+  action commitPair = all { s.md != s.cMd, s.digest == s.md, record }
+
+  action commitStyleOnly = all {
+    s.md == s.cMd,
+    s.digest == s.cDigest,
+    s.text == s.cText,
+    s.style != s.cStyle,
+    record
+  }
+
+  action rest = s' = s
+
+  action step = any {
+    editMarkdown, editCss, saveBody, finish, refuseFinish,
+    workerSave, restyle, commitPair, commitStyleOnly, rest
+  }</code></pre>
+<p data-src="u71"><code>AC-05</code> の規則: 今の Markdown の指紋を持つ HTML は、本文も今の Markdown の内容である。古い本文の仕上げは断り、指紋を付けない。</p>
+<pre data-src="u72"><code>  invariant currentDigestMeansCurrentBody = s.digest == s.md implies s.body == s.md
+  observation oldBodyWasRefused = s.finishRefused</code></pre>
+<p data-src="u73"><code>AC-07</code> の規則: 付け直しは、古い HTML を最新の扱いにしない。</p>
+<pre data-src="u74"><code>  invariant restyleKeepsStale = s.digest == s.md implies s.body == s.md
+  observation stalePageWasRestyled = s.restyledStale and s.digest != s.md</code></pre>
+<p data-src="u75"><code>AC-12</code> の規則: コミットされた HTML は、一緒にコミットされている Markdown の内容と指紋を持つ。</p>
+<pre data-src="u76"><code>  invariant committedPageIsCurrent = s.cBody == s.cMd and s.cDigest == s.cMd
+  observation stalePageWaits = s.digest != s.md and s.cMd &gt; 0</code></pre>
+<p data-src="u77"><code>AC-10</code> の規則: Markdown が変わらないとき、本文が変わった HTML だけのコミットはできない。自動部分だけの変更はコミットできる。</p>
+<pre data-src="u78"><code>  invariant textNeverCommittedAlone = not(s.textCommittedAlone)
+  observation textChangedAlone = s.md == s.cMd and s.digest == s.md and s.text != s.cText
+  observation styleCommitted = s.styleCommittedAlone</code></pre>
+<p data-src="u79"><code>AC-09</code> の規則: CSS が古い HTML も、内容が最新ならコミットできる。</p>
+<pre data-src="u80"><code>  invariant oldCssIsStillCurrentContent = s.oldCssCommitted implies s.cBody == s.cMd
+  observation committedWithOldCss = s.oldCssCommitted</code></pre>
+<p data-src="u81"><code>AC-13</code> の規則: 自動作成が有効なリポジトリでは、作業中の AI は HTML の本文を書かない。</p>
+<pre data-src="u82"><code>  invariant mainNeverWritesInAuto = not(s.auto and s.mainWrote)
+  observation workerWrote = s.auto and s.text &gt; 0
+}</code></pre>
+</section>
+
+<section>
+<h2 data-src="u83" id="ai-の混乱を防ぐ対策">AI の混乱を防ぐ対策</h2>
+<ul>
+<li data-src="u84">HTML の中に、「HTML の形」で決めた注記を置く。</li>
+<li data-src="u85"><code>finish</code> と <code>restyle</code> の報告、HTML worker の完成の報告に、sdd が自動部分を追加または更新したことを書く。</li>
+<li data-src="u86"><code>skills/sdd-design/references/target-companions.md</code>、<code>skills/sdd-plan/SKILL.md</code>、<code>README.md</code> に、AI が書くのは本文だけで、CSS などが増えるのは正常な動作だと書く。</li>
+<li data-src="u87">AI が自動部分を変えたり消したりしても、<code>finish</code> か <code>restyle</code> で元に戻せるようにする。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u88" id="構成">構成</h2>
+<table class="sdd-data-table">
+<caption>ファイルと役割</caption>
+<thead><tr><th scope="col">ファイル</th><th scope="col">役割</th></tr></thead>
+<tbody>
+<tr data-src="u89"><th scope="row"><code>scripts/sddlib/html_finish.py</code>（新規）</th><td>自動部分の作成、取り外し、比較、CSS の確認。HTML worker、<code>finish</code>、<code>restyle</code>、検査が共有する。</td></tr>
+<tr data-src="u90"><th scope="row"><code>scripts/sddlib/html_docs.py</code></th><td><code>finish</code> と <code>restyle</code> のコマンド。<code>prepare</code> は残し、指紋と <code>id</code> を書き写す案内をやめる。</td></tr>
+<tr data-src="u91"><th scope="row"><code>scripts/sddlib/html_authored.py</code>、<code>html_worker.py</code></th><td>共有の処理で自動部分を付ける。</td></tr>
+<tr data-src="u92"><th scope="row"><code>scripts/sddlib/html_policy.py</code></th><td>埋め込んだ CSS の検査と、自動部分だけの変更の判断。</td></tr>
+<tr data-src="u93"><th scope="row"><code>adapters/claude/html_docs_hook.py</code>、<code>html_worker_hook.py</code></th><td>仕上げ前の本文の保存と、自動部分だけのコミットを通す。判断は共通の処理を呼ぶ。</td></tr>
+<tr data-src="u94"><td colspan="2"><code>skills/</code>、<code>README.md</code>、<code>tests/</code>、既存の HTML 63件。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 data-src="u95" id="エラーと拒否">エラーと拒否</h2>
+<ul>
+<li data-src="u96">仕上げと付け直しは、一時ファイルに書いてから置き換える。失敗した場合や、途中で Markdown か HTML が変わった場合は、元の HTML を残す。</li>
+<li data-src="u97"><code>docs/sdd/assets/sdd.css</code> を読めない場合や、埋め込めない場合は、HTML を変えずに理由を示す。Markdown の編集は止めない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u98" id="確かめ方">確かめ方</h2>
+<ul>
+<li data-src="u99">自動テストで、各コマンド、検査、hook、コミットの成功と失敗を確かめる。モデルは呼ばない。</li>
+<li data-src="u100">既存の63件は、変換の前後で本文と指紋が同じことを機械で比べる。</li>
+<li data-src="u101">変換した HTML を、CSS のファイルがない場所で Chromium で開き、CSS が効くことを確かめる。</li>
+<li data-src="u102">人が Claude Desktop で1件を開き、CSS の付いた表示になることを確かめる。ここからは試せないため、Chromium の結果で代えない。</li>
+<li data-src="u103">モデルを呼ぶ評価は、人が上限額を示して頼んだときだけ行う。この設計書の承認は、その依頼にならない。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u104" id="changed-rules">Changed rules</h2>
+<h3 data-src="u105" id="変わる規則">変わる規則</h3>
+<table class="sdd-data-table">
+<caption>変わる規則</caption>
+<thead><tr><th scope="col">今の規則</th><th scope="col">変更後</th></tr></thead>
+<tbody>
+<tr data-src="u106"><td>HTML だけの変更はコミットできない</td><td>自動部分だけの変更ならコミットできる。</td></tr>
+<tr data-src="u107"><td>HTML 内の CSS は禁止で、共通の CSS へのリンクが必須</td><td>sdd が埋め込んだ CSS だけを認める。</td></tr>
+<tr data-src="u108"><td>AI が指紋を書く</td><td>仕上げのコマンドが、本文の検査に通ったときだけ付ける。</td></tr>
+<tr data-src="u109"><td>指紋のない HTML は保存できない</td><td>仕上げ前の本文として保存できる。ただし、コミットはできない。</td></tr>
+</tbody>
+</table>
+<h3 data-src="u110" id="変わらない規則">変わらない規則</h3>
+<ul>
+<li data-src="u111">Markdown を先に編集し、HTML とは別の操作で保存する。</li>
+<li data-src="u112">内容が古い HTML はコミットできない。</li>
+<li data-src="u113">自動作成が有効なら、作業中の AI は HTML を書かない。</li>
+<li data-src="u114">失敗したときは、元の HTML を残す。</li>
+<li data-src="u115">スクリプトや外部サイトの読み込みは禁止する。</li>
+</ul>
+<h3 data-src="u116" id="なくす規則">なくす規則</h3>
+<p data-src="u117">ない。</p>
+</section>
+
+<section>
+<h2 data-src="u118" id="examples">Examples</h2>
+<ul>
+<li data-src="u119">自動作成が有効なとき、設計書の Markdown を保存すると、CSS 入りの HTML ができる。その1ファイルだけを Claude Desktop で開いても、見た目が整っている。</li>
+<li data-src="u120">自動作成が無効なとき、AI が本文だけの HTML を保存し、仕上げのコマンドを実行する。CSS や指紋が付き、AI には何が追加されたかが伝わる。</li>
+<li data-src="u121">AI が Markdown だけを直し、古い本文のまま仕上げようとする。本文が合わないので指紋は付かず、直す箇所が示される。</li>
+<li data-src="u122">見出しの色を変えて一括更新する。全件の色が変わり、本文は変わらない。</li>
+<li data-src="u123">AI が自動で入った CSS を誤って消す。コマンドをもう一度実行すると元に戻る。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u124" id="agent-decisions">Agent decisions</h2>
+<table class="sdd-data-table">
+<caption>決定と理由</caption>
+<thead><tr><th scope="col">決定</th><th scope="col">理由</th></tr></thead>
+<tbody>
+<tr data-src="u125"><td>CSP に CSS の照合値を書き、埋め込んだ CSS だけを許可する。</td><td>別の CSS が紛れ込んでも効かないようにするため。</td></tr>
+<tr data-src="u126"><td>外部を読み込む CSS は埋め込まず、理由を示して止める。</td><td>単独で開くと表示が崩れるため。</td></tr>
+<tr data-src="u127"><td>コマンドを、1件を仕上げる <code>html-docs finish</code> と、CSS を付け直す <code>html-docs restyle</code> に分ける。</td><td>付け直しで、古い本文が最新の扱いになるのを防ぐため。</td></tr>
+<tr data-src="u128"><td>Markdown を変えていないリンク方式の HTML は、検査に通す。</td><td>sdd を更新しただけで、ほかのリポジトリの作業が止まらないようにするため。</td></tr>
+<tr data-src="u129"><td>検証記録が付いた HTML は一括更新から外し、名前を示す。</td><td>記録は HTML 全体と結び付いていて、変えると無効になるため。</td></tr>
+<tr data-src="u130"><td>CSS は縮めずに埋め込む。1件あたり約12KB、63件で約0.8MB増える。</td><td>差分を読みやすくするため。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="sdd-open">
+<h2 class="sdd-open" data-src="u131" id="未決事項">未決事項</h2>
+<p class="sdd-open" data-src="u132">ない。</p>
+</section>
+
+<section>
+<h2 data-src="u133" id="acceptance-criteria">Acceptance Criteria</h2>
+<table class="sdd-data-table">
+<caption>受け入れ条件</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">条件</th></tr></thead>
+<tbody>
+<tr data-src="u134"><th scope="row"><code>AC-01</code></th><td>新しく作った HTML と仕上げた HTML は、<code>docs/sdd/assets/sdd.css</code> の中身を1つの <code>&lt;style&gt;</code> に持ち、CSS へのリンクを持たず、CSS のファイルがない場所で Chromium で開いても CSS が効く。</td></tr>
+<tr data-src="u135"><th scope="row"><code>AC-02</code></th><td>人が Claude Desktop で HTML を1件開き、CSS の付いた表示になることを確かめた記録がある。</td></tr>
+<tr data-src="u136"><th scope="row"><code>AC-03</code></th><td>自動作成が有効なリポジトリでは、HTML worker が自動部分を付け、書く AI と確認する AI への入力に CSS が含まれない。</td></tr>
+<tr data-src="u137"><th scope="row"><code>AC-04</code></th><td>自動作成が無効なリポジトリでは、AI が <code>&lt;body&gt;</code> の中身だけを保存した後、<code>html-docs finish</code> が CSS、指紋、CSP、文字コードなどの基本設定、見出しの <code>id</code>、目次を付け、その HTML が検査に通る。</td></tr>
+<tr data-src="u138"><th scope="row"><code>AC-05</code></th><td>本文が今の Markdown の検査に落ちる場合、<code>html-docs finish</code> は指紋を付けず、HTML を変えず、見つかった問題をすべて示す。</td></tr>
+<tr data-src="u139"><th scope="row"><code>AC-06</code></th><td>既存の63件が埋め込む形に変わり、変換の前後で本文と指紋が同じで、すべて検査に通る。</td></tr>
+<tr data-src="u140"><th scope="row"><code>AC-07</code></th><td><code>html-docs restyle</code> は、AI を呼ばずに CSS と CSP だけを更新し、本文と指紋を変えない。Markdown より古い HTML は、付け直した後も古いと判定される。</td></tr>
+<tr data-src="u141"><th scope="row"><code>AC-08</code></th><td><code>html-docs restyle --all</code> は、検証記録が付いた HTML と変えられない HTML をそのまま残して名前を示し、ほかの HTML の付け直しを続ける。</td></tr>
+<tr data-src="u142"><th scope="row"><code>AC-09</code></th><td>埋め込んだ CSS が今の <code>docs/sdd/assets/sdd.css</code> と違うだけでは、検査に落ちず、コミットも止まらない。</td></tr>
+<tr data-src="u143"><th scope="row"><code>AC-10</code></th><td>Markdown が変わらない場合、自動部分だけが変わった HTML はコミットでき、本文か指紋が変わった HTML だけのコミットは拒否される。</td></tr>
+<tr data-src="u144"><th scope="row"><code>AC-11</code></th><td>埋め込んだ CSS と CSP の照合値が違う HTML、<code>style</code> 属性、2つ目の <code>&lt;style&gt;</code>、スクリプト、外部の読み込みを持つ HTML は、検査に落ちる。</td></tr>
+<tr data-src="u145"><th scope="row"><code>AC-12</code></th><td>指紋がない HTML は仕上げ前の本文として保存できるが、指紋がない HTML と、内容が古い HTML はコミットできない。</td></tr>
+<tr data-src="u146"><th scope="row"><code>AC-13</code></th><td>自動作成が有効なリポジトリでは、作業中の AI による HTML の <code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> は今と同じく拒否され、<code>html-docs finish</code> は HTML を変えない。</td></tr>
+<tr data-src="u147"><th scope="row"><code>AC-14</code></th><td>自動部分の前後に決めた注記があり、<code>finish</code>、<code>restyle</code>、HTML worker の報告と、skill の手順、<code>README.md</code> が、CSS などを sdd が自動で付けることを説明している。</td></tr>
+<tr data-src="u148"><th scope="row"><code>AC-15</code></th><td>自動部分を変えたり消したりした HTML は、<code>finish</code> か <code>restyle</code> で正しい内容に戻り、くり返し実行しても CSS や注記が増えない。</td></tr>
+<tr data-src="u149"><th scope="row"><code>AC-16</code></th><td><code>@import</code>、<code>data:</code> 以外の <code>url()</code>、<code>&lt;/style</code> のいずれかを含む CSS は埋め込まれず、HTML は変わらず、該当箇所と理由が示される。</td></tr>
+<tr data-src="u150"><th scope="row"><code>AC-17</code></th><td>リンク方式の HTML は、Markdown を変えていなければ検査に通り、Markdown を変えたコミットでは拒否されて、変換のコマンドが示される。</td></tr>
+<tr data-src="u151"><th scope="row"><code>AC-18</code></th><td>仕上げと付け直しが失敗した場合や、途中で Markdown か HTML が変わった場合は、元の HTML が残る。</td></tr>
+<tr data-src="u152"><th scope="row"><code>AC-19</code></th><td>承認済みの spec と plan の Markdown が変わらず、リポジトリの自動テストがモデルを呼ばずにすべて通る。</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+</div>
+</body>
+</html>
