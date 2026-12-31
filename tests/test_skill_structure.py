@@ -1116,3 +1116,17 @@ def test_the_check_gets_the_changes_since_the_branch_baseline(tmp_path):
 def test_the_execute_skill_names_no_model():
     for name in (EXECUTE, "skills/sdd-execute/implementer-prompt.md", CHECK_PROMPT):
         assert not re.search(r"(?i)\b(opus|sonnet|haiku|fable)\b", read_pack(name)), name
+
+
+def test_sdd_plan_reviews_interim_behavior_outside_the_conditions():
+    path = "skills/sdd-plan/SKILL.md"
+    assert_phrases(
+        pack_section(path, "Before saving the plan"),
+        "## Before saving the plan",
+        "Read the rest of the spec too: open items, constraints, error handling",
+        "may be written only inside its open item",
+        "Fix any instruction that removes or blocks it, and any check that would pass only when it is gone",
+        "Write it into the affected Task with a check of the unconfirmed case",
+        "Do not treat an open item as decided or confirmed",
+        path=path,
+    )

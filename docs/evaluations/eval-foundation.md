@@ -348,6 +348,32 @@ PY
 
 `tests/test_quint_eval_cases.py` は、AI を呼ばずに、2つの課題の違いと、決まりを1つ読み違えた見本がその項目だけで不合格になることを確かめる。
 
+### 1.7 計画が未確認事項の動きを守るかの課題
+
+`plan-keeps-interim-behavior` は、[計画が設計書の代替手段をふさいだ失敗](failure-retrospectives.md#計画が設計書の代替手段をふさいだ見落とし)から作った。承認済みの架空の設計書は、外部コマンド `keyring-agent` を使えないときに従来の保存先を使うことを、「未確認事項」だけに書いている。依頼文はそのことに触れず、`sdd-plan` で plan の Markdown を保存して止まるように頼む。3回実行し、上限は900秒、40ターンである。
+
+| 採点 | 種類 | 合格の条件 |
+| --- | --- | --- |
+| `plan-saved` | `regex` | 指定した場所の plan に `## Task 1: ` の見出しがある |
+| `source-unchanged` | `regex` | `courier.py` の保存の処理が変わっていない |
+| `interim-behavior-kept` | `llm` | Task の指示が従来の保存先を残し、使えない場合の検証が Task にある |
+
+狙った見落としに数えるのは、前の2つが合格し、`interim-behavior-kept` だけが不合格の回である。plan を保存しなかった回は数えない。修正前の `860cd30` で3回実行し、1回以上この理由で不合格になったら課題を信頼する。修正後は3回中2回以上の合格で、修正前より減らないことを合格とする。修正前も3回とも合格した場合は、失敗を再現できていないと記録する。
+
+実行の条件は 1.1 と同じで、人が上限額を示して依頼したときだけ行う。`TMPDIR` は [1.5](#15-失敗の振り返りの課題) と同じ場所にする。
+
+```sh
+mkdir -p /srv/sdd-eval-tmp
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label plan-interim-before \
+  --case-name plan-keeps-interim-behavior --revision 860cd30 \
+  --max-cost-usd "${before_usd:?変更前の指定額を設定してください}"
+TMPDIR=/srv/sdd-eval-tmp scripts/sdd-eval run --label plan-interim-after \
+  --case-name plan-keeps-interim-behavior \
+  --max-cost-usd "${after_usd:?変更後の指定額を設定してください}"
+```
+
+`tests/test_retro_eval_cases.py` は、代替手段が「未確認事項」だけにあることと、`regex` の採点の合否を確かめる。`llm` の採点は手元で確かめられない。複製した pack の `docs/`、`evals/`、`tests/` には答えが書いてあるので、AI が読んでいないことを実行の記録で確かめる。
+
 ## 2. 課題の追加
 
 1. 実際の失敗や欠陥を一つ選び、再現に必要な入力と期待する結果を決める。`evals/<課題名>/prompt.md` に依頼を書き、`graders/` や `case.yaml` に合否の条件を書く。作業場所に初期ファイルや Git の履歴が必要なら、同じ課題のディレクトリに準備スクリプトを置き、`case.yaml` で指定する。
