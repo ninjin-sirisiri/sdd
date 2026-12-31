@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
-<meta name="sdd-source-digest" content="sha256:12b27a24434dc263159815645eee8a943c24fa8add39da1cd69c12700eedead7">
+<meta name="sdd-source-digest" content="sha256:40ba8675740fb88e16dd1f5d94fb2b485d33eb00a610a87c6f62af08634424fe">
 <meta name="sdd-html-contract" content="authored-v1">
 <title>HTML への CSS の埋め込みと機械による仕上げ</title>
 <link rel="stylesheet" href="../assets/sdd.css">
@@ -33,6 +33,7 @@
 <li><a href="#構成">構成</a></li>
 <li><a href="#エラーと拒否">エラーと拒否</a></li>
 <li><a href="#確かめ方">確かめ方</a></li>
+<li><a href="#quint-check">Quint check</a></li>
 <li><a href="#changed-rules">Changed rules</a><ol><li><a href="#変わる規則">変わる規則</a></li><li><a href="#変わらない規則">変わらない規則</a></li><li><a href="#なくす規則">なくす規則</a></li></ol></li>
 <li><a href="#examples">Examples</a></li>
 <li><a href="#agent-decisions">Agent decisions</a></li>
@@ -51,9 +52,9 @@
 <li data-src="u5"><strong>方針:</strong> AI は HTML の本文だけを書く。その後、sdd のプログラムが、リポジトリ内の <code>docs/sdd/assets/sdd.css</code> の中身、指紋、安全の設定、目次などを HTML に付ける。既存の HTML も、本文を変えずに同じ形へ変換する。</li>
 <li data-src="u12"><strong>現状の問題:</strong> Claude Desktop で HTML を開くと、ほかのファイルが読み込まれない。今の HTML は CSS をリンクで読み込むため、CSS のない表示になる。</li>
 <li data-src="u48"><strong>重要な条件:</strong> 仕上げの検査に落ちたら、HTML を変えず、指紋も付けない。見つかった問題をすべて示す。</li>
-<li data-src="u106"><strong>コミット:</strong> HTML だけの変更はコミットできない規則を改め、自動部分だけの変更ならコミットできる。</li>
-<li data-src="u112">内容が古い HTML は、引き続きコミットできない。</li>
-<li class="sdd-open" data-src="u131 u132"><strong>未決事項:</strong> ない。</li>
+<li data-src="u111"><strong>コミット:</strong> HTML だけの変更はコミットできない規則を改め、自動部分だけの変更ならコミットできる。</li>
+<li data-src="u117">内容が古い HTML は、引き続きコミットできない。</li>
+<li class="sdd-open" data-src="u136 u137"><strong>未決事項:</strong> ない。</li>
 </ul>
 </section>
 
@@ -344,87 +345,97 @@
 </section>
 
 <section>
-<h2 data-src="u104" id="changed-rules">Changed rules</h2>
-<h3 data-src="u105" id="変わる規則">変わる規則</h3>
+<h2 data-src="u104" id="quint-check">Quint check</h2>
+<ul>
+<li data-src="u105">Quint の版: 0.35.1</li>
+<li data-src="u106">行った検査: 全体の検査（full）</li>
+<li data-src="u107">範囲: 10手までのすべての順序</li>
+<li data-src="u108">結果: 合格（<code>passed-full</code>）。規則を破る順序はなく、確かめたい状況はすべて起きた。</li>
+</ul>
+</section>
+
+<section>
+<h2 data-src="u109" id="changed-rules">Changed rules</h2>
+<h3 data-src="u110" id="変わる規則">変わる規則</h3>
 <table class="sdd-data-table">
 <caption>変わる規則</caption>
 <thead><tr><th scope="col">今の規則</th><th scope="col">変更後</th></tr></thead>
 <tbody>
-<tr data-src="u106"><td>HTML だけの変更はコミットできない</td><td>自動部分だけの変更ならコミットできる。</td></tr>
-<tr data-src="u107"><td>HTML 内の CSS は禁止で、共通の CSS へのリンクが必須</td><td>sdd が埋め込んだ CSS だけを認める。</td></tr>
-<tr data-src="u108"><td>AI が指紋を書く</td><td>仕上げのコマンドが、本文の検査に通ったときだけ付ける。</td></tr>
-<tr data-src="u109"><td>指紋のない HTML は保存できない</td><td>仕上げ前の本文として保存できる。ただし、コミットはできない。</td></tr>
+<tr data-src="u111"><td>HTML だけの変更はコミットできない</td><td>自動部分だけの変更ならコミットできる。</td></tr>
+<tr data-src="u112"><td>HTML 内の CSS は禁止で、共通の CSS へのリンクが必須</td><td>sdd が埋め込んだ CSS だけを認める。</td></tr>
+<tr data-src="u113"><td>AI が指紋を書く</td><td>仕上げのコマンドが、本文の検査に通ったときだけ付ける。</td></tr>
+<tr data-src="u114"><td>指紋のない HTML は保存できない</td><td>仕上げ前の本文として保存できる。ただし、コミットはできない。</td></tr>
 </tbody>
 </table>
-<h3 data-src="u110" id="変わらない規則">変わらない規則</h3>
+<h3 data-src="u115" id="変わらない規則">変わらない規則</h3>
 <ul>
-<li data-src="u111">Markdown を先に編集し、HTML とは別の操作で保存する。</li>
-<li data-src="u112">内容が古い HTML はコミットできない。</li>
-<li data-src="u113">自動作成が有効なら、作業中の AI は HTML を書かない。</li>
-<li data-src="u114">失敗したときは、元の HTML を残す。</li>
-<li data-src="u115">スクリプトや外部サイトの読み込みは禁止する。</li>
+<li data-src="u116">Markdown を先に編集し、HTML とは別の操作で保存する。</li>
+<li data-src="u117">内容が古い HTML はコミットできない。</li>
+<li data-src="u118">自動作成が有効なら、作業中の AI は HTML を書かない。</li>
+<li data-src="u119">失敗したときは、元の HTML を残す。</li>
+<li data-src="u120">スクリプトや外部サイトの読み込みは禁止する。</li>
 </ul>
-<h3 data-src="u116" id="なくす規則">なくす規則</h3>
-<p data-src="u117">ない。</p>
+<h3 data-src="u121" id="なくす規則">なくす規則</h3>
+<p data-src="u122">ない。</p>
 </section>
 
 <section>
-<h2 data-src="u118" id="examples">Examples</h2>
+<h2 data-src="u123" id="examples">Examples</h2>
 <ul>
-<li data-src="u119">自動作成が有効なとき、設計書の Markdown を保存すると、CSS 入りの HTML ができる。その1ファイルだけを Claude Desktop で開いても、見た目が整っている。</li>
-<li data-src="u120">自動作成が無効なとき、AI が本文だけの HTML を保存し、仕上げのコマンドを実行する。CSS や指紋が付き、AI には何が追加されたかが伝わる。</li>
-<li data-src="u121">AI が Markdown だけを直し、古い本文のまま仕上げようとする。本文が合わないので指紋は付かず、直す箇所が示される。</li>
-<li data-src="u122">見出しの色を変えて一括更新する。全件の色が変わり、本文は変わらない。</li>
-<li data-src="u123">AI が自動で入った CSS を誤って消す。コマンドをもう一度実行すると元に戻る。</li>
+<li data-src="u124">自動作成が有効なとき、設計書の Markdown を保存すると、CSS 入りの HTML ができる。その1ファイルだけを Claude Desktop で開いても、見た目が整っている。</li>
+<li data-src="u125">自動作成が無効なとき、AI が本文だけの HTML を保存し、仕上げのコマンドを実行する。CSS や指紋が付き、AI には何が追加されたかが伝わる。</li>
+<li data-src="u126">AI が Markdown だけを直し、古い本文のまま仕上げようとする。本文が合わないので指紋は付かず、直す箇所が示される。</li>
+<li data-src="u127">見出しの色を変えて一括更新する。全件の色が変わり、本文は変わらない。</li>
+<li data-src="u128">AI が自動で入った CSS を誤って消す。コマンドをもう一度実行すると元に戻る。</li>
 </ul>
 </section>
 
 <section>
-<h2 data-src="u124" id="agent-decisions">Agent decisions</h2>
+<h2 data-src="u129" id="agent-decisions">Agent decisions</h2>
 <table class="sdd-data-table">
 <caption>決定と理由</caption>
 <thead><tr><th scope="col">決定</th><th scope="col">理由</th></tr></thead>
 <tbody>
-<tr data-src="u125"><td>CSP に CSS の照合値を書き、埋め込んだ CSS だけを許可する。</td><td>別の CSS が紛れ込んでも効かないようにするため。</td></tr>
-<tr data-src="u126"><td>外部を読み込む CSS は埋め込まず、理由を示して止める。</td><td>単独で開くと表示が崩れるため。</td></tr>
-<tr data-src="u127"><td>コマンドを、1件を仕上げる <code>html-docs finish</code> と、CSS を付け直す <code>html-docs restyle</code> に分ける。</td><td>付け直しで、古い本文が最新の扱いになるのを防ぐため。</td></tr>
-<tr data-src="u128"><td>Markdown を変えていないリンク方式の HTML は、検査に通す。</td><td>sdd を更新しただけで、ほかのリポジトリの作業が止まらないようにするため。</td></tr>
-<tr data-src="u129"><td>検証記録が付いた HTML は一括更新から外し、名前を示す。</td><td>記録は HTML 全体と結び付いていて、変えると無効になるため。</td></tr>
-<tr data-src="u130"><td>CSS は縮めずに埋め込む。1件あたり約12KB、63件で約0.8MB増える。</td><td>差分を読みやすくするため。</td></tr>
+<tr data-src="u130"><td>CSP に CSS の照合値を書き、埋め込んだ CSS だけを許可する。</td><td>別の CSS が紛れ込んでも効かないようにするため。</td></tr>
+<tr data-src="u131"><td>外部を読み込む CSS は埋め込まず、理由を示して止める。</td><td>単独で開くと表示が崩れるため。</td></tr>
+<tr data-src="u132"><td>コマンドを、1件を仕上げる <code>html-docs finish</code> と、CSS を付け直す <code>html-docs restyle</code> に分ける。</td><td>付け直しで、古い本文が最新の扱いになるのを防ぐため。</td></tr>
+<tr data-src="u133"><td>Markdown を変えていないリンク方式の HTML は、検査に通す。</td><td>sdd を更新しただけで、ほかのリポジトリの作業が止まらないようにするため。</td></tr>
+<tr data-src="u134"><td>検証記録が付いた HTML は一括更新から外し、名前を示す。</td><td>記録は HTML 全体と結び付いていて、変えると無効になるため。</td></tr>
+<tr data-src="u135"><td>CSS は縮めずに埋め込む。1件あたり約12KB、63件で約0.8MB増える。</td><td>差分を読みやすくするため。</td></tr>
 </tbody>
 </table>
 </section>
 
 <section class="sdd-open">
-<h2 class="sdd-open" data-src="u131" id="未決事項">未決事項</h2>
-<p class="sdd-open" data-src="u132">ない。</p>
+<h2 class="sdd-open" data-src="u136" id="未決事項">未決事項</h2>
+<p class="sdd-open" data-src="u137">ない。</p>
 </section>
 
 <section>
-<h2 data-src="u133" id="acceptance-criteria">Acceptance Criteria</h2>
+<h2 data-src="u138" id="acceptance-criteria">Acceptance Criteria</h2>
 <table class="sdd-data-table">
 <caption>受け入れ条件</caption>
 <thead><tr><th scope="col">ID</th><th scope="col">条件</th></tr></thead>
 <tbody>
-<tr data-src="u134"><th scope="row"><code>AC-01</code></th><td>新しく作った HTML と仕上げた HTML は、<code>docs/sdd/assets/sdd.css</code> の中身を1つの <code>&lt;style&gt;</code> に持ち、CSS へのリンクを持たず、CSS のファイルがない場所で Chromium で開いても CSS が効く。</td></tr>
-<tr data-src="u135"><th scope="row"><code>AC-02</code></th><td>人が Claude Desktop で HTML を1件開き、CSS の付いた表示になることを確かめた記録がある。</td></tr>
-<tr data-src="u136"><th scope="row"><code>AC-03</code></th><td>自動作成が有効なリポジトリでは、HTML worker が自動部分を付け、書く AI と確認する AI への入力に CSS が含まれない。</td></tr>
-<tr data-src="u137"><th scope="row"><code>AC-04</code></th><td>自動作成が無効なリポジトリでは、AI が <code>&lt;body&gt;</code> の中身だけを保存した後、<code>html-docs finish</code> が CSS、指紋、CSP、文字コードなどの基本設定、見出しの <code>id</code>、目次を付け、その HTML が検査に通る。</td></tr>
-<tr data-src="u138"><th scope="row"><code>AC-05</code></th><td>本文が今の Markdown の検査に落ちる場合、<code>html-docs finish</code> は指紋を付けず、HTML を変えず、見つかった問題をすべて示す。</td></tr>
-<tr data-src="u139"><th scope="row"><code>AC-06</code></th><td>既存の63件が埋め込む形に変わり、変換の前後で本文と指紋が同じで、すべて検査に通る。</td></tr>
-<tr data-src="u140"><th scope="row"><code>AC-07</code></th><td><code>html-docs restyle</code> は、AI を呼ばずに CSS と CSP だけを更新し、本文と指紋を変えない。Markdown より古い HTML は、付け直した後も古いと判定される。</td></tr>
-<tr data-src="u141"><th scope="row"><code>AC-08</code></th><td><code>html-docs restyle --all</code> は、検証記録が付いた HTML と変えられない HTML をそのまま残して名前を示し、ほかの HTML の付け直しを続ける。</td></tr>
-<tr data-src="u142"><th scope="row"><code>AC-09</code></th><td>埋め込んだ CSS が今の <code>docs/sdd/assets/sdd.css</code> と違うだけでは、検査に落ちず、コミットも止まらない。</td></tr>
-<tr data-src="u143"><th scope="row"><code>AC-10</code></th><td>Markdown が変わらない場合、自動部分だけが変わった HTML はコミットでき、本文か指紋が変わった HTML だけのコミットは拒否される。</td></tr>
-<tr data-src="u144"><th scope="row"><code>AC-11</code></th><td>埋め込んだ CSS と CSP の照合値が違う HTML、<code>style</code> 属性、2つ目の <code>&lt;style&gt;</code>、スクリプト、外部の読み込みを持つ HTML は、検査に落ちる。</td></tr>
-<tr data-src="u145"><th scope="row"><code>AC-12</code></th><td>指紋がない HTML は仕上げ前の本文として保存できるが、指紋がない HTML と、内容が古い HTML はコミットできない。</td></tr>
-<tr data-src="u146"><th scope="row"><code>AC-13</code></th><td>自動作成が有効なリポジトリでは、作業中の AI による HTML の <code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> は今と同じく拒否され、<code>html-docs finish</code> は HTML を変えない。</td></tr>
-<tr data-src="u147"><th scope="row"><code>AC-14</code></th><td>自動部分の前後に決めた注記があり、<code>finish</code>、<code>restyle</code>、HTML worker の報告と、skill の手順、<code>README.md</code> が、CSS などを sdd が自動で付けることを説明している。</td></tr>
-<tr data-src="u148"><th scope="row"><code>AC-15</code></th><td>自動部分を変えたり消したりした HTML は、<code>finish</code> か <code>restyle</code> で正しい内容に戻り、くり返し実行しても CSS や注記が増えない。</td></tr>
-<tr data-src="u149"><th scope="row"><code>AC-16</code></th><td><code>@import</code>、<code>data:</code> 以外の <code>url()</code>、<code>&lt;/style</code> のいずれかを含む CSS は埋め込まれず、HTML は変わらず、該当箇所と理由が示される。</td></tr>
-<tr data-src="u150"><th scope="row"><code>AC-17</code></th><td>リンク方式の HTML は、Markdown を変えていなければ検査に通り、Markdown を変えたコミットでは拒否されて、変換のコマンドが示される。</td></tr>
-<tr data-src="u151"><th scope="row"><code>AC-18</code></th><td>仕上げと付け直しが失敗した場合や、途中で Markdown か HTML が変わった場合は、元の HTML が残る。</td></tr>
-<tr data-src="u152"><th scope="row"><code>AC-19</code></th><td>承認済みの spec と plan の Markdown が変わらず、リポジトリの自動テストがモデルを呼ばずにすべて通る。</td></tr>
+<tr data-src="u139"><th scope="row"><code>AC-01</code></th><td>新しく作った HTML と仕上げた HTML は、<code>docs/sdd/assets/sdd.css</code> の中身を1つの <code>&lt;style&gt;</code> に持ち、CSS へのリンクを持たず、CSS のファイルがない場所で Chromium で開いても CSS が効く。</td></tr>
+<tr data-src="u140"><th scope="row"><code>AC-02</code></th><td>人が Claude Desktop で HTML を1件開き、CSS の付いた表示になることを確かめた記録がある。</td></tr>
+<tr data-src="u141"><th scope="row"><code>AC-03</code></th><td>自動作成が有効なリポジトリでは、HTML worker が自動部分を付け、書く AI と確認する AI への入力に CSS が含まれない。</td></tr>
+<tr data-src="u142"><th scope="row"><code>AC-04</code></th><td>自動作成が無効なリポジトリでは、AI が <code>&lt;body&gt;</code> の中身だけを保存した後、<code>html-docs finish</code> が CSS、指紋、CSP、文字コードなどの基本設定、見出しの <code>id</code>、目次を付け、その HTML が検査に通る。</td></tr>
+<tr data-src="u143"><th scope="row"><code>AC-05</code></th><td>本文が今の Markdown の検査に落ちる場合、<code>html-docs finish</code> は指紋を付けず、HTML を変えず、見つかった問題をすべて示す。</td></tr>
+<tr data-src="u144"><th scope="row"><code>AC-06</code></th><td>既存の63件と、この設計書のように実装までにリンク方式で作られた HTML が、すべて埋め込む形に変わり、変換の前後で本文と指紋が同じで、すべて検査に通る。</td></tr>
+<tr data-src="u145"><th scope="row"><code>AC-07</code></th><td><code>html-docs restyle</code> は、AI を呼ばずに CSS と CSP だけを更新し、本文と指紋を変えない。Markdown より古い HTML は、付け直した後も古いと判定される。</td></tr>
+<tr data-src="u146"><th scope="row"><code>AC-08</code></th><td><code>html-docs restyle --all</code> は、検証記録が付いた HTML と変えられない HTML をそのまま残して名前を示し、ほかの HTML の付け直しを続ける。</td></tr>
+<tr data-src="u147"><th scope="row"><code>AC-09</code></th><td>埋め込んだ CSS が今の <code>docs/sdd/assets/sdd.css</code> と違うだけでは、検査に落ちず、コミットも止まらない。</td></tr>
+<tr data-src="u148"><th scope="row"><code>AC-10</code></th><td>Markdown が変わらない場合、自動部分だけが変わった HTML はコミットでき、本文か指紋が変わった HTML だけのコミットは拒否される。</td></tr>
+<tr data-src="u149"><th scope="row"><code>AC-11</code></th><td>埋め込んだ CSS と CSP の照合値が違う HTML、<code>style</code> 属性、2つ目の <code>&lt;style&gt;</code>、スクリプト、外部の読み込みを持つ HTML は、検査に落ちる。</td></tr>
+<tr data-src="u150"><th scope="row"><code>AC-12</code></th><td>指紋がない HTML は仕上げ前の本文として保存できるが、指紋がない HTML と、内容が古い HTML はコミットできない。</td></tr>
+<tr data-src="u151"><th scope="row"><code>AC-13</code></th><td>自動作成が有効なリポジトリでは、作業中の AI による HTML の <code>Write</code>、<code>Edit</code>、<code>MultiEdit</code> は今と同じく拒否され、<code>html-docs finish</code> は HTML を変えない。</td></tr>
+<tr data-src="u152"><th scope="row"><code>AC-14</code></th><td>自動部分の前後に決めた注記があり、<code>finish</code>、<code>restyle</code>、HTML worker の報告と、skill の手順、<code>README.md</code> が、CSS などを sdd が自動で付けることを説明している。</td></tr>
+<tr data-src="u153"><th scope="row"><code>AC-15</code></th><td>自動部分を変えたり消したりした HTML は、<code>finish</code> か <code>restyle</code> で正しい内容に戻り、くり返し実行しても CSS や注記が増えない。</td></tr>
+<tr data-src="u154"><th scope="row"><code>AC-16</code></th><td><code>@import</code>、<code>data:</code> 以外の <code>url()</code>、<code>&lt;/style</code> のいずれかを含む CSS は埋め込まれず、HTML は変わらず、該当箇所と理由が示される。</td></tr>
+<tr data-src="u155"><th scope="row"><code>AC-17</code></th><td>リンク方式の HTML は、Markdown を変えていなければ検査に通り、Markdown を変えたコミットでは拒否されて、変換のコマンドが示される。</td></tr>
+<tr data-src="u156"><th scope="row"><code>AC-18</code></th><td>仕上げと付け直しが失敗した場合や、途中で Markdown か HTML が変わった場合は、元の HTML が残る。</td></tr>
+<tr data-src="u157"><th scope="row"><code>AC-19</code></th><td>承認済みの spec と plan の Markdown が変わらず、リポジトリの自動テストがモデルを呼ばずにすべて通る。</td></tr>
 </tbody>
 </table>
 </section>
