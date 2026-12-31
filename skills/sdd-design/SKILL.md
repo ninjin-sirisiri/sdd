@@ -284,10 +284,9 @@ On Claude Code, take its `auto status` branch: `enabled` means write no HTML any
 
 Otherwise, after a successful Markdown edit:
 
-1. Author the adjacent HTML companion in a separate native file-edit
-   operation, never in one tool call or patch with the Markdown. Never invoke
-   the retired Markdown-to-HTML renderer.
-2. Run the common validator from the consuming repository:
+1. Author only the body of the adjacent HTML companion in a separate native
+   file-edit operation, never in one tool call or patch with the Markdown.
+2. Run `html-docs finish`, which adds the CSS and digest, then the validator:
 
    ```text
    python3 <pack-root>/scripts/html-docs check --paths <target>.md <target>.html
@@ -313,7 +312,7 @@ If you used mockups, follow `Keep the chosen mockup` and `Finish` in design-mock
 
 **Bounded:** Short design in chat. Include concrete examples of the result and list the Agent decisions. Stop until an explicit yes. No spec file, no plan file.
 
-**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, source digest, and validator are required. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
+**Architectural:** If a meaningful choice of approaches is still open, resolve it in the interview. Run Confirm before saving, including the replacement scope and impact when changing an approved spec's meaning. Save at the requested path or the default in Target companions; its separate HTML edit, `finish`, and validator are required. Commit the spec plus this session's CONTEXT.md / ADR / HTML changes only after validation. Ask the human to review the spec file. Further edits during review are new commits (do not amend). After they approve, use sdd-plan. Do not use writing-plans.
 
 Include `## Examples` and `## Agent decisions` under those exact English headings; do not leave them only in chat.
 

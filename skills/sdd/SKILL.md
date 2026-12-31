@@ -93,13 +93,17 @@ synchronization question or failure to the common policy in
   JSON request on stdin.
 - Companion validation and Git freshness: `html-docs check --paths`,
   `html-docs check --staged`, or `html-docs check --base <ref>`.
+- Check of a hand-written body, and everything sdd adds around it:
+  `html-docs finish <target>.md`.
+- Shared CSS put into existing companions: `html-docs restyle --all`.
 - First-time companion permission: `html-docs bootstrap <explicit Target Markdown paths>`.
 - Host setup diagnosis: `html-docs doctor`.
 
 The policy owns target resolution, exact Markdown-byte digests, document
 validation, and freshness decisions. Host adapters
 only translate host payloads and results; they must not duplicate
-policy logic. The policy never creates or repairs Agent-authored HTML. A
+policy logic. The policy never writes the body of a companion; sdd adds the CSS,
+the digest, and the security policy automatically, so do not edit those. A
 Target Markdown edit must succeed before its adjacent HTML companion is
 authored in a separate operation, and Git / CI remains the enforcement
 boundary for shell, MCP, manual, or hook-disabled writes.

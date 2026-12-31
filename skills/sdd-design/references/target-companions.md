@@ -15,13 +15,28 @@ On Claude Code, before writing a companion, run this from the consuming reposito
 python3 <pack-root>/scripts/html-docs auto status
 ```
 
-- `enabled`: follow "With auto authoring enabled". Skip `prepare`, `bootstrap`, and HTML authoring.
+- `enabled`: follow "With auto authoring enabled". Skip `finish`, `bootstrap`, and HTML authoring.
 - `disabled`: skip that section and follow the others.
 - `unreadable`: tell the human the cause in `message` and stop. Do not write HTML.
 
 On any other host, do not run it; follow the `disabled` steps whatever the repository has chosen.
 
 Run `html-docs auto enable` or `html-docs auto disable` only when the human asks you to, never to get past a refusal or a failure.
+
+## The part that sdd adds
+
+You write only the body. sdd automatically adds the CSS, the source digest, and
+the security policy to every companion, between the notes `sdd:auto-start` and
+`sdd:auto-end`. A page that grows by a long `<style>` block is normal: do not
+read that block to correct it, and do not edit or remove it. If it was damaged,
+`html-docs finish <target>.md` or `html-docs restyle <target>.md` puts it back.
+
+To change the look of the pages, edit `docs/sdd/assets/sdd.css`, then run
+`python3 <pack-root>/scripts/html-docs restyle --all`. It changes only the CSS and
+the security policy, calls no model, and works with auto authoring too. A page
+whose text and digest are unchanged can be committed without its Markdown. Older
+CSS in a page does not block a check or a commit. A page that still links to its
+CSS is refused once its Markdown changes; the message names the command.
 
 ## With auto authoring enabled
 
@@ -38,13 +53,13 @@ A separate HTML worker writes the companion. A `Write`, `Edit`, or `MultiEdit` o
 3. On `allow`, continue. On `deny`, or a hook message that HTML was not created, tell the human the reason, the remaining problems, and the command `python3 <pack-root>/scripts/html-docs author <target>.md`, then stop. Do not write the HTML yourself or have another AI write it. Run `author` only when the human asks.
 4. To commit, run `git add` for the Markdown, its HTML, and a new `docs/sdd/assets/sdd.css`, then `git commit` as a separate command, with nothing chained to it and no `-a` or paths. The commit hook waits up to 10 minutes for HTML and names any file still to add.
 
-A companion cannot be committed without a change to its Markdown, so a page only rebuilt by `author` stays uncommitted until the Markdown changes. Tell the human; do not get around the check.
+A companion whose text changed cannot be committed without a change to its Markdown, so a page only rebuilt by `author` stays uncommitted until the Markdown changes. Tell the human; do not get around the check.
 
 ## Default architectural spec path
 
 Run Confirm before saving. For an architectural spec without a requested path:
 
-Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation with the current source digest, and run `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`.
+Then write `docs/sdd/specs/YYYY-MM-DD-<topic>-design.md`, author the adjacent `.html` companion in a separate native file-edit operation, and follow "After a successful Canonical Markdown edit" through `html-docs finish` and `python3 <pack-root>/scripts/html-docs check --paths docs/sdd/specs/YYYY-MM-DD-<topic>-design.md docs/sdd/specs/YYYY-MM-DD-<topic>-design.html`.
 
 With auto authoring enabled, write only the Markdown at that path, then follow "With auto authoring enabled".
 
@@ -52,25 +67,26 @@ With auto authoring enabled, write only the Markdown at that path, then follow "
 
 These steps are for the `disabled` route and other hosts.
 
-1. From the consuming repository root, run this as a single command; do not chain it with other commands:
+1. Save the Markdown.
+2. In a separate native file-edit operation, save the adjacent `.html` with only
+   the content of `<body>`. Do not write the CSS, the source digest, the security
+   policy, the heading `id`s, or the outline: sdd adds them in step 3. Put each
+   `h2` of a spec in a `<section>`, an ADR in one `<article>`, each plan Task in
+   `<article data-task-number="N">`, and glossary terms in `<dl>`; give a table a
+   `<caption>` and its `<th>` a `scope`. HTML-escape text. Do not edit the
+   Markdown and HTML in one tool call or patch, and never invoke the retired
+   Markdown-to-HTML renderer.
+3. From the consuming repository root, run this as a single command; do not chain
+   it with other commands:
 
    ```text
-   python3 <pack-root>/scripts/html-docs prepare <target>.md
+   python3 <pack-root>/scripts/html-docs finish <target>.md
    ```
 
-   Use the returned `meta` element and heading `id`s as they are, and HTML-escape
-   heading text. The command also places `docs/sdd/assets/sdd.css` if it is
-   missing, so do not compute the digest or copy the stylesheet yourself. The
-   digest covers the exact Markdown bytes, including line endings, trailing
-   whitespace, and the final newline:
-   `<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">`.
-2. Author the adjacent HTML companion in a separate native file-edit
-   operation. Do not edit the Markdown and HTML in one tool call or patch, and
-   never invoke the retired Markdown-to-HTML renderer. Save the current digest
-   only with the complete HTML; when you edit in several steps, update the digest
-   last. If a save is refused because of errors in the HTML, fix every reported
-   error and save the HTML again; do not change the Markdown.
-3. Run the common validator from the consuming repository:
+   It checks the body against the current Markdown, then adds the rest and saves
+   the page. If it is refused, the HTML is unchanged: fix every reported problem
+   in the body, save it, and run the command again; do not change the Markdown.
+4. Run the common validator from the consuming repository:
 
    ```text
    python3 <pack-root>/scripts/html-docs check --paths <target>.md <target>.html
@@ -78,8 +94,8 @@ These steps are for the `disabled` route and other hosts.
 
 The companion must preserve source facts, visible content, headings, code,
 lists, tables, links, and reading order. The validator owns synchronization,
-security, structure, and text-fidelity decisions; it does not create or repair
-HTML. A missing companion for an existing Target document requires explicit
+security, structure, and text-fidelity decisions; it never writes the body for
+you. A missing companion for an existing Target document requires explicit
 `html-docs bootstrap <target>.md` before separate authoring.
 
 ## Edits that do not change meaning

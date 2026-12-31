@@ -36,8 +36,8 @@ category, not a new synchronization category. First take the `auto status`
 branch in `<pack-root>/skills/sdd-design/references/target-companions.md`; with
 auto authoring enabled, do not author the HTML, only run the check as described
 there. Otherwise, after the Markdown edit,
-author the adjacent `.html` in a separate native file-edit operation with the
-current source digest, following Target companions. Validate from the consuming
+author the body of the adjacent `.html` in a separate native file-edit operation
+and run `html-docs finish`, following Target companions. Validate from the consuming
 repository:
 
 ```text

@@ -471,35 +471,62 @@ def test_sdd_design_reconciles_agreements_decisions_and_open_items_before_saving
     )
 
 
-def test_target_companions_authors_html_from_prepare_and_keeps_markdown_on_refusal():
+def test_target_companions_saves_a_body_then_finishes_it():
     path = "skills/sdd-design/references/target-companions.md"
     text = (ROOT / path).read_text(encoding="utf-8")
+    steps = text.partition("\n## After a successful Canonical Markdown edit\n")[2].partition("\n## ")[0]
     assert_phrases(
-        text.partition("\n## After a successful Canonical Markdown edit\n")[2].partition("\n## ")[0],
+        steps,
         "## After a successful Canonical Markdown edit",
-        "python3 <pack-root>/scripts/html-docs prepare <target>.md",
+        "only the content of `<body>`",
+        "Do not write the CSS, the source digest, the security policy, the heading `id`s, or the outline",
+        "python3 <pack-root>/scripts/html-docs finish <target>.md",
         "as a single command; do not chain it with other commands",
-        "Use the returned `meta` element and heading `id`s as they are",
-        "places `docs/sdd/assets/sdd.css` if it is missing",
-        '<meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">',
-        "fix every reported error and save the HTML again; do not change the Markdown",
-        "Save the current digest only with the complete HTML",
-        "update the digest last",
+        "the HTML is unchanged: fix every reported problem in the body, save it, and run the command again; do not change the Markdown",
+        "python3 <pack-root>/scripts/html-docs check --paths <target>.md <target>.html",
         path=path,
     )
+    assert steps.index("html-docs finish") < steps.index("html-docs check")
+    assert "html-docs prepare" not in text
 
 
-def test_sdd_plan_authors_html_from_prepare():
+def test_sdd_plan_saves_a_body_then_finishes_it():
     path = "skills/sdd-plan/SKILL.md"
     text = (ROOT / path).read_text(encoding="utf-8")
+    steps = text.partition("\n## Agent-authored HTML and commit\n")[2].partition("\n## ")[0]
     assert_phrases(
-        text.partition("\n## Agent-authored HTML and commit\n")[2].partition("\n## ")[0],
+        steps,
         "## Agent-authored HTML and commit",
-        "python3 <pack-root>/scripts/html-docs prepare docs/sdd/plans/<file>.md",
+        "Write only the content of `<body>`",
+        "python3 <pack-root>/scripts/html-docs finish docs/sdd/plans/<file>.md",
         "as a single command, not chained with other commands",
-        "Use the returned `meta` element and heading `id`s as they are",
+        "fix the reported problems in the body, save it, and run the command again",
         path=path,
     )
+    assert steps.index("html-docs finish") < steps.index("html-docs check")
+
+
+def test_readers_are_told_that_sdd_adds_the_css():
+    for path, phrases in {
+        "skills/sdd-design/references/target-companions.md": (
+            "You write only the body",
+            "sdd automatically adds the CSS, the source digest, and the security policy",
+            "is normal: do not read that block to correct it, and do not edit or remove it",
+            "html-docs restyle --all",
+        ),
+        "skills/sdd-plan/SKILL.md": (
+            "Write only the content of `<body>`",
+            "sdd then adds the CSS and the rest automatically. That is normal: do not edit or remove what it added",
+        ),
+        "README.md": (
+            "The agent writes only the body",
+            "sdd automatically adds the CSS, the source digest, and the security policy",
+            "do not edit or remove that part",
+            "restyle --all",
+            "finish CONTEXT.md",
+        ),
+    }.items():
+        assert_phrases((ROOT / path).read_text(encoding="utf-8"), path, *phrases, path=path)
 
 
 TARGET_COMPANIONS = "skills/sdd-design/references/target-companions.md"
@@ -527,7 +554,7 @@ def test_target_companions_branches_on_the_auto_setting_before_any_html():
     )
     text = (ROOT / TARGET_COMPANIONS).read_text(encoding="utf-8")
     assert text.index("## Choose the route first") < text.index("## Default architectural spec path")
-    assert text.index("## Choose the route first") < text.index("html-docs prepare")
+    assert text.index("## Choose the route first") < text.index("html-docs finish")
 
 
 def test_target_companions_enabled_route_checks_and_never_writes_html_instead():
@@ -757,6 +784,18 @@ DROPPED_HOSTS = {
     ),
     "skills/sdd/SKILL.md": (
         ("Host adapters\nonly translate", "Cursor, Claude Code, and OpenCode\nadapters only translate"),
+        # The CSS that sdd embeds, and the command that finishes a body.
+        (
+            "- Check of a hand-written body, and everything sdd adds around it:\n"
+            "  `html-docs finish <target>.md`.\n"
+            "- Shared CSS put into existing companions: `html-docs restyle --all`.\n",
+            "",
+        ),
+        (
+            "The policy never writes the body of a companion; sdd adds the CSS,\n"
+            "the digest, and the security policy automatically, so do not edit those. A\n",
+            "The policy never creates or repairs Agent-authored HTML. A\n",
+        ),
         ("unchanged for Claude Code.", "unchanged for Cursor, Claude Code, and OpenCode."),
     ),
 }
