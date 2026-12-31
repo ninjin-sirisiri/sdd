@@ -555,6 +555,20 @@ A spec can contradict itself, or leave a sequence of steps that nobody thought o
 
 The command is `scripts/quint-spec` (`status`, `install`, `extract`, `check`). `check` downloads nothing and does not change the spec.
 
+### Replaying Quint on real code
+
+A checked spec does not show that the code follows it. When a spec with `**Quint:** required` is implemented, the agent has Quint make sequences of steps, runs each step on your real code, and compares the state after every step.
+
+- **When it is used.** For Rust (`quint-connect` 0.1.2), JavaScript and TypeScript (`@firfi/quint-connect` 4.1.0), and Python (`pytest-quint-connect` 1.12.0). For other languages the agent writes ordinary tests for the rules, and the plan and the record say that nothing was replayed.
+- **What you approve.** The plan has a `## Replay` section: which rules are replayed, why any are not and how they are verified instead, and the library. Approving the plan lets the agent add that library as a development dependency.
+- **What it tries.** 100 sequences of up to 20 steps, the same ones each time. The agent also breaks the code once for each rule, to see that the replay notices, and never commits the broken code.
+- **What stays in your project.** A copy of the Quint, the replay with its own command, and a short record in `docs/sdd/replays/`. Every recorded replay runs again before later work is reported as complete.
+- **When the agent stops and asks.** When the replay cannot run, when the spec rather than the code looks wrong, and when a new behavior clashes with an earlier rule.
+- **Changing an earlier rule.** The new spec writes all the rules again. Before saving, the agent shows you which ones change, stay, and go; the new replay then takes the place of the old one.
+- **What it does not show.** That the code is right in sequences it did not try, or in state the replay does not compare. Whether an agent follows these instructions has not been measured.
+
+The commands are `scripts/quint-spec export` and `scripts/quint-spec replay`; neither downloads anything. The results with the real libraries are in [docs/evaluations/quint-replay.md](docs/evaluations/quint-replay.md).
+
 ### Learning from failures
 
 `sdd-retro` turns a failure of the agent or of this pack into an eval case, an automatic check, or a skill fix. Ordinary bugs in your product are not its subject.

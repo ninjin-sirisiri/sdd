@@ -56,6 +56,11 @@ Subagent task:
     If the spec's text and its Quint say different things, return BLOCKED and
     quote both. Never prefer either one by default.
 
+    If the brief or the context names a replay of the spec's Quint, read
+    <pack-root>/skills/sdd/references/quint-replay.md first and follow it.
+    Do not report DONE until its steps are finished. Where it says to stop
+    and ask the human, return NEEDS_CONTEXT with what it says to tell them.
+
     test-driven-development is available if you want it. It is not a gate.
 
     ## Report

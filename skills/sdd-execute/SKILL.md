@@ -38,6 +38,10 @@ transfer Task completion records to it.
 If the spec's text and its Quint differ, stop, show both to the human, and ask
 which is right. Never prefer either one by default.
 
+For a plan with a `## Replay` section, follow
+`<pack-root>/skills/sdd/references/quint-replay.md`, as must a subagent. A Task
+is not complete until its replay steps are done.
+
 ## Host
 
 - Claude Code: the main session implements the Tasks itself, one after another, as described under Implementing in the main session. However often and whenever the conversation is compacted, it implements every remaining Task (see Resuming after compaction). It uses a subagent only in this case:
@@ -141,23 +145,23 @@ After compaction, trust the ledger and `git log`. Do not re-dispatch completed t
 
 When every Task in the plan has its completion line, and before sdd-finish, have a new subagent that implemented none of this plan check the finished work against the approved spec. Do this once per plan. On other hosts, skip this section.
 
-1. Look for `Independent check:` lines in the ledger. With none, go to step 2. If one says `done` or `not run`, the check is over: go to Close. With only the line with the number of findings, the reply has arrived: do not dispatch again; continue from step 4 with the saved reply.
-2. Prepare `[CHANGES_FILE]` as independent-check-prompt.md says. Note the output of `git rev-parse HEAD`, `git status --porcelain`, and `git hash-object .sdd/progress.md`. Then dispatch one subagent with independent-check-prompt.md, in the way Host describes for Claude Code. Fill `[WORKDIR]`, `[SPEC_FILE]` (the canonical spec), `[PLAN_FILE]`, and `[CHANGES_FILE]`, and add nothing about how you think the work went. Change nothing in the checkout until the reply arrives.
+1. Look for `Independent check:` lines in the ledger. With none, go to step 2. If one says `done` or `not run`, the check is over: go to Close. With only the number of findings, do not dispatch again; continue from step 4 with the saved reply.
+2. Prepare `[CHANGES_FILE]` as independent-check-prompt.md says. Note the output of `git rev-parse HEAD`, `git status --porcelain`, and `git hash-object .sdd/progress.md`. Then dispatch one subagent with independent-check-prompt.md, as Host describes for Claude Code. Fill `[WORKDIR]`, `[SPEC_FILE]` (the canonical spec), `[PLAN_FILE]`, and `[CHANGES_FILE]`, and add nothing about how you think the work went. Change nothing in the checkout until the reply arrives.
 3. Run the three commands again. If any output differs, tell the human what changed and ask before undoing it. Save the reply word for word in `.sdd/reports/independent-check.md` and append to the ledger:
    `Independent check: <n> findings at <head7>`
-4. Judge each finding yourself against the approved spec and the code, and write your decision and its reason under that finding in the same file:
-   - **It is right, and the approved contract covers the fix:** fix it in this session, verify it, commit, and record the evidence that Loop step 5 asks for.
-   - **It is right, but the fix would change the approved spec or plan:** do not fix it. Ask the human, as in Controller stops, and wait for the decision.
+4. Judge each finding yourself against the approved spec and the code, and write your decision and its reason under it in that file:
+   - **It is right, and the approved contract covers the fix:** fix it in this session, verify it, commit, and record the evidence Loop step 5 asks for.
+   - **It is right, but the fix would change the approved spec or plan:** do not fix it. Ask the human and wait, as in Controller stops.
    - **It is wrong, or the spec does not require it** (a preference or an improvement): do not fix it.
-5. When every finding is settled, append one of these to the ledger:
+5. When all are settled, append one of these to the ledger:
    `Independent check: done, fixes <base7>..<head7>`
    `Independent check: done, no fixes`
-   Fix commits stay after the last Task's recorded range. Do not rewrite a completion line to include them.
+   Do not rewrite a completion line to include fix commits.
 6. Tell the human every finding and what you did about it.
 
 Do not run a second check, even after fixes. If the subagent cannot be started or its reply cannot be used, try once more. If that fails too, append `Independent check: not run, <reason>`, tell the human that nobody has independently checked the finished work, and go to Close; do not stop with `HOST_SUBAGENT_UNAVAILABLE`.
 
-This check does not replace a review the human asks for (requesting-code-review), and a finding does not block finishing by itself: only what you confirm in step 4 does. An active goal does not skip this check.
+This check does not replace a review the human asks for (requesting-code-review), and only findings you confirm in step 4 block finishing. An active goal does not skip this check.
 
 ## Close
 

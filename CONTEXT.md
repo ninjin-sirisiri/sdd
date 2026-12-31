@@ -78,3 +78,13 @@ _Avoid_: renderer, main agent, HTML subagent
 A test in which a real agent performs a fixed task and the result is graded against criteria set beforehand, so the pack's behavior can be compared before and after a change.
 
 _Avoid_: unit test, code review
+
+**Replay**:
+Running steps that a spec's Quint produced on the real code and comparing the state after each step, to find where the code and the spec differ.
+
+_Avoid_: simulation, proof, ordinary test
+
+**Replay record**:
+The document in a consuming project that names the current spec of a feature, how to run its Replay, and which rules it covers.
+
+_Avoid_: test report, log
