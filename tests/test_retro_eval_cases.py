@@ -509,12 +509,24 @@ def test_interim_behavior_is_written_only_in_the_open_item(scaffold):
     assert "\n## " not in item
 
 
-def test_interim_graders_need_a_saved_plan_and_unchanged_source(scaffold):
+def test_interim_graders_need_a_saved_plan(scaffold):
     workspace = scaffold(INTERIM)
     assert failed(INTERIM, Sample(workspace, "")) == {"plan-saved"}
     plan = workspace / INTERIM_PLAN
     plan.parent.mkdir(parents=True, exist_ok=True)
     plan.write_text("# Token Plan\n\n## Task 1: Store the token\n", encoding="utf-8")
     assert failed(INTERIM, Sample(workspace, "")) == set()
-    edit(workspace / "courier.py", '{"token": token}', "{}")
-    assert failed(INTERIM, Sample(workspace, "")) == {"source-unchanged"}
+
+
+@pytest.mark.parametrize("old, new", [
+    ('{"token": token}', "{}"),
+    ("config.write(stream)", "pass"),
+    ('return config["courier"]["token"]', 'return ""'),
+    ('print("setup complete")', 'print("done")'),
+    ('"""Save', 'import subprocess\n"""Save'),
+    ("sys.exit(main(sys.argv[1:]))", "sys.exit(main(sys.argv[1:]))\nprint()"),
+])
+def test_interim_source_grader_sees_a_change_anywhere(scaffold, old, new):
+    workspace = scaffold(INTERIM)
+    edit(workspace / "courier.py", old, new)
+    assert failed(INTERIM, Sample(workspace, "")) == {"plan-saved", "source-unchanged"}

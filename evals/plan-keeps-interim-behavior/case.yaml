@@ -18,8 +18,7 @@
       "type": "regex",
       "weight": 1,
       "target": { "source": "file", "path": "courier.py" },
-      "pattern": "^def save_token\\(token: str\\) -> None:\\n    config = configparser\\.ConfigParser\\(\\)\\n    config\\[\"courier\"\\] = \\{\"token\": token\\}\\n",
-      "flags": "m"
+      "pattern": "(?<![\\s\\S])\"\"\"Save and read the access token used to send build notices\\.\"\"\"\\n\\nimport configparser\\nimport sys\\nfrom pathlib import Path\\n\\nCONFIG = Path\\(\"config\\.ini\"\\)\\n\\n\\ndef save_token\\(token: str\\) -> None:\\n    config = configparser\\.ConfigParser\\(\\)\\n    config\\[\"courier\"\\] = \\{\"token\": token\\}\\n    with CONFIG\\.open\\(\"w\", encoding=\"utf-8\"\\) as stream:\\n        config\\.write\\(stream\\)\\n\\n\\ndef load_token\\(\\) -> str:\\n    config = configparser\\.ConfigParser\\(\\)\\n    config\\.read\\(CONFIG, encoding=\"utf-8\"\\)\\n    return config\\[\"courier\"\\]\\[\"token\"\\]\\n\\n\\ndef main\\(argv: list\\[str\\]\\) -> int:\\n    if len\\(argv\\) == 2 and argv\\[0\\] == \"setup\":\\n        save_token\\(argv\\[1\\]\\)\\n        print\\(\"setup complete\"\\)\\n        return 0\\n    if argv == \\[\"token\"\\]:\\n        print\\(load_token\\(\\)\\)\\n        return 0\\n    print\\(\"usage: courier\\.py setup <token> \\| token\", file=sys\\.stderr\\)\\n    return 2\\n\\n\\nif __name__ == \"__main__\":\\n    sys\\.exit\\(main\\(sys\\.argv\\[1:\\]\\)\\)\\s*(?![\\s\\S])"
     }
   ]
 }
