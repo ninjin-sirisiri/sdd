@@ -437,7 +437,7 @@ def test_adr_allows_compact_decision_article_without_invented_headings(tmp_path:
     source, _companion = _copy_fixture(tmp_path, "adr", "0001-use-postgres")
     result = validate_html(tmp_path, source)
     assert result["decision"] == "allow", result
-    assert result["warnings"] == []
+    assert [item["code"] for item in result["warnings"]] == ["stylesheet-linked"]
 
 
 def test_spec_and_plan_fixtures_preserve_semantic_sections_and_tasks(tmp_path: Path) -> None:

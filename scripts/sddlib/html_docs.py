@@ -11,7 +11,7 @@ import time
 from typing import NoReturn
 
 from sddlib.claude_registration import claude_registration
-from sddlib import html_auto_state
+from sddlib import html_auto_state, html_finish
 from sddlib.html_policy import (
     RECEIPT_DIRECTORY,
     SHARED_CSS,
@@ -497,24 +497,6 @@ def expected_headings(markdown: str) -> list[dict[str, object]]:
     ]
 
 
-def _place_stylesheet(root: Path) -> bool:
-    """Copy the pack stylesheet if the repository has none; never overwrite."""
-
-    stylesheet = root / SHARED_CSS
-    if not stylesheet.resolve(strict=False).is_relative_to(root):
-        raise CLIInputError(f"{SHARED_CSS} resolves outside the repository")
-    content = (pack_root() / "assets" / "sdd.css").read_bytes()
-    stylesheet.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with stylesheet.open("xb") as handle:
-            handle.write(content)
-    except FileExistsError:
-        if not stylesheet.is_file():
-            raise CLIInputError(f"{SHARED_CSS} exists and is not a file") from None
-        return False
-    return True
-
-
 def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     if len(args) != 1:
         raise CLIInputError("prepare requires exactly one Target Markdown path")
@@ -533,7 +515,7 @@ def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
 
     digest = f"sha256:{hashlib.sha256(source).hexdigest()}"
     headings = expected_headings(markdown)
-    placed = _place_stylesheet(target.repository_root)
+    placed = html_finish.place_stylesheet(target.repository_root)
     companion = target.companion_relative
     return {
         "decision": "allow",
@@ -562,7 +544,7 @@ def _author(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     saved = outcome.status == "saved"
     return {
         "decision": "allow" if saved else "deny",
-        "message": f"Created {target.companion_relative}." if saved else outcome.message,
+        "message": f"Created {target.companion_relative}. {html_finish.AUTOMATIC}" if saved else outcome.message,
         "paths": [target.source_relative, target.companion_relative],
         "expected_digests": {},
         "worker": {"status": outcome.status, "reason": outcome.reason},

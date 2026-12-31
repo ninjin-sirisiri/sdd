@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 from typing import TypeAlias
 from urllib.parse import unquote, urlsplit
 
@@ -562,7 +563,6 @@ _SCOPE_VALUES = {"col", "colgroup", "row", "rowgroup"}
 _CSP_REQUIRED = {
     "default-src": {"'none'"},
     "img-src": {"'self'", "data:"},
-    "style-src": {"'self'"},
     "base-uri": {"'none'"},
     "form-action": {"'none'"},
     "frame-ancestors": {"'none'"},
@@ -1136,7 +1136,11 @@ def _csp_directives(content: str) -> dict[str, set[str]]:
         if not values:
             continue
         name = values[0].casefold()
-        directives.setdefault(name, set()).update(value.casefold() for value in values[1:])
+        # A hash is the one source whose letter case matters.
+        directives.setdefault(name, set()).update(
+            value if value.casefold().startswith("'sha") else value.casefold()
+            for value in values[1:]
+        )
     return directives
 
 
@@ -1147,6 +1151,75 @@ def _outline_name(node: HTMLNode, document: HTMLDocument) -> bool:
     labelled_by = (_attr(node, "aria-labelledby") or "").split()
     ids = set(document.fragments)
     return bool(labelled_by and set(labelled_by) <= ids)
+
+
+def restyle_command(source_relative: str) -> str:
+    """The command that puts the current shared CSS into one companion."""
+
+    script = Path(__file__).resolve().parents[1] / "html-docs"
+    return shlex.join(["python3", str(script), "restyle", source_relative])
+
+
+def is_linked(document: HTMLDocument) -> bool:
+    """Whether a page reads the shared CSS through a link."""
+
+    return any(_is_stylesheet_link(node) for node in document.nodes)
+
+
+def _is_stylesheet_link(node: HTMLNode) -> bool:
+    return node.tag == "link" and "stylesheet" in {
+        token.casefold() for token in (_attr(node, "rel") or "").split()
+    }
+
+
+def _check_stylesheet(
+    root: Path,
+    target: Target,
+    document: HTMLDocument,
+    file_contents: Mapping[str, bytes] | None,
+    violations: list[dict[str, str]],
+    warnings: list[dict[str, str]],
+) -> tuple[HTMLNode | None, str]:
+    """Check how a page gets its CSS: one embedded copy, or the older link.
+
+    Returns the accepted ``style`` element, if any, and the only source its
+    policy may name for styles.
+    """
+
+    from sddlib import html_finish
+
+    source_relative = target.source_relative
+    links = [node for node in document.nodes if _is_stylesheet_link(node)]
+    styles = [
+        node
+        for node in document.nodes
+        if node.tag == "style" and node.parent is not None and node.parent.tag == "head"
+    ]
+    if len(links) + len(styles) != 1:
+        violations.append(_issue("stylesheet-count", "Exactly one shared stylesheet is required: the CSS that sdd embeds in the head, or the older shared link.", source_relative))
+        return None, "'self'"
+    if links:
+        relative = _relative_resource(root, target.companion_path, _attr(links[0], "href") or "")
+        if relative != SHARED_CSS:
+            violations.append(_issue("stylesheet-resource", f"The stylesheet must resolve to {SHARED_CSS} inside the repository.", source_relative))
+        else:
+            warnings.append(_issue("stylesheet-linked", f"{target.companion_relative} links to its CSS, which is not read when the file is opened on its own. To embed it: {restyle_command(source_relative)}", source_relative))
+        return None, "'self'"
+
+    style = styles[0]
+    content = _node_text(style)
+    if style.attrs:
+        violations.append(_issue("stylesheet-content", "The embedded CSS element must not have attributes.", source_relative))
+    for problem in html_finish.css_problems(content):
+        violations.append(_issue("stylesheet-content", f"The embedded CSS is not self-contained: {problem}.", source_relative))
+    try:
+        shared = _content_bytes(root / SHARED_CSS, SHARED_CSS, file_contents)
+        current = html_finish.normal_css(shared.decode("utf-8-sig"))
+    except (OSError, UnicodeDecodeError):
+        current = None
+    if current is not None and html_finish.normal_css(content) != current:
+        warnings.append(_issue("stylesheet-outdated", f"The CSS in {target.companion_relative} differs from {SHARED_CSS}. This does not block anything; to update it: {restyle_command(source_relative)}", source_relative))
+    return style, html_finish.style_source(content)
 
 
 def _validation_result(
@@ -1317,21 +1390,29 @@ def validate_html(
     if len(titles) != 1 or not _node_text(titles[0]).strip():
         violations.append(_issue("title", "Exactly one non-empty title is required.", source_relative))
 
+    embedded, style_source = _check_stylesheet(
+        root, target, document, file_contents, violations, warnings
+    )
     csp_nodes = [
         node for node in document.nodes
         if node.tag == "meta" and (_attr(node, "http-equiv") or "").casefold() == "content-security-policy"
     ]
+    if embedded is not None and csp_nodes:
+        order = [id(node) for node in document.nodes]
+        if order.index(id(csp_nodes[0])) > order.index(id(embedded)):
+            violations.append(_issue("csp", "The Content-Security-Policy must come before the embedded CSS.", source_relative))
     if len(csp_nodes) != 1:
         violations.append(_issue("csp", "Exactly one restrictive Content-Security-Policy is required.", source_relative))
     else:
         directives = _csp_directives(_attr(csp_nodes[0], "content") or "")
-        for name, expected in _CSP_REQUIRED.items():
+        required = {**_CSP_REQUIRED, "style-src": {style_source}}
+        for name, expected in required.items():
             if directives.get(name) != expected:
                 violations.append(_issue("csp", f"CSP directive {name} is not restrictive enough.", source_relative))
         extra_directives = sorted(
             name
             for name, values in directives.items()
-            if name not in _CSP_REQUIRED
+            if name not in required
             and values != _CSP_DEFENSIVE_EXTRAS.get(name)
         )
         if extra_directives:
@@ -1347,18 +1428,6 @@ def validate_html(
         forbidden_csp_values = {"*", "http:", "https:", "'unsafe-inline'", "'unsafe-eval'"}
         if any(value in forbidden_csp_values for values in directives.values() for value in values):
             violations.append(_issue("csp", "CSP contains a broad or executable source.", source_relative))
-
-    stylesheet_links = [
-        node for node in document.nodes
-        if node.tag == "link" and "stylesheet" in {token.casefold() for token in (_attr(node, "rel") or "").split()}
-    ]
-    if len(stylesheet_links) != 1:
-        violations.append(_issue("stylesheet-count", "Exactly one shared stylesheet link is required.", source_relative))
-    else:
-        href = _attr(stylesheet_links[0], "href") or ""
-        relative = _relative_resource(root, target.companion_path, href)
-        if relative != "docs/sdd/assets/sdd.css":
-            violations.append(_issue("stylesheet-resource", "The stylesheet must resolve to docs/sdd/assets/sdd.css inside the repository.", source_relative))
 
     for node in document.nodes:
         if node.tag == "meta" and any(
@@ -1383,7 +1452,7 @@ def validate_html(
                 scheme = urlsplit(value).scheme.casefold()
                 if scheme in {"javascript", "vbscript"} or value.casefold().startswith("data:text/html"):
                     violations.append(_issue("executable-resource", f"Executable resource {value!r} is not allowed.", source_relative))
-        if node.tag in _FORBIDDEN_TAGS:
+        if node.tag in _FORBIDDEN_TAGS and node is not embedded:
             violations.append(_issue("unsafe-tag", f"Tag <{node.tag}> is not allowed in authored HTML.", source_relative))
         if node.tag == "font":
             violations.append(_issue("external-font", "Font elements and external fonts are not allowed.", source_relative))

@@ -27,13 +27,12 @@ from dataclasses import dataclass
 import hashlib
 import html
 from html.entities import html5 as _NAMED_ENTITIES
-import os
 from pathlib import PurePosixPath
 import re
 import unicodedata
 
+from sddlib import html_finish
 from sddlib.html_policy import (
-    SHARED_CSS,
     HTMLDocument,
     HTMLNode,
     Target,
@@ -1079,7 +1078,9 @@ def validate_authored(
         )
         for entry in split.unsupported
     ]
-    issues.extend(_markup_issues(html_bytes.decode("utf-8", "replace"), source))
+    # The CSS and the notes around it are sdd's own; the page's checker reads them.
+    text = html_finish.blank_automatic(html_bytes.decode("utf-8", "replace"))
+    issues.extend(_markup_issues(text, source))
     for node in document.nodes:
         if (
             node.tag == "meta"
@@ -1151,11 +1152,6 @@ _FENCED_OUTPUT_RE = re.compile(
 )
 _FLOW_RE = re.compile(r"<sdd-flow>(.*?)</sdd-flow>", re.DOTALL)
 
-_CSP = (
-    "default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; "
-    "form-action 'none'; frame-ancestors 'none'; script-src 'none'; "
-    "connect-src 'none'"
-)
 # Target kind: the label checked by the validator, then the shown name.
 _KINDS = {
     "context": ("glossary", "用語集", "Glossary"),
@@ -1336,13 +1332,16 @@ def _outline(headings: list[tuple[int, str, str]]) -> str:
     ) + "</ol>"
 
 
-def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
+def assemble_page(
+    markdown: bytes, target: Target, output: str, css: str | None = None
+) -> Assembly:
     """Build the companion of ``target`` from the author model's ``output``.
 
     ``output`` is the content of ``main`` with ``<sdd-flow>{JSON}</sdd-flow>``
     where a figure goes; one code fence around the whole output is removed.  It
     is read as untrusted: anything that is not allowed content is an error and
-    is not repaired.  Nothing is written.  The result still has to pass
+    is not repaired.  ``css`` is the checked CSS to embed, by default the pack's.
+    Nothing is written.  The result still has to pass
     :func:`sddlib.html_policy.validate_html`.
 
     The assembler owns ids.  It gives every heading one (a model's own heading
@@ -1447,9 +1446,11 @@ def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
     if target.kind == "spec" and target.source_relative.endswith("-roadmap.md"):
         japanese, english = "設計ロードマップ", "Roadmap"
     title = _source_title(split, PurePosixPath(target.source_relative).stem)
-    stylesheet = os.path.relpath(
-        SHARED_CSS, PurePosixPath(target.companion_relative).parent
-    ).replace(os.sep, "/")
+    if css is None:
+        css = html_finish.checked_css(html_finish.pack_stylesheet())
+    automatic = html_finish.automatic_part(
+        f"sha256:{hashlib.sha256(markdown).hexdigest()}", css
+    )
     main = f'<main id="content" tabindex="-1">\n{content}\n</main>'
     if headings:
         main = (
@@ -1465,11 +1466,9 @@ def assemble_page(markdown: bytes, target: Target, output: str) -> Assembly:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="{_CSP}">
-<meta name="sdd-source-digest" content="sha256:{hashlib.sha256(markdown).hexdigest()}">
 <meta name="sdd-html-contract" content="{CONTRACT}">
 <title>{html.escape(title)}</title>
-<link rel="stylesheet" href="{html.escape(stylesheet)}">
+{automatic}
 </head>
 <body class="sdd-authored" data-document-kind="{kind}">
 <a class="skip-link" href="#content">{skip}</a>
