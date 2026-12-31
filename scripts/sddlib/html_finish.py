@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 import uuid
 
-from sddlib.html_policy import SHARED_CSS
+from sddlib.html_policy import SHARED_CSS, Target, parse_digest_metadata
 from sddlib.pack import pack_root
 
 
@@ -291,6 +291,23 @@ def split_page(page: bytes) -> Page:
     return Page("".join(rest), position)
 
 
+def only_automatic_changed(before: bytes | None, after: bytes | None) -> bool:
+    """Whether two versions of a page differ in nothing an author wrote.
+
+    The digest counts as authored: it says which Markdown the text belongs to.
+    """
+
+    if before is None or after is None:
+        return False
+    old, new = parse_digest_metadata(before), parse_digest_metadata(after)
+    if not (old.is_valid and new.is_valid and old.digest == new.digest):
+        return False
+    try:
+        return split_page(before).rest == split_page(after).rest
+    except PageError:
+        return False
+
+
 def blank_automatic(text: str) -> str:
     """The page with its CSS and notes emptied, on the same line numbers."""
 
@@ -324,3 +341,37 @@ def replace_page(companion: Path, page: bytes, check: Callable[[], None]) -> Non
         os.replace(temporary, companion)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# Restyling
+
+
+def restyle(target: Target, css: str) -> bool:
+    """Give one page the current CSS; its text and its digest stay as they are.
+
+    Returns whether the file changed.  A page that is older than its Markdown
+    stays older: the digest it had is the digest it gets.
+    """
+
+    companion = target.companion_path
+    try:
+        page = companion.read_bytes()
+    except OSError as exc:
+        raise PageError(f"the HTML cannot be read: {exc.strerror or type(exc).__name__}") from exc
+    metadata = parse_digest_metadata(page)
+    if not metadata.is_valid or metadata.digest is None:
+        raise PageError(f"its source digest metadata is {metadata.status.value}")
+    styled = split_page(page).with_part(metadata.digest, css)
+    if styled == page:
+        return False
+
+    def check() -> None:
+        if companion.read_bytes() != page:
+            raise PageError("the HTML changed meanwhile; run the command again")
+
+    try:
+        replace_page(companion, styled, check)
+    except OSError as exc:
+        raise PageError(f"the HTML cannot be saved: {exc.strerror or type(exc).__name__}") from exc
+    return True

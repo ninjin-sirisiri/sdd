@@ -2203,6 +2203,7 @@ def check_freshness(
     companions: Iterable[str] | None = None,
     baseline_receipts: Mapping[str, bytes] | None = None,
     expected_versions: Mapping[str, str] | None = None,
+    read_base: Callable[[str], bytes | None] | None = None,
 ) -> PolicyResult:
     """Check changed target pairs and semantic receipt binding.
 
@@ -2212,8 +2213,12 @@ def check_freshness(
     is provided. ``companions`` names Target companions in that tree so every
     semantic document can be checked for a matching receipt even when it is
     not part of the diff. ``bootstrap_paths`` explicitly permits HTML-only
-    migration for the named Target Markdown documents.
+    migration for the named Target Markdown documents. ``read_base`` supplies
+    the committed bytes from before the change; with it, a companion may change
+    alone when only the part that sdd inserts differs.
     """
+
+    from sddlib.html_finish import only_automatic_changed
 
     root = _repository_root(repo_root)
     bootstrap = _permission_paths(
@@ -2367,6 +2372,24 @@ def check_freshness(
             continue
 
         html_bytes = read_tree(companion_relative)
+        if (
+            pair.roles == {"companion"}
+            and read_base is not None
+            and read_tree(target.receipt_relative) is None
+            and only_automatic_changed(read_base(companion_relative), html_bytes)
+        ):
+            validation = validate_html(
+                root,
+                target.source_path,
+                target.companion_path,
+                file_contents=contents_for(
+                    source_relative, companion_relative, source_bytes, html_bytes
+                ),
+                authoritative_contents=read_blob is not None,
+            )
+            violations.extend(validation["violations"])  # type: ignore[arg-type]
+            warnings.extend(validation["warnings"])  # type: ignore[arg-type]
+            continue
         if pair.roles == {"companion"}:
             if is_semantic(html_bytes):
                 validation = validate_html(

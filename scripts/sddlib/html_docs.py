@@ -409,7 +409,8 @@ def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         companions = _git_index_companions(root)
     elif mode == "base":
         companions = _worktree_companions(root)
-    baseline = _git_receipts(root, _baseline_revision(root, mode, reference))
+    revision = _baseline_revision(root, mode, reference)
+    baseline = _git_receipts(root, revision)
     policy_result = check_freshness(
         root,
         changes,
@@ -417,6 +418,11 @@ def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         read_blob=read_blob,
         companions=companions,
         baseline_receipts=baseline,
+        read_base=(
+            None
+            if revision is None
+            else lambda relative: _git_show(root, f"{revision}:{relative}")
+        ),
     )
     if failures:
         policy_result = {
@@ -551,6 +557,61 @@ def _author(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     }, 0 if saved else 2 if outcome.reason == "setting" else 1
 
 
+def _restyle(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    if not args or (args != ["--all"] and any(path.startswith("-") for path in args)):
+        raise CLIInputError("usage: html-docs restyle {--all | <target>.md ...}")
+    if args == ["--all"]:
+        paths = [path for path in _worktree_companions(root) if (root / path).is_file()]
+    else:
+        paths = args
+    targets = {}
+    for path in paths:
+        target = resolve_target(root, path)
+        if target is None:
+            raise CLIInputError(f"not a Target document: {path}")
+        targets[target.companion_relative] = target
+
+    changed: list[str] = []
+    unchanged: list[str] = []
+    excluded: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
+    if targets:
+        # One stylesheet for all of them, so a bad one stops before the first.
+        css = html_finish.load_css(root)
+        html_finish.place_stylesheet(root)
+    for companion, target in targets.items():
+        if os.path.lexists(target.receipt_path):
+            reason = f"{target.receipt_relative} records the verification of its exact bytes"
+            excluded.append({"path": companion, "reason": reason})
+            continue
+        try:
+            (changed if html_finish.restyle(target, css) else unchanged).append(companion)
+        except html_finish.PageError as exc:
+            failed.append({"path": companion, "reason": str(exc)})
+
+    message = [
+        f"Updated the CSS and the security policy of {len(changed)} HTML file(s) from "
+        f"{SHARED_CSS}; {len(unchanged)} already had them. Text and source digests were "
+        "not changed."
+    ]
+    if changed:
+        message.append(html_finish.AUTOMATIC)
+    for label, entries in (("Left as they were", excluded), ("Not updated", failed)):
+        if entries:
+            details = "; ".join(f"{item['path']}: {item['reason']}" for item in entries)
+            message.append(f"{label}: {details}.")
+    return {
+        "decision": "deny" if failed else "allow",
+        "message": " ".join(message),
+        "paths": list(targets),
+        "expected_digests": {},
+        "changed": changed,
+        "unchanged": unchanged,
+        "excluded": excluded,
+        "failed": failed,
+    }, 1 if failed else 0
+
+
 _AUTO_USAGE = (
     "usage: html-docs auto {status|disable|enable "
     "[--author-model NAME] [--checker-model NAME]}"
@@ -672,11 +733,12 @@ def main(argv: list[str] | None = None) -> int:
         "host-api",
         "auto",
         "author",
+        "restyle",
     }:
         return _write_result(
             _result_error(
                 "usage: html-docs "
-                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author}"
+                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author|restyle}"
             ),
             2,
         )
@@ -705,6 +767,8 @@ def main(argv: list[str] | None = None) -> int:
             policy_result, code = _auto(root, command_args)
         elif command == "author":
             policy_result, code = _author(root, command_args)
+        elif command == "restyle":
+            policy_result, code = _restyle(root, command_args)
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")

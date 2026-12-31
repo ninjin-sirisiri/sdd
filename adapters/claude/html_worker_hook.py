@@ -259,6 +259,7 @@ def _missing(root: Path, targets: list, staged: dict[str, str]) -> tuple[list[st
     without its Markdown, which no added file can fix.
     """
 
+    from sddlib.html_finish import only_automatic_changed
     from sddlib.html_policy import SHARED_CSS
 
     add: list[str] = []
@@ -272,7 +273,11 @@ def _missing(root: Path, targets: list, staged: dict[str, str]) -> tuple[list[st
                 (remove if (root / companion).is_file() else add).append(companion)
             continue
         if source not in staged and companion in staged:
-            alone.append(companion)
+            before = _git(root, "cat-file", "blob", f"HEAD:{companion}", allowed=(0, 128))
+            if not only_automatic_changed(
+                before.stdout if before.returncode == 0 else None, _blob(root, companion)
+            ):
+                alone.append(companion)
         if indexed is not None and _index_has_html(root, target, indexed):
             continue
         if not (root / companion).is_file():
