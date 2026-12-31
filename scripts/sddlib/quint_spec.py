@@ -1,10 +1,12 @@
-"""Check the Quint written inside a Markdown spec.
+"""Check the Quint written inside a Markdown spec, and replay it on real code.
 
-Contract: docs/sdd/specs/2026-12-30-quint-spec-check-design.md. ``check`` and
-``extract`` never change the spec and never download anything; only ``install``
-does, and only after a person has agreed to it.
+Contracts: docs/sdd/specs/2026-12-30-quint-spec-check-design.md and, for
+``export`` and ``replay``, docs/sdd/specs/2026-12-31-quint-replay-design.md.
+No command changes the spec, and only ``install`` downloads anything, after a
+person has agreed to it.
 
 Exit codes of ``check``: 0 passed, 1 failed, 2 error, 3 not checked.
+Exit codes of ``replay``: 0 passed, 1 failed, 2 error, 3 not run.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -46,12 +49,16 @@ EXIT_CODES = {
     "passed-full": 0, "passed-simple": 0, "failed": 1, "error": 2, "not-checked": 3,
 }
 
+REPLAY_EXIT_CODES = {"passed": 0, "failed": 1, "error": 2, "not-run": 3}
+
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _OBSERVED = re.compile(r"^(\S+) was observed in (\d+) trace\(s\) out of \d+ explored", re.M)
 _VIOLATED = re.compile(r"^\s*❌\s*(\S+)\s*$", re.M)
 _LOCATION = re.compile(r"\S*spec\.qnt:(\d+)")
 _DEEP_FENCE = re.compile(r"^(?: {4,}|[ ]*\t\s*)(?:`{3,}|~{3,})[ \t]*quint(?:[ \t].*)?$")
 _JAVA_VERSION = re.compile(r'version "(?:1\.)?(\d+)')
+
+_COPY_HEADER = re.compile(r"// Generated from .+ by quint-spec\. Do not edit\.")
 
 # Used once by ``install`` to make Quint fetch its model checker and to prove it runs.
 _PROBE = """module probe {
@@ -607,6 +614,132 @@ def check_spec(path: str, limits: Limits) -> dict:
     }
 
 
+# --- The copy of a spec's Quint in a project --------------------------------
+
+
+def _copy_text(spec: Path, copy: Path) -> bytes:
+    # Relative to the copy, so the result does not depend on where this runs.
+    source = Path(os.path.relpath(spec.resolve(), copy.parent.resolve())).as_posix()
+    header = f"// Generated from {source} by quint-spec. Do not edit.\n"
+    return (header + _read_spec(str(spec)).text).encode("utf-8")
+
+
+def _is_copy(content: bytes) -> bool:
+    first = content.split(b"\n", 1)[0].decode("utf-8", "replace")
+    return _COPY_HEADER.fullmatch(first) is not None
+
+
+def export(spec: Path, copy: Path) -> None:
+    """Write the Quint of *spec* to *copy*, replacing only an earlier copy."""
+
+    content = _copy_text(spec, copy)
+    if copy.exists() and not _is_copy(copy.read_bytes()):
+        raise QuintError(f"{copy} was not made by quint-spec export; it was left as it is")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".quint-spec-", dir=copy.parent) as staging:
+        fresh = Path(staging) / "copy"
+        fresh.write_bytes(content)
+        fresh.replace(copy)
+
+
+def copy_is_current(spec: Path, copy: Path) -> bool:
+    content = _copy_text(spec, copy)
+    return copy.exists() and copy.read_bytes() == content
+
+
+# --- Replaying --------------------------------------------------------------
+
+# Stands in for ``quint`` while a project's replay runs. The default backend
+# would download another program, and not every library can choose it.
+_RELAY = """#!/bin/sh
+printf '%s\\n' "${{1-}}" >> {log}
+case "${{1-}}" in
+  run|test)
+    chosen=
+    for argument in "$@"; do
+      case "$argument" in --backend|--backend=*) chosen=1 ;; esac
+    done
+    [ -n "$chosen" ] || set -- "$@" --backend typescript
+    ;;
+esac
+exec {quint} "$@"
+"""
+
+
+def _run_replay(command: list[str], tools: Tools, work: Path) -> tuple[int, int]:
+    """Return the exit code of *command* and how often it had Quint make steps."""
+
+    log = work / "calls"
+    log.touch()
+    relay = work / "bin" / "quint"
+    relay.parent.mkdir()
+    relay.write_text(
+        _RELAY.format(log=shlex.quote(str(log)), quint=shlex.quote(str(tools.quint))),
+        encoding="utf-8",
+    )
+    relay.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join([str(relay.parent), os.environ.get("PATH", os.defpath)]),
+        "QUINT": str(relay),  # pytest-quint-connect
+        "QUINT_BIN": str(relay),  # @firfi/quint-connect
+        "QUINT_BACKEND": "typescript",
+        "QUINT_HOME": str(tools.home),
+    }
+    try:
+        # Standard output is kept for the result.
+        process = subprocess.Popen(command, env=env, stdout=sys.stderr, start_new_session=True)
+    except OSError as error:
+        raise QuintError(f"cannot run {command[0]}: {error}") from error
+    try:
+        process.wait()
+    finally:
+        _stop_group(process)
+    # Asking only for the version, or for a check of types, replays nothing.
+    calls = [line for line in log.read_text(encoding="utf-8").splitlines() if line in ("run", "test")]
+    return process.returncode, len(calls)
+
+
+def replay(command: list[str]) -> dict:
+    code: int | None = None
+    calls = 0
+    reason: str | None = None
+    tools = find_tools()
+    if tools.not_checked_reason == NODE_BROKEN:
+        result, reason = "error", NODE_BROKEN
+    elif tools.not_checked_reason is not None:
+        result, reason = "not-run", tools.not_checked_reason
+    else:
+        try:
+            with tempfile.TemporaryDirectory(prefix="quint-spec-") as work:
+                code, calls = _run_replay(command, tools, Path(work))
+        except QuintError as error:
+            result, reason = "error", str(error)
+        else:
+            if code != 0:
+                result = "failed"
+                reason = (
+                    "the command failed; read its output to tell a difference between the "
+                    "spec and the code from another failure"
+                )
+            elif calls == 0:
+                result = "error"
+                reason = (
+                    "the command succeeded, but Quint made no steps, so nothing shows that "
+                    "anything was replayed"
+                )
+            else:
+                result = "passed"
+    return {
+        "result": result,
+        "version": VERSION,
+        "command": command,
+        "exit_code": code,
+        "quint_calls": calls,
+        "reason": reason,
+    }
+
+
 # --- Command line -----------------------------------------------------------
 
 
@@ -619,7 +752,8 @@ def _positive(value: str) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="quint-spec", description="Check the Quint written inside a Markdown spec."
+        prog="quint-spec",
+        description="Check the Quint written inside a Markdown spec, and replay it on real code.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="show what is installed; changes nothing")
@@ -632,6 +766,15 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--full-steps", type=_positive, default=FULL_STEPS)
     check.add_argument("--simple-steps", type=_positive, default=SIMPLE_STEPS)
     check.add_argument("--samples", type=_positive, default=SAMPLES)
+    copy = commands.add_parser("export", help="write the Quint of a spec to a file in the project")
+    copy.add_argument("--check", action="store_true", help="only compare; writes nothing")
+    copy.add_argument("spec", type=Path)
+    copy.add_argument("copy", type=Path)
+    again = commands.add_parser(
+        "replay", help="run a project's replay with the pinned Quint; downloads nothing",
+        usage="quint-spec replay -- command [argument ...]",
+    )
+    again.add_argument("arguments", nargs="+", metavar="command")
     return parser
 
 
@@ -656,7 +799,17 @@ def main(argv: list[str] | None = None) -> int:
             document = check_spec(args.spec, limits)
             _show(document)
             return EXIT_CODES[document["result"]]
-        if args.command == "extract":
+        if args.command == "replay":
+            document = replay(args.arguments)
+            _show(document)
+            return REPLAY_EXIT_CODES[document["result"]]
+        if args.command == "export" and args.check:
+            current = copy_is_current(args.spec, args.copy)
+            _show({"result": "same" if current else "different", "copy": str(args.copy)})
+            return 0 if current else 1
+        if args.command == "export":
+            export(args.spec, args.copy)
+        elif args.command == "extract":
             sys.stdout.write(_read_spec(args.spec).text)
         elif args.command == "install":
             _show(install())
