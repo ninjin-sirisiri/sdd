@@ -12,7 +12,13 @@ from gitutil import git
 from sddlib import html_auto_state, html_finish, html_worker
 from sddlib.html_docs import expected_headings, main as html_docs
 from sddlib.html_finish import checked_css, css_problems, split_page
-from sddlib.html_policy import canonical_receipt_path, parse_html, validate_html
+from sddlib.html_policy import (
+    canonical_receipt_path,
+    parse_digest_metadata,
+    parse_html,
+    resolve_target,
+    validate_html,
+)
 from test_html_worker import (  # noqa: F401 - fixtures
     OLD_PAGE, PAGE, PROBLEM, SOURCE, SPEC, fake, repo, scratch, target,
 )
@@ -824,6 +830,60 @@ def test_finish_repairs_the_automatic_part_once(manual, run, name):
     for changed in (True, False):
         assert run("finish", SPEC)[1]["changed"] is changed
         assert (manual / PAGE).read_text(encoding="utf-8") == page
+
+
+LINES_CSS = ":root {\n  --a: 1;\n}\n\nbody {\n  font-family: Marker, serif;\n}\n"
+
+
+def part_lines(page):
+    lines = page.splitlines(keepends=True)
+    first = next(i for i, line in enumerate(lines) if "sdd:auto-start" in line and "<!--" in line)
+    last = next(i for i, line in enumerate(lines) if line.startswith("<!-- sdd:auto-end"))
+    return lines, first, last + 1
+
+
+def test_finish_restores_a_page_whatever_lines_of_the_automatic_part_are_lost(manual, run):
+    write_css(manual, LINES_CSS)
+    page = finished(manual, run)
+    lines, first, last = part_lines(page)
+    assert last - first > 15
+
+    for start in range(first, last):
+        for stop in range(start + 1, last + 1):
+            (manual / PAGE).write_text("".join(lines[:start] + lines[stop:]), encoding="utf-8")
+            result = html_finish.finish(resolve_target(manual, SPEC), html_finish.load_css(manual))
+            assert result.changed, (lines[start:stop], result.problems)
+            assert (manual / PAGE).read_text(encoding="utf-8") == page, lines[start:stop]
+
+
+def test_restyle_restores_the_page_while_its_digest_is_left(repo, fake, run):
+    write_css(repo, LINES_CSS)
+    page = create(repo)
+    lines, first, last = part_lines(page)
+    digest = parse_digest_metadata(page.encode()).digest
+    repaired = 0
+
+    for start in range(first, last):
+        for stop in range(start + 1, last + 1):
+            damaged = "".join(lines[:start] + lines[stop:])
+            (repo / PAGE).write_text(damaged, encoding="utf-8")
+            if parse_digest_metadata(damaged.encode()).digest != digest:
+                continue
+            assert html_finish.restyle(resolve_target(repo, SPEC), html_finish.load_css(repo))
+            assert (repo / PAGE).read_text(encoding="utf-8") == page, lines[start:stop]
+            repaired += 1
+    assert repaired > 50
+
+
+@pytest.mark.parametrize("name", ["head", "no-head-end"])
+def test_text_that_is_not_from_sdd_is_not_taken_for_a_leftover(repo, fake, run, name):
+    page = create(repo)
+    if name == "head":
+        page = page.replace("<!-- sdd:auto-start", "Author text\n<!-- sdd:auto-start", 1)
+    else:
+        page = page.replace("</head>\n", "<p>Author text</p>\n", 1)
+
+    assert html_finish.without_leftovers(page.encode()) == page.encode()
 
 
 @pytest.mark.parametrize("arguments", [[], [SPEC, SPEC], [PAGE], ["README.md"]])

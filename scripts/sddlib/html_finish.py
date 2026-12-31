@@ -311,6 +311,87 @@ def split_page(page: bytes) -> Page:
     return Page("".join(rest), position)
 
 
+_NOTE_LINES = frozenset(
+    line.strip() for line in f"{START_NOTE}\n{END_NOTE}".splitlines() if line.strip()
+)
+_OPEN_NOTE = re.compile(r"<!--\s*sdd:auto-(?:start|end)\b(?:(?!-->).)*?(?=</head\b)", re.DOTALL)
+_IN_HEAD = frozenset({"head", "meta", "link", "title", "style", "script", "base", "noscript", "template"})
+
+
+class _LeftoverParser(_HeadParser):
+    """Also finds what a partly deleted automatic part left as loose text."""
+
+    def __init__(self, text: str) -> None:
+        self.loose: list[tuple[int, int, bool]] = []
+        self._title = False
+        self._foreign = False
+        super().__init__(text)
+
+    def _loose(self, start: int, stop: int, *, ours: bool) -> None:
+        text = self.text[start:stop]
+        if self._in_head and not self._foreign and text.strip():
+            start += len(text) - len(text.lstrip())  # the line end before it stays
+            self.loose.append((start, stop, ours))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        super().handle_starttag(tag, attrs)
+        self._title = tag in {"title", "script", "noscript", "template"}
+        # A browser ends the head here, so what follows is the author's text.
+        self._foreign = self._foreign or (self._in_head and tag not in _IN_HEAD)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "style" and self._style is None:
+            start = self._at()
+            if self.loose and not self.text[self.loose[-1][1]:start].strip():
+                self.loose[-1] = (*self.loose[-1][:2], True)  # CSS that lost its <style>
+            self._loose(start, self.text.index(">", start) + 1, ours=True)
+        self._title = False
+        super().handle_endtag(tag)
+
+    def handle_data(self, data: str) -> None:
+        if self._style is None and not self._title:
+            start = self._at()
+            stop = self.text.find("<", start + 1)
+            stop = len(self.text) if stop < 0 else stop
+            lines = {line.strip() for line in self.text[start:stop].splitlines()} - {""}
+            self._loose(start, stop, ours=lines <= _NOTE_LINES)
+
+
+def without_leftovers(page: bytes) -> bytes:
+    """The page without the pieces of a partly deleted automatic part.
+
+    ``split_page`` takes out whole elements and notes.  When only some lines of
+    the part were deleted, the rest is loose text in ``head``, or a ``style`` or
+    a note that never ends.  Text that is not certainly from sdd is kept.
+    """
+
+    try:
+        text = page.decode("utf-8")
+    except UnicodeDecodeError:
+        return page
+    for note in reversed(list(_OPEN_NOTE.finditer(text))):  # it lost its -->
+        text = text[: note.start()] + text[note.end() :]
+    parser = _LeftoverParser(text)
+    if parser.end is None and parser._style is not None:  # it lost its </style>
+        start = parser._style
+        ends = [at for mark in ("<!-- sdd:auto-end", "</head") if (at := text.find(mark, start)) >= 0]
+        if not ends:
+            return page
+        text = text[:start] + text[min(ends):]
+        parser = _LeftoverParser(text)
+    if parser.end is None:
+        return page
+    first = min((start for start, _stop in parser.spans), default=0)
+    last = max((stop for _start, stop in parser.spans), default=0)
+    pieces: list[str] = []
+    done = 0
+    for start, stop, ours in parser.loose:
+        if start >= done and (ours or first < start < last):
+            pieces.append(text[done:start])
+            done = stop
+    return "".join((*pieces, text[done:])).encode("utf-8")
+
+
 def only_automatic_changed(before: bytes | None, after: bytes | None) -> bool:
     """Whether two versions of a page differ in nothing an author wrote.
 
@@ -382,7 +463,7 @@ def restyle(target: Target, css: str) -> bool:
     metadata = parse_digest_metadata(page)
     if not metadata.is_valid or metadata.digest is None:
         raise PageError(f"its source digest metadata is {metadata.status.value}")
-    styled = split_page(page).with_part(metadata.digest, css)
+    styled = split_page(without_leftovers(page)).with_part(metadata.digest, css)
     if styled == page:
         return False
 
@@ -693,7 +774,7 @@ def finish(target: Target, css: str) -> Finished:
 
     source = read(target.source_path, target.source_relative)
     page = read(target.companion_path, target.companion_relative)
-    finished = finished_page(target, source, page, css)
+    finished = finished_page(target, source, without_leftovers(page), css)
     result = validate_html(
         target.repository_root,
         target.source_relative,
