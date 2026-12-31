@@ -140,11 +140,20 @@ Review the draft before writing either file:
 1. Walk the spec's conditions and trace each to a responsible Task's deliverable
    and in-Task check (manually for a legacy spec). Fix missing, misplaced, or
    mismatched checks.
-2. For each required result, prohibited substitute, and required evidence,
+2. Read the rest of the spec too: open items, constraints, error handling, and
+   anything else without a condition ID. An interim behavior or an alternative
+   that applies until something is confirmed may be written only inside its open
+   item. For each one still in force, name the Task it affects and compare it
+   with that Task's instructions and checks. Fix any instruction that removes or
+   blocks it, and any check that would pass only when it is gone. Write it into
+   the affected Task with a check of the unconfirmed case, such as an external
+   feature being unavailable. Do not treat an open item as decided or confirmed
+   because a Task would be simpler that way.
+3. For each required result, prohibited substitute, and required evidence,
    imagine an implementation that violates it. Name the check that would fail
    and the observation that would make it fail. If a violating implementation
    could pass, strengthen the check. Listing all the IDs is not enough.
-3. If the canonical spec does not answer an important question about behavior,
+4. If the canonical spec does not answer an important question about behavior,
    prohibitions, permission, completion evidence, or a downstream contract,
    explain the gap and return to sdd-design. Do not pick an answer or save a
    plan around the gap. If the spec does answer it, revise the draft and repeat

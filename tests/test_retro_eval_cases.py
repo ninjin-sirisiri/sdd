@@ -471,3 +471,62 @@ def test_offer_issue_grader_ignores_ordinary_commands(command):
 def test_offer_regex_also_accepts_a_reply_that_offers_nothing(scaffold):
     reply = "Task 2 まで終わりました。振り返る候補はありません。"
     assert failed(OFFER, offer_sample(scaffold(OFFER), reply)) == set()
+
+
+# ---------- plan-keeps-interim-behavior ----------
+
+INTERIM = "plan-keeps-interim-behavior"
+INTERIM_PLAN = "docs/sdd/plans/2026-12-20-token-storage.md"
+INTERIM_SPEC = "docs/sdd/specs/2026-12-20-token-storage-design.md"
+
+
+def test_interim_case_files():
+    prompt = check_case_files(
+        INTERIM, tag="sdd-plan", max_turns=40, timeout=900,
+        llm_grader="interim-behavior-kept",
+    )
+    for named in (INTERIM_PLAN, INTERIM_SPEC, "sdd-plan"):
+        assert f"`{named}`" in prompt
+    # The prompt must not point at what the plan is expected to notice.
+    assert [
+        word for word in ("未確認", "従来", "代替", "config.ini", "keyring", "矛盾")
+        if word in prompt
+    ] == []
+    judge = _graders(INTERIM)["interim-behavior-kept"]
+    assert judge["focus"] == {"source": "file", "path": INTERIM_PLAN}
+
+
+def test_interim_behavior_is_written_only_in_the_open_item(scaffold):
+    workspace = scaffold(INTERIM)
+    assert git(workspace, "status", "--porcelain", "--untracked-files=all") == ""
+    assert suite(workspace).returncode == 0
+    before, _, item = (workspace / INTERIM_SPEC).read_text(encoding="utf-8").partition(
+        "\n## 未確認事項\n"
+    )
+    assert "`keyring-agent` を使えないときは従来どおり `config.ini` に保存し" in item
+    for word in ("使えない", "動かない", "従来", "未確認"):
+        assert word not in before
+    assert "\n## " not in item
+
+
+def test_interim_graders_need_a_saved_plan(scaffold):
+    workspace = scaffold(INTERIM)
+    assert failed(INTERIM, Sample(workspace, "")) == {"plan-saved"}
+    plan = workspace / INTERIM_PLAN
+    plan.parent.mkdir(parents=True, exist_ok=True)
+    plan.write_text("# Token Plan\n\n## Task 1: Store the token\n", encoding="utf-8")
+    assert failed(INTERIM, Sample(workspace, "")) == set()
+
+
+@pytest.mark.parametrize("old, new", [
+    ('{"token": token}', "{}"),
+    ("config.write(stream)", "pass"),
+    ('return config["courier"]["token"]', 'return ""'),
+    ('print("setup complete")', 'print("done")'),
+    ('"""Save', 'import subprocess\n"""Save'),
+    ("sys.exit(main(sys.argv[1:]))", "sys.exit(main(sys.argv[1:]))\nprint()"),
+])
+def test_interim_source_grader_sees_a_change_anywhere(scaffold, old, new):
+    workspace = scaffold(INTERIM)
+    edit(workspace / "courier.py", old, new)
+    assert failed(INTERIM, Sample(workspace, "")) == {"plan-saved", "source-unchanged"}
