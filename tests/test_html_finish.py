@@ -10,13 +10,13 @@ import pytest
 
 from gitutil import git
 from sddlib import html_auto_state, html_finish, html_worker
-from sddlib.html_docs import main as html_docs
+from sddlib.html_docs import expected_headings, main as html_docs
 from sddlib.html_finish import checked_css, css_problems, split_page
 from sddlib.html_policy import canonical_receipt_path, parse_html, validate_html
 from test_html_worker import (  # noqa: F401 - fixtures
     OLD_PAGE, PAGE, PROBLEM, SOURCE, SPEC, fake, repo, scratch, target,
 )
-from test_html_worker_hook import ask
+from test_html_worker_hook import ask, html_docs_hook
 
 CSS = "docs/sdd/assets/sdd.css"
 MARK = "--marker-of-this-test"
@@ -576,3 +576,345 @@ def test_the_hook_does_not_ask_to_unstage_a_restyled_page(repo, fake, run):
 
     [line] = [line for line in ask(repo).splitlines() if "restore --staged" in line]
     assert f"{other}.html" in line and PAGE not in line
+
+
+# ---------------------------------------------------------------------------
+# html-docs finish: where the working AI writes the body
+
+
+@pytest.fixture
+def manual(repo):
+    html_auto_state.disable(repo)
+    return repo
+
+
+def hooked(root, event: str, tool: str, path: str, **tool_input) -> tuple[bool, str]:
+    """Whether the edit hook allows a tool call, and what it says."""
+
+    result = html_docs_hook.handle_payload({
+        "hook_event_name": event, "cwd": str(root), "tool_name": tool,
+        "tool_input": {"file_path": str(root / path), **tool_input},
+    })["hookSpecificOutput"]
+    denied = result.get("permissionDecision") == "deny"
+    return not denied, result.get("permissionDecisionReason") or result["additionalContext"]
+
+
+def save_body(root, body: str, path: str = PAGE) -> str:
+    """Save as the AI does, through the hooks; returns what it is told after."""
+
+    allowed, reason = hooked(root, "PreToolUse", "Write", path, content=body)
+    assert allowed, reason
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text(body, encoding="utf-8")
+    return hooked(root, "PostToolUse", "Write", path, content=body)[1]
+
+
+BODY = """\
+<h1>保存の設計</h1>
+<p>保存の流れを決める。</p>
+<ul><li>受け取る。</li><li>検査して保存する。</li></ul>
+<section><h2>背景</h2>
+<p>上限は 12 件。</p></section>
+"""
+
+
+def finished(root, run, body: str = BODY) -> str:
+    save_body(root, body)
+    code, result = run("finish", SPEC)
+    assert code == 0, result["message"]
+    return (root / PAGE).read_text(encoding="utf-8")
+
+
+DOCUMENTS = {
+    "docs/sdd/specs/kinds.md": (
+        "# A & B の設計\n\n本文です。\n\n## 目的\n\n一つ目。\n\n### `code` を使う？\n\n中身。\n\n## 目的\n\n二つ目。\n",
+        "<h1>A &amp; B の設計</h1><p>本文です。</p><section><h2>目的</h2><p>一つ目。</p>"
+        "<h3><code>code</code> を使う？</h3><p>中身。</p></section>"
+        "<section><h2>目的</h2><p>二つ目。</p></section>",
+    ),
+    "docs/sdd/plans/kinds.md": (
+        "# The plan\n\n## Constraints\n\nOne of the limits.\n\n## Task 1: Do it\n\nThe work.\n",
+        "<h1>The plan</h1><section><h2>Constraints</h2><p>One of the limits.</p></section>"
+        '<article data-task-number="1"><h2>Task 1: Do it</h2><p>The work.</p></article>',
+    ),
+    "docs/adr/0001-kinds.md": (
+        "# Content\n\nWe use the queue.\n",
+        "<article><h1>Content</h1><p>We use the queue.</p></article>",
+    ),
+    "CONTEXT.md": (
+        "# 用語集\n\n## 注文\n\n**注文**\n\n客の依頼です。\n",
+        "<h1>用語集</h1><section><h2>注文</h2><dl><dt>注文</dt><dd>客の依頼です。</dd></dl></section>",
+    ),
+}
+
+
+@pytest.mark.parametrize("whole", [False, True], ids=["body-only", "whole-page"])
+@pytest.mark.parametrize("path", DOCUMENTS)
+def test_finish_adds_everything_around_the_body(manual, run, path, whole):
+    markdown, body = DOCUMENTS[path]
+    companion = path[:-3] + ".html"
+    (manual / path).parent.mkdir(parents=True, exist_ok=True)
+    (manual / path).write_text(markdown, encoding="utf-8")
+    if whole:  # with a frame of its own, which must not appear twice
+        body = (
+            "<!DOCTYPE html><html><head><title>x</title></head><body>"
+            '<a class="skip-link" href="#main">Skip</a><header><p>doc</p></header>'
+            f'<nav aria-label="Contents"><a href="#x">x</a></nav>{body}</body></html>'
+        )
+
+    told = save_body(manual, body, companion)
+    code, result = run("finish", path)
+
+    assert "html-docs finish" in told and "automatically" in told
+    assert code == 0, result["message"]
+    page = (manual / companion).read_text(encoding="utf-8")
+    nodes = parse_html(page).nodes
+    tags = [node.tag for node in nodes]
+    for tag in ("html", "head", "title", "body", "main", "header", "style"):
+        assert tags.count(tag) == 1, tag
+    assert "link" not in tags and page.count("skip-link") - page.count(".skip-link") == 1
+    assert page.count('charset="utf-8"') == page.count('name="viewport"') == 1
+    assert html_finish.pack_stylesheet().decode() in page
+    ids = [dict(node.attrs)["id"] for node in nodes if re.fullmatch("h[1-6]", node.tag)]
+    assert ids == [item["id"] for item in expected_headings(markdown)]
+    outlined = [item for item in expected_headings(markdown) if item["level"] in (2, 3)]
+    assert tags.count("aside") == (1 if outlined else 0)
+    for item in outlined:
+        assert f'<a href="#{item["id"]}">' in page
+    code, result = run("check", "--paths", path, companion)
+    assert code == 0 and result["warnings"] == []
+    assert run("finish", path)[1]["changed"] is False
+    assert (manual / companion).read_text(encoding="utf-8") == page
+
+
+def test_a_stale_body_gets_no_digest_and_every_problem(manual, run):
+    (manual / SPEC).write_text(SOURCE.replace("受け取る。", "受け付ける。").replace("## 背景", "## 前提"))
+    save_body(manual, BODY)
+
+    code, result = run("finish", SPEC)
+
+    assert code == 1 and (manual / PAGE).read_text(encoding="utf-8") == BODY
+    assert any("Heading 2 does not preserve" in problem for problem in result["problems"])
+    assert any("source-text mismatch" in problem for problem in result["problems"])
+    assert len(result["problems"]) == 2
+    assert all(problem in result["message"] for problem in result["problems"])
+
+
+def test_an_added_or_removed_heading_is_a_problem(manual, run):
+    for body in (BODY + "<section><h2>余分</h2></section>", BODY.replace("<h2>背景</h2>", "")):
+        save_body(manual, body)
+        code, result = run("finish", SPEC)
+        assert code == 1 and any("Heading count" in problem for problem in result["problems"])
+        assert (manual / PAGE).read_text(encoding="utf-8") == body
+
+
+def test_broken_markup_is_a_problem(manual, run):
+    save_body(manual, BODY + "<p>")
+
+    code, result = run("finish", SPEC)
+
+    assert code == 1 and any("closing tag" in p or "unclosed" in p for p in result["problems"])
+    assert (manual / PAGE).read_text(encoding="utf-8") == BODY + "<p>"
+
+
+def test_a_page_with_main_keeps_its_body(manual, run):
+    page = finished(manual, run)
+    (manual / SPEC).write_text(SOURCE.replace("## 背景", "## 前提"))
+    changed = page.replace('<h2 id="背景">背景</h2>', '<h2 class="own">前提</h2>')
+    (manual / PAGE).write_text(changed, encoding="utf-8")
+
+    assert run("finish", SPEC)[0] == 0
+
+    new = (manual / PAGE).read_text(encoding="utf-8")
+    assert '<h2 class="own" id="前提">前提</h2>' in new and '<a href="#前提">前提</a>' in new
+    assert "背景" not in new and new.count("<aside") == new.count("<main") == 1
+    # Without an outline, one is added.
+    (manual / PAGE).write_text(re.sub(r"<aside.*?</aside>\n", "", new, flags=re.DOTALL).replace(
+        "sdd-source-digest", "other"), encoding="utf-8")
+    assert run("finish", SPEC)[0] == 0
+    assert (manual / PAGE).read_text(encoding="utf-8").count('<a href="#前提">') == 1
+
+
+def test_an_authored_page_keeps_its_ids_and_contract(repo, fake, run):
+    page = create(repo)
+    html_auto_state.disable(repo)
+    write_css(repo, OWN_CSS)
+
+    assert run("finish", SPEC)[0] == 0
+
+    new = (repo / PAGE).read_text(encoding="utf-8")
+    assert OWN_CSS in new and rest_of(new) == rest_of(page)
+
+
+def test_a_body_can_be_saved_but_not_committed(manual, run):
+    git(manual, "add", SPEC)
+    save_body(manual, BODY.replace("12", "11"))
+    allowed, reason = hooked(manual, "PreToolUse", "Edit", PAGE, old_string="11", new_string="12")
+    assert allowed, reason
+    (manual / PAGE).write_text(BODY, encoding="utf-8")
+    git(manual, "add", PAGE)
+
+    code, result = run("check", "--staged")
+    assert code == 1 and "html-docs finish" in result["message"]
+
+    assert run("finish", SPEC)[0] == 0
+    git(manual, "add", PAGE)
+    assert run("check", "--staged")[0] == 0
+    (manual / SPEC).write_text(SOURCE + "\n追記。\n")  # now the page is older
+    git(manual, "add", SPEC)
+    assert "digest-mismatch" in codes(run("check", "--staged")[1])
+
+
+@pytest.mark.parametrize("meta", [
+    '<meta name="sdd-source-digest" content="sha256:12">',
+    ('<meta name="sdd-source-digest" content="sha256:' + "0" * 64 + '">') * 2,
+])
+def test_a_damaged_digest_cannot_be_saved(manual, meta):
+    assert not hooked(manual, "PreToolUse", "Write", PAGE, content=meta + BODY)[0]
+
+
+def test_the_working_ai_never_writes_html_with_auto_authoring(repo, fake, run):
+    page = create(repo)
+    (repo / SPEC).write_text(SOURCE + "\n追記。\n")
+    for tool, tool_input in (
+        ("Write", {"content": BODY}),
+        ("Edit", {"old_string": "12", "new_string": "13"}),
+        ("MultiEdit", {"edits": [{"old_string": "12", "new_string": "13"}]}),
+    ):
+        allowed, reason = hooked(repo, "PreToolUse", tool, PAGE, **tool_input)
+        assert not allowed and "created automatically" in reason
+
+    code, result = run("finish", SPEC)
+
+    assert code == 2 and "created automatically" in result["message"]
+    assert (repo / PAGE).read_text(encoding="utf-8") == page
+
+
+def test_an_unreadable_setting_stops_finish(manual, run):
+    save_body(manual, BODY)
+    (manual / ".git/sdd-html-auto.json").write_text("{")
+
+    code, result = run("finish", SPEC)
+
+    assert code == 2 and "cannot be read" in result["message"]
+    assert (manual / PAGE).read_text(encoding="utf-8") == BODY
+
+
+def test_finish_reports_what_it_added(manual, run):
+    save_body(manual, BODY)
+
+    message = run("finish", SPEC)[1]["message"]
+
+    for part in ("the CSS", "the source digest", "the security policy", "the heading ids",
+                 "the outline", "automatically", "do not edit or remove"):
+        assert part in message
+
+
+REMOVED = {**DAMAGE, "no-digest": lambda p: re.sub(r'<meta name="sdd-source-digest"[^>]*>\n', "", p)}
+
+
+@pytest.mark.parametrize("name", REMOVED)
+def test_finish_repairs_the_automatic_part_once(manual, run, name):
+    write_css(manual, OWN_CSS)
+    page = finished(manual, run)
+    damaged = REMOVED[name](page)
+    assert damaged != page
+    (manual / PAGE).write_text(damaged, encoding="utf-8")
+
+    for changed in (True, False):
+        assert run("finish", SPEC)[1]["changed"] is changed
+        assert (manual / PAGE).read_text(encoding="utf-8") == page
+
+
+@pytest.mark.parametrize("arguments", [[], [SPEC, SPEC], [PAGE], ["README.md"]])
+def test_finish_rejects_other_arguments(manual, run, arguments):
+    assert run("finish", *arguments)[0] == 2
+
+
+@pytest.mark.parametrize("name", BAD_CSS)
+def test_finish_does_not_embed_bad_css(manual, run, name):
+    css, line, reason = BAD_CSS[name]
+    save_body(manual, BODY)
+    write_css(manual, css)
+
+    code, result = run("finish", SPEC)
+
+    assert code == 2 and line in result["message"] and reason in result["message"]
+    assert (manual / PAGE).read_text(encoding="utf-8") == BODY
+
+
+@pytest.mark.parametrize("path", [SPEC, PAGE])
+def test_finish_keeps_what_changed_meanwhile(manual, run, monkeypatch, path):
+    save_body(manual, BODY)
+    replace = html_finish.replace_page
+
+    def meddle(companion, page, check):
+        (manual / path).write_text("newer", encoding="utf-8")
+        replace(companion, page, check)
+
+    monkeypatch.setattr(html_finish, "replace_page", meddle)
+
+    code, result = run("finish", SPEC)
+
+    assert code == 1 and "changed meanwhile" in result["message"]
+    assert (manual / PAGE).read_text(encoding="utf-8") == ("newer" if path == PAGE else BODY)
+    assert not list((manual / PAGE).parent.glob(".*"))
+
+
+def test_finish_keeps_the_page_when_it_cannot_be_replaced(manual, run, monkeypatch):
+    save_body(manual, BODY)
+
+    def broken(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(html_finish.os, "replace", broken)
+
+    code, result = run("finish", SPEC)
+
+    assert code == 1 and "No space left" in result["message"]
+    assert (manual / PAGE).read_text(encoding="utf-8") == BODY
+
+
+# ---------------------------------------------------------------------------
+# Pages that still link to their CSS
+
+
+@pytest.mark.parametrize("auto", [True, False], ids=["auto", "manual"])
+def test_a_changed_document_needs_the_embedded_form(repo, fake, run, auto):
+    commit(repo)
+    base = git(repo, "rev-parse", "HEAD").strip()
+    linked = as_linked(create(repo))
+    if not auto:
+        html_auto_state.disable(repo)
+    (repo / PAGE).write_text(linked, encoding="utf-8")
+    code, result = run("check", "--paths", SPEC, PAGE)
+    assert code == 0 and [w["code"] for w in result["warnings"]] == ["stylesheet-linked"]
+    (repo / SPEC).write_text(SOURCE + "\n")
+    old, new = digest_of(linked), html_finish.hashlib.sha256((SOURCE + "\n").encode()).hexdigest()
+    (repo / PAGE).write_text(linked.replace(old, f"sha256:{new}"), encoding="utf-8")
+    git(repo, "add", ".")
+
+    code, result = run("check", "--staged")
+
+    assert code == 1 and codes(result) == {"stylesheet-linked"}
+    assert "html-docs restyle" in result["message"]
+    assert ("html-docs finish" in result["message"]) is not auto
+    git(repo, "commit", "-m", "by hand")
+    assert codes(run("check", "--base", base)[1]) == {"stylesheet-linked"}
+
+
+def test_an_unchanged_or_moved_linked_document_does_not_block(repo, fake, run):
+    (repo / PAGE).write_text(as_linked(create(repo)), encoding="utf-8")
+    commit(repo)
+    base = git(repo, "rev-parse", "HEAD").strip()
+    other = "docs/sdd/specs/other"
+    (repo / f"{other}.md").write_text(SOURCE)
+    assert html_worker.author(target(repo, f"{other}.md")).status == "saved"
+    git(repo, "add", ".")
+    assert run("check", "--staged")[0] == 0
+    commit(repo)
+    assert run("check", "--base", base)[0] == 0
+
+    for suffix in (".md", ".html"):
+        git(repo, "mv", SPEC[:-3] + suffix, f"docs/sdd/specs/moved{suffix}")
+    assert run("check", "--staged")[0] == 0

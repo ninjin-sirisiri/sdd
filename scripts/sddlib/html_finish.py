@@ -14,13 +14,33 @@ import base64
 from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
+import html
 from html.parser import HTMLParser
 import os
 from pathlib import Path
 import re
+import shlex
 import uuid
 
-from sddlib.html_policy import SHARED_CSS, Target, parse_digest_metadata
+from sddlib.html_policy import (
+    SHARED_CSS,
+    STRICT_CONTRACT,
+    HTMLNode,
+    Target,
+    _ancestor,
+    _attr,
+    _AuthoredHTMLParser,
+    _class_names,
+    _descendants,
+    _language_from_source,
+    _node_text,
+    _OUTLINE_EXCLUDED_TAGS,
+    _OUTLINE_TAGS,
+    _outline_name,
+    parse_digest_metadata,
+    parse_html,
+    validate_html,
+)
 from sddlib.pack import pack_root
 
 
@@ -375,3 +395,329 @@ def restyle(target: Target, css: str) -> bool:
     except OSError as exc:
         raise PageError(f"the HTML cannot be saved: {exc.strerror or type(exc).__name__}") from exc
     return True
+
+
+# ---------------------------------------------------------------------------
+# Finishing
+
+
+def finish_command(source_relative: str) -> str:
+    """The command that checks a saved body and adds everything else."""
+
+    return shlex.join(
+        ["python3", str(pack_root() / "scripts" / "html-docs"), "finish", source_relative]
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Finished:
+    """``problems`` say why nothing was saved; ``added`` what sdd wrote."""
+
+    changed: bool
+    problems: tuple[str, ...] = ()
+    added: tuple[str, ...] = ()
+
+
+class _Markup(_AuthoredHTMLParser):
+    """The nodes ``validate_html`` sees, with their places in the text."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.text = text
+        self.lines = [0, *(match.end() for match in re.finditer("\n", text))]
+        self.doctypes: list[tuple[int, int]] = []
+        #: node id -> [start, end of start tag, start of end tag, end]
+        self.places: dict[int, list[int]] = {}
+        self.feed(text)
+        self.close()
+
+    def _at(self) -> int:
+        line, column = self.getpos()
+        return self.lines[line - 1] + column
+
+    def _start(self, tag: str, attrs: list[tuple[str, str | None]], push: bool) -> None:
+        super()._start(tag, attrs, push)
+        start = self._at()
+        stop = start + len(self.get_starttag_text() or "")
+        node = self.nodes[-1]
+        opened = self.stack[-1] is node
+        self.places[id(node)] = [start, stop] + ([len(self.text)] * 2 if opened else [stop, stop])
+
+    def handle_endtag(self, tag: str) -> None:
+        before = list(self.stack)
+        super().handle_endtag(tag)
+        at = self._at()
+        for node in before[len(self.stack):]:
+            own = node.tag == tag.lower()
+            stop = self.text.find(">", at) + 1 or len(self.text)
+            self.places[id(node)][2:] = [at, stop if own else at]
+
+    def handle_decl(self, decl: str) -> None:
+        super().handle_decl(decl)
+        start = self._at()
+        self.doctypes.append((start, self.text.find(">", start) + 1))
+
+
+def _is_outline(node: HTMLNode) -> bool:
+    """A table of contents: links into the page and no content of its own."""
+
+    if node.tag not in _OUTLINE_TAGS or _ancestor(node, _OUTLINE_TAGS) is not None:
+        return False
+    inside = list(_descendants(node))
+    if any(re.fullmatch("h[1-6]|p|table|pre", child.tag) for child in inside):
+        return False
+    links = [_attr(child, "href") or "" for child in inside if child.tag == "a"]
+    return all(link.startswith("#") for link in links) and bool(
+        links or not _node_text(node).strip()
+    )
+
+
+def _complete_head(markup: _Markup, language: str) -> bool:
+    def count(tag: str, name: str = "", value: str = "") -> int:
+        return sum(
+            node.tag == tag
+            and _ancestor(node, {"svg"}) is None
+            and (not name or (_attr(node, name) or "").casefold() == value)
+            for node in markup.nodes
+        )
+
+    pages = [node for node in markup.nodes if node.tag == "html"]
+    return (
+        len(pages) == 1
+        and (_attr(pages[0], "lang") or "").split("-")[0].casefold() == language
+        and count("head") == count("body") == count("title") == 1
+        and count("meta", "charset", "utf-8") == 1
+        and count("meta", "name", "viewport") == 1
+    )
+
+
+def finished_page(target: Target, source: bytes, page: bytes, css: str) -> bytes:
+    """Everything around the author's body, and the ids and outline in it.
+
+    Nothing is judged here: the result still has to pass ``validate_html``.
+    """
+
+    from sddlib.html_authored import (
+        _KINDS, _WORDS, _outline, _source_title, _start_tag, split_source, SourceScanError,
+    )
+    from sddlib.html_docs import expected_headings
+    from sddlib.html_semantic import detect_contract
+
+    digest = f"sha256:{hashlib.sha256(source).hexdigest()}"
+    try:
+        markdown = source.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PageError(f"{target.source_relative} is not UTF-8") from exc
+    try:
+        text = page.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PageError("the HTML is not UTF-8") from exc
+    if detect_contract(parse_html(text)).contract != STRICT_CONTRACT:
+        return split_page(page).with_part(digest, css)
+    try:
+        markup = _Markup(text)
+    except (ValueError, AssertionError) as exc:
+        raise PageError(f"the HTML cannot be read: {exc}") from exc
+
+    places = markup.places
+    main = next((node for node in markup.nodes if node.tag == "main"), None)
+    body = next((node for node in markup.nodes if node.tag == "body"), None)
+    edits: list[tuple[int, int, str]] = []
+
+    # Headings get the ids that the Markdown gives them.  Where the headings
+    # differ, the check says so, and nothing is saved.
+    expected = [str(item["id"]) for item in expected_headings(markdown)]
+    taken = set(expected)
+    outline: list[tuple[int, str, str]] = []
+    headings = [
+        node
+        for node in (markup.nodes if main is None else _descendants(main))
+        if re.fullmatch("h[1-6]", node.tag)
+        and _ancestor(node, _OUTLINE_EXCLUDED_TAGS | {"head"}) is None
+    ]
+    for index, node in enumerate(headings):
+        identifier = expected[index] if index < len(expected) else f"sdd-extra-heading-{index}"
+        taken.add(identifier)
+        if [value for name, value in node.attrs if name == "id"] != [identifier]:
+            start, stop = places[id(node)][:2]
+            edits.append((start, stop, _start_tag(node, id=identifier)))
+        if node.tag in {"h2", "h3"}:
+            outline.append((int(node.tag[1]), identifier, " ".join(_node_text(node).split())))
+    changing = {id(node) for node in headings}
+    taken.update(
+        value
+        for node in markup.nodes
+        if id(node) not in changing
+        for name, value in node.attrs
+        if name == "id" and value and main is not None
+    )
+
+    language = _language_from_source(markdown) or "en"
+    skip, outline_name, navigation = _WORDS["ja" if language == "ja" else "en"]
+
+    def free(name: str) -> str:
+        while name in taken:
+            name = f"sdd-{name}"
+        return name
+
+    label = free("outline-label")
+    contents = (
+        f'<aside class="document-outline" aria-labelledby="{label}">\n'
+        f'<details open>\n<summary id="{label}">{outline_name}</summary>\n'
+        f'<nav aria-label="{navigation}">\n{_outline(outline)}\n</nav>\n'
+        "</details>\n</aside>"
+    )
+
+    def drop(node: HTMLNode) -> None:
+        start, stop = places[id(node)][0], places[id(node)][3]
+        while stop < len(text) and text[stop] in " \t\r\n":
+            stop += 1
+        edits.append((start, stop, ""))
+
+    outlines = [node for node in markup.nodes if _is_outline(node)]
+    if main is None:
+        for node in outlines:
+            drop(node)
+        for node in markup.nodes:
+            top = node.parent is None or node.parent.tag in {"#document", "html", "body"}
+            if top and (
+                (node.tag == "a" and "skip-link" in _class_names(node))
+                or (
+                    node.tag == "header"
+                    and not any(re.fullmatch("h[1-6]", x.tag) for x in _descendants(node))
+                )
+            ):
+                drop(node)
+    else:
+        wanted = {f"#{identifier}" for _level, identifier, _text in outline}
+        fragments = {f"#{value}" for value in taken}
+        document = parse_html(text)
+        kept = False
+        for node in outlines:
+            links = {_attr(x, "href") for x in _descendants(node) if x.tag == "a"}
+            folds = _ancestor(node, {"details"}) or any(
+                x.tag == "details" for x in _descendants(node)
+            )
+            if kept:
+                continue
+            kept = True
+            if wanted and wanted <= links <= fragments and folds and _outline_name(node, document):
+                continue
+            if wanted:
+                edits.append((places[id(node)][0], places[id(node)][3], contents))
+            else:
+                drop(node)
+        if wanted and not kept:
+            start, stop = places[id(main)][0], places[id(main)][3]
+            edits.append((start, start, f'<div class="document-layout">\n{contents}\n'))
+            edits.append((stop, stop, "\n</div>"))
+
+    def edited(start: int, stop: int) -> str:
+        parts, done = [], start
+        for first, last, new in sorted(edits, key=lambda edit: edit[:2]):
+            if first < done or last > stop:
+                continue
+            parts.extend((text[done:first], new))
+            done = last
+        return "".join((*parts, text[done:stop]))
+
+    metadata = parse_digest_metadata(page)
+    if main is not None and metadata.digest == digest and _complete_head(markup, language):
+        return split_page(edited(0, len(text)).encode("utf-8")).with_part(digest, css)
+
+    if body is None:  # a fragment, perhaps with some of the frame around it
+        edits.extend((*span, "") for span in markup.doctypes)
+        for node in markup.nodes:
+            start, inner, close, stop = places[id(node)]
+            if node.tag == "head":
+                edits.append((start, stop, ""))
+            elif node.tag == "html":
+                edits.extend(((start, inner, ""), (close, stop, "")))
+        inside = edited(0, len(text)).strip()
+    else:
+        inside = edited(places[id(body)][1], places[id(body)][2]).strip("\r\n")
+    if main is not None:
+        opening = "<body>" if body is None else text[slice(*places[id(body)][:2])]
+        framed = f"{opening}\n{inside}\n</body>"
+    else:
+        kind, japanese, english = _KINDS[target.kind]
+        if target.kind == "spec" and target.source_relative.endswith("-roadmap.md"):
+            japanese, english = "設計ロードマップ", "Roadmap"
+        # An id the author wrote stays; the frame's own must differ from it.
+        taken.update(parse_html(inside).fragments)
+        content = free("content")
+        framed = f'<main id="{content}" tabindex="-1">\n{inside}\n</main>'
+        if outline:
+            framed = f'<div class="document-layout">\n{contents}\n{framed}\n</div>'
+        framed = (
+            f'<body data-document-kind="{kind}">\n'
+            f'<a class="skip-link" href="#{content}">{skip}</a>\n'
+            f'<header class="document-header" data-document-kind="{kind}">\n'
+            f'<p class="document-kind">{japanese if language == "ja" else english}</p>\n'
+            f"</header>\n{framed}\n</body>"
+        )
+
+    fallback = target.source_path.stem
+    try:
+        title = _source_title(split_source(source), fallback)
+    except SourceScanError:
+        title = fallback
+    return f"""\
+<!DOCTYPE html>
+<html lang="{language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)}</title>
+{automatic_part(digest, css)}
+</head>
+{framed}
+</html>
+""".encode("utf-8")
+
+
+def finish(target: Target, css: str) -> Finished:
+    """Check the saved body against the current Markdown, then add the rest.
+
+    The digest says that the page holds this Markdown, so it is given only to a
+    page that passes the check.  Otherwise the file keeps its exact bytes.
+    """
+
+    def read(path: Path, name: str) -> bytes:
+        try:
+            return path.read_bytes()
+        except OSError as exc:
+            raise PageError(
+                f"{name} cannot be read: {exc.strerror or type(exc).__name__}"
+            ) from exc
+
+    source = read(target.source_path, target.source_relative)
+    page = read(target.companion_path, target.companion_relative)
+    finished = finished_page(target, source, page, css)
+    result = validate_html(
+        target.repository_root,
+        target.source_relative,
+        target.companion_relative,
+        file_contents={target.source_relative: source, target.companion_relative: finished},
+    )
+    violations: list[dict[str, str]] = result["violations"]  # type: ignore[assignment]
+    if violations:
+        return Finished(False, tuple(dict.fromkeys(item["message"] for item in violations)))
+    added = ("the CSS", "the source digest", "the security policy")
+    if result["contract"] == STRICT_CONTRACT:
+        added += ("the heading ids", "the outline")
+    if finished == page:
+        return Finished(False, added=added)
+
+    def check() -> None:
+        if read(target.source_path, target.source_relative) != source:
+            raise PageError(f"{target.source_relative} changed meanwhile; run the command again")
+        if read(target.companion_path, target.companion_relative) != page:
+            raise PageError("the HTML changed meanwhile; run the command again")
+
+    try:
+        place_stylesheet(target.repository_root)
+        replace_page(target.companion_path, finished, check)
+    except OSError as exc:
+        raise PageError(f"the HTML cannot be saved: {exc.strerror or type(exc).__name__}") from exc
+    return Finished(True, added=added)

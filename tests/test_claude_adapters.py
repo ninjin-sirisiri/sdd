@@ -142,10 +142,12 @@ def test_html_guard_allows_first_companion_write_without_approving_it(repo: Path
     assert "Bootstrap authoring allowed" in context(result)
 
 
-def test_html_guard_denies_edit_of_companion_without_digest(repo: Path) -> None:
-    path = write(repo, SPEC.replace(".md", ".html"), "<html></html>")
+def test_html_guard_allows_edit_of_companion_without_digest(repo: Path) -> None:
+    write(repo, COMPANION, "<p>One</p>")
 
-    assert "no source digest" in denial(html(repo, "PreToolUse", "Edit", path))
+    result = save(repo, "Edit", {"old_string": "One", "new_string": "Two"})
+
+    assert "no source digest" in context(result)
 
 
 def test_html_guard_denies_html_only_write(repo: Path) -> None:
@@ -227,8 +229,8 @@ def violations(repo: Path, content: str) -> list[dict[str, str]]:
     return result["violations"]  # type: ignore[return-value]
 
 
-def prepare_command(pack: Path = ROOT) -> str:
-    return shlex.join(["python3", str(pack / "scripts/html-docs"), "prepare", SPEC])
+def finish_command(pack: Path = ROOT) -> str:
+    return shlex.join(["python3", str(pack / "scripts/html-docs"), "finish", SPEC])
 
 
 def test_the_test_companion_is_valid(repo: Path) -> None:
@@ -285,9 +287,10 @@ def test_html_save_denial_reports_every_violation_and_how_to_fix(repo: Path) -> 
         assert item["message"] in reason
     assert f"sha256:{source_digest(repo)}" in reason
     assert '- h1 id="trial": Trial\n- h2 id="acceptance-criteria": Acceptance Criteria' in reason
-    assert prepare_command() in reason
+    assert finish_command() in reason
     assert "without changing the Markdown" in reason
-    assert call(repo, *shlex.split(prepare_command())).returncode == 0
+    write(repo, COMPANION, spec_html(repo, STALE))
+    assert call(repo, *shlex.split(finish_command())).returncode == 0
 
 
 def test_html_save_denial_lists_heading_ids_only_for_heading_violations(repo: Path) -> None:
@@ -333,13 +336,12 @@ def test_stale_digest_edits_pass_and_the_final_digest_save_is_checked(repo: Path
 @pytest.mark.parametrize(
     ("meta", "status"),
     (
-        ("", "missing"),
         ('<meta name="sdd-source-digest" content="sha256:123">', "malformed"),
         ('<meta name="sdd-source-digest" content="sha256:{upper}">', "uppercase"),
         ('<meta name="sdd-source-digest" content="sha256:{digest}">\n' * 2, "duplicate"),
     ),
 )
-def test_html_save_without_one_well_formed_digest_is_denied(repo: Path, meta: str, status: str) -> None:
+def test_html_save_with_a_damaged_digest_is_denied(repo: Path, meta: str, status: str) -> None:
     digest = source_digest(repo)
     current = f'<meta name="sdd-source-digest" content="sha256:{digest}">'
     content = spec_html(repo).replace(current, meta.format(digest=digest, upper=digest.upper()))
@@ -348,7 +350,7 @@ def test_html_save_without_one_well_formed_digest_is_denied(repo: Path, meta: st
 
     assert f"{status} source digest metadata" in reason
     assert f"sha256:{digest}" in reason
-    assert prepare_command() in reason
+    assert finish_command() in reason
     assert not (repo / COMPANION).exists()
 
 

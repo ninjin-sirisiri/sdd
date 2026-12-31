@@ -13,6 +13,7 @@ import sys
 import pytest
 
 from gitutil import git, init_repo
+from htmlutil import embed
 from sddlib.html_docs import _git_show, expected_headings
 from sddlib.html_host_api import policy_identity
 from sddlib.html_policy import (
@@ -74,6 +75,7 @@ def copy_fixture(repo: Path, kind: str, stem: str) -> tuple[Path, Path]:
     css = repo / "docs/sdd/assets/sdd.css"
     css.parent.mkdir(parents=True, exist_ok=True)
     css.write_text("/* test stylesheet */\n", encoding="utf-8")
+    embed(repo, companion)
     return source, companion
 
 

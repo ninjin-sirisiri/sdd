@@ -264,11 +264,12 @@ def test_new_source_and_explicit_bootstrap_allow_missing_companions(tmp_path: Pa
     }
 
 
-def test_missing_or_invalid_companion_is_denied_in_normal_mode(tmp_path: Path) -> None:
+def test_a_companion_without_a_digest_is_an_unfinished_body(tmp_path: Path) -> None:
     content = b"# Context\n"
     _write_source(tmp_path, content=content)
+    (tmp_path / "CONTEXT.html").write_text("<h1>Context</h1>", encoding="utf-8")
     missing = check_edit(tmp_path, ["CONTEXT.html"])
-    assert missing["decision"] == "deny"
+    assert missing["decision"] == "allow"
     assert "no source digest metadata" in missing["message"]
 
     (tmp_path / "CONTEXT.html").write_text(

@@ -512,10 +512,9 @@ def check_edit(
                     f"after creating {source_relative}."
                 )
             else:
-                denied = True
                 messages.append(
                     f"HTML companion {companion_relative} has no source digest "
-                    f"metadata; edit {source_relative} first or bootstrap it."
+                    "metadata, so it may be saved as an unfinished body."
                 )
         else:
             denied = True
@@ -1166,6 +1165,22 @@ def is_linked(document: HTMLDocument) -> bool:
     return any(_is_stylesheet_link(node) for node in document.nodes)
 
 
+def _linked_violation(root: Path, target: Target) -> dict[str, str]:
+    from sddlib.html_auto_state import DISABLED, load_setting
+    from sddlib.html_finish import finish_command
+
+    source = target.source_relative
+    command = restyle_command(source)
+    if load_setting(root).status == DISABLED:
+        command = f"{finish_command(source)} or {command}"
+    return _issue(
+        "stylesheet-linked",
+        f"{target.companion_relative} links to its CSS. A change to its Markdown needs "
+        f"HTML that carries the CSS. To embed it: {command}",
+        source,
+    )
+
+
 def _is_stylesheet_link(node: HTMLNode) -> bool:
     return node.tag == "link" and "stylesheet" in {
         token.casefold() for token in (_attr(node, "rel") or "").split()
@@ -1358,7 +1373,12 @@ def validate_html(
 
     metadata = parse_digest_metadata(html_bytes)
     if not metadata.is_valid:
-        violations.append(_issue("digest-metadata", f"Source digest metadata is {metadata.status.value}.", source_relative))
+        message = f"Source digest metadata is {metadata.status.value}."
+        if metadata.status is DigestStatus.MISSING:
+            from sddlib.html_finish import finish_command
+
+            message += f" To check the body and add it: {finish_command(source_relative)}"
+        violations.append(_issue("digest-metadata", message, source_relative))
     elif metadata.digest != expected_digest:
         violations.append(_issue("digest-mismatch", f"Digest does not match the exact bytes of {source_relative}.", source_relative))
 
@@ -2204,6 +2224,7 @@ def check_freshness(
     baseline_receipts: Mapping[str, bytes] | None = None,
     expected_versions: Mapping[str, str] | None = None,
     read_base: Callable[[str], bytes | None] | None = None,
+    require_embedded: bool = False,
 ) -> PolicyResult:
     """Check changed target pairs and semantic receipt binding.
 
@@ -2215,7 +2236,8 @@ def check_freshness(
     not part of the diff. ``bootstrap_paths`` explicitly permits HTML-only
     migration for the named Target Markdown documents. ``read_base`` supplies
     the committed bytes from before the change; with it, a companion may change
-    alone when only the part that sdd inserts differs.
+    alone when only the part that sdd inserts differs. ``require_embedded``
+    refuses a changed pair whose page still links to its CSS.
     """
 
     from sddlib.html_finish import only_automatic_changed
@@ -2323,6 +2345,7 @@ def check_freshness(
         key = (old.source_relative, new.source_relative)
         move_groups.setdefault(key, set()).add(old_role)
         move_targets[key] = (old, new)
+    moved_sources = {new: old for old, new in move_groups}
 
     for key, roles in move_groups.items():
         old, new = move_targets[key]
@@ -2454,6 +2477,15 @@ def check_freshness(
         expected_digests.update(validation["expected_digests"])  # type: ignore[arg-type]
         violations.extend(validation["violations"])  # type: ignore[arg-type]
         warnings.extend(validation["warnings"])  # type: ignore[arg-type]
+        moved_from = moved_sources.get(source_relative)
+        if (
+            require_embedded
+            and html_bytes is not None
+            # A document that only moved has the same Markdown as before.
+            and not (moved_from and read_base and read_base(moved_from) == source_bytes)
+            and is_linked(parse_html(html_bytes))
+        ):
+            violations.append(_linked_violation(root, target))
         if (
             validation.get("contract") == SEMANTIC_CONTRACT
             and source_bytes is not None

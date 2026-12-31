@@ -8,6 +8,7 @@ import shutil
 import subprocess
 
 from gitutil import git, init_repo
+from htmlutil import embed
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,7 @@ def make_repo(repo: Path) -> tuple[Path, Path]:
     css = repo / "docs/sdd/assets/sdd.css"
     css.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(FIXTURE / "docs/sdd/assets/sdd.css", css)
+    embed(repo, companion)
     git(repo, "add", ".")
     git(
         repo,

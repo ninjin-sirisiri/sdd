@@ -418,6 +418,7 @@ def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         read_blob=read_blob,
         companions=companions,
         baseline_receipts=baseline,
+        require_embedded=mode != "paths",
         read_base=(
             None
             if revision is None
@@ -525,7 +526,11 @@ def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     companion = target.companion_relative
     return {
         "decision": "allow",
-        "message": f"Author {companion} with the returned meta element and heading ids.",
+        "message": (
+            f"Author only the content of body in {companion}; do not copy the meta "
+            "element or the heading ids. Then run this to check it and add them, the "
+            f"CSS and the outline: {html_finish.finish_command(target.source_relative)}"
+        ),
         "paths": [target.source_relative, companion],
         "expected_digests": {companion: digest},
         "companion": companion,
@@ -610,6 +615,61 @@ def _restyle(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         "excluded": excluded,
         "failed": failed,
     }, 1 if failed else 0
+
+
+def _finish(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    if len(args) != 1:
+        raise CLIInputError("finish requires exactly one Target Markdown path")
+    target = resolve_target(root, args[0])
+    if target is None or Path(args[0]).suffix != ".md":
+        raise CLIInputError(f"not a Target Markdown document: {args[0]}")
+    companion = target.companion_relative
+
+    def refused(message: str, code: int, problems: tuple[str, ...] = ()):
+        return {
+            "decision": "deny",
+            "message": message,
+            "paths": [target.source_relative, companion],
+            "expected_digests": {},
+            "problems": list(problems),
+        }, code
+
+    setting = html_auto_state.load_setting(root)
+    if setting.status == html_auto_state.UNREADABLE:
+        return refused(
+            f"{companion} was not changed: the HTML auto authoring setting cannot be read "
+            f"({setting.path or root}: {setting.reason}). A person has to repair it.", 2
+        )
+    if setting.status != html_auto_state.DISABLED:
+        return refused(
+            f"{companion} was not changed: it is created automatically from "
+            f"{target.source_relative} in this repository. Edit the Markdown instead.", 2
+        )
+    try:
+        result = html_finish.finish(target, html_finish.load_css(root))
+    except html_finish.PageError as exc:
+        return refused(f"{companion} was not changed: {exc}.", 1, (str(exc),))
+    if result.problems:
+        return refused(
+            f"{companion} was not changed and has no new source digest, because its body "
+            f"does not pass the check against {target.source_relative}. Correct the body, "
+            "save it, and run this command again:\n"
+            + "\n".join(f"- {problem}" for problem in result.problems),
+            1,
+            result.problems,
+        )
+    state = "Finished" if result.changed else "Nothing to change in"
+    return {
+        "decision": "allow",
+        "message": (
+            f"{state} {companion}. sdd adds these to the HTML automatically: "
+            f"{', '.join(result.added)}. This is expected; do not edit or remove them."
+        ),
+        "paths": [target.source_relative, companion],
+        "expected_digests": {},
+        "changed": result.changed,
+        "problems": [],
+    }, 0
 
 
 _AUTO_USAGE = (
@@ -734,11 +794,12 @@ def main(argv: list[str] | None = None) -> int:
         "auto",
         "author",
         "restyle",
+        "finish",
     }:
         return _write_result(
             _result_error(
                 "usage: html-docs "
-                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author|restyle}"
+                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author|restyle|finish}"
             ),
             2,
         )
@@ -769,6 +830,8 @@ def main(argv: list[str] | None = None) -> int:
             policy_result, code = _author(root, command_args)
         elif command == "restyle":
             policy_result, code = _restyle(root, command_args)
+        elif command == "finish":
+            policy_result, code = _finish(root, command_args)
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")

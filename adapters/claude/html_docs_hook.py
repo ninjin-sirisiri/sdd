@@ -25,9 +25,11 @@ from _policy import (
     target_source_paths,
 )
 from sddlib.html_policy import (
+    DigestStatus,
     PolicyInputError,
     Target,
     parse_digest_metadata,
+    read_digest_metadata,
     resolve_target,
     validate_html,
 )
@@ -170,6 +172,29 @@ def _bootstrap_grant(root: Path, paths: list[str]) -> list[str]:
     return [path for path in companions.values() if path in result.get("paths", [])]
 
 
+def _saved_html(root: Path, paths: list[str]) -> dict[str, Any]:
+    """Validate saved companions; one without a digest is a body to finish."""
+
+    notes, finished = [], []
+    for path in paths:
+        target = resolve_target(root, path)
+        if target is None or not target.companion_path.is_file() or (
+            read_digest_metadata(target.companion_path).status is not DigestStatus.MISSING
+        ):
+            finished.append(path)
+            continue
+        notes.append(
+            f"Saved the body of {target.companion_relative}. It is not finished: run this "
+            f"from {root} as a single command: {_html_docs('finish', target.source_relative)} "
+            "It checks the body against the Markdown, and sdd then adds the CSS, the source "
+            "digest, the security policy, the heading ids and the outline automatically. "
+            "Do not write, edit or remove those by hand."
+        )
+    result = invoke_validation(finished, cwd=root) if finished else {"decision": "allow"}
+    message = " ".join([*notes, str(result.get("message") or "")]).strip()
+    return {**result, "message": message}
+
+
 def _check(
     event: str,
     tool: str,
@@ -179,7 +204,7 @@ def _check(
 ) -> dict[str, Any]:
     html_paths = [path for path in paths if path.casefold().endswith(".html")]
     if event == "PostToolUse" and html_paths:
-        return invoke_validation(html_paths, cwd=root)
+        return _saved_html(root, html_paths)
     request: dict[str, Any] = {"operation": "edit", "paths": paths, **options}
     if tool == "Write":
         new_sources = [*options.get("new_source_paths", []), *target_source_paths(paths, root)]
@@ -199,9 +224,10 @@ def _html_docs(*arguments: str) -> str:
 def _how_to_fix(target: Target, digest: str) -> str:
     return (
         f"Current source digest: {digest}\n"
-        "Fix the HTML and save it again without changing the Markdown. For the digest "
-        f"meta element and heading ids, run this from {target.repository_root} "
-        f"as a single command: {_html_docs('prepare', target.source_relative)}"
+        "Fix the HTML and save it again without changing the Markdown. Do not copy the "
+        "digest, the CSS or the heading ids by hand: save only the content of body, then "
+        f"run this from {target.repository_root} as a single command: "
+        f"{_html_docs('finish', target.source_relative)}"
     )
 
 
@@ -212,11 +238,12 @@ def _content_denial(target: Target, content: bytes) -> str | None:
     digest = f"sha256:{hashlib.sha256(source).hexdigest()}"
     metadata = parse_digest_metadata(content)
     refused = f"HTML was not saved: {target.companion_relative}"
+    if metadata.status is DigestStatus.MISSING:
+        return None  # a body to finish; it cannot be committed before that
     if not metadata.is_valid:
         return (
             f"{refused} would have {metadata.status.value} source digest metadata. "
-            "Its head needs exactly one "
-            f'<meta name="sdd-source-digest" content="{digest}">.\n'
+            "Leave the sdd-source-digest meta element out, or keep exactly one valid one.\n"
             + _how_to_fix(target, digest)
         )
     # An outdated digest marks an unfinished update; the last save is checked.
