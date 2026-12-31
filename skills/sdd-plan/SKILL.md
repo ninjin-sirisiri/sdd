@@ -186,21 +186,26 @@ write no HTML; follow that file's check and commit steps for the plan pair, and
 tell the human to run sdd-execute only after the check allows. `unreadable`:
 report the cause and stop. Everything below is for `disabled` and other hosts.
 
-After writing the plan Markdown, run this from the consuming repository root as
-a single command, not chained with other commands:
-
-```text
-python3 <pack-root>/scripts/html-docs prepare docs/sdd/plans/<file>.md
-```
-
-Then author `docs/sdd/plans/<file>.html` beside it in a separate native file-edit
-operation. Use the returned `meta` element and heading `id`s as they are, and
-HTML-escape heading text.
+After writing the plan Markdown, author `docs/sdd/plans/<file>.html` beside it in
+a separate native file-edit operation. Write only the content of `<body>`: do not
+write the CSS, the source digest, the security policy, the heading `id`s, or the
+outline. HTML-escape heading text.
 
 Preserve the exact plan header above and every `## Task N:` heading. Each task
-is an independent article with no invented status. Use the shared
-`docs/sdd/assets/sdd.css` stylesheet and preserve all source facts, content,
-and order. Do not edit the plan Markdown and HTML in one tool call or patch.
+is an independent `<article data-task-number="N">` with no invented status.
+Preserve all source facts, content, and order. Do not edit the plan Markdown and
+HTML in one tool call or patch.
+
+Then run this from the consuming repository root as a single command, not chained
+with other commands:
+
+```text
+python3 <pack-root>/scripts/html-docs finish docs/sdd/plans/<file>.md
+```
+
+It checks the body, and sdd then adds the CSS and the rest automatically. That is
+normal: do not edit or remove what it added. If it is refused, fix the reported
+problems in the body, save it, and run the command again.
 
 Validate both files from the consuming repository before committing:
 

@@ -35,7 +35,7 @@ CI は pytest を動かさない。PR ではバージョンだけを確認する
 - `scripts/` の実行ファイルの多くは薄い入口で、実装は `scripts/sddlib/` にある。
 - `adapters/<host>/` は、ホストごとの hook の入出力を変換するだけの層。HTML の判定は `scripts/sddlib/html_policy.py`、plan の判定は `plan_check.py` に集め、adapter に複製しない。Claude Code の hook は `hooks/hooks.json` が登録する。plugin を使わない導入のための `adapters/claude/hooks.json.example` もある。
 - `evals/` は、AI に課題を実行させて skill の動作を採点する課題集。`docs/evaluations/` に手順と結果の要約を残す。
-- `.sdd/` は実行の記録で、Git の対象外。`.sdd/reports/` の一部は過去に追跡されたものが残っている。
+- `.sdd/` は実行の記録で、Git の対象外。過去に追跡された報告は `docs/evaluations/task-reports-2026-11/` にある。
 
 HTML の契約は3種類ある。既定の strict は `html_policy.py`、`semantic-v1` は `html_semantic.py`、自動作成が使う `authored-v1` は `html_authored.py` と `html_worker.py` が扱う。
 

@@ -11,7 +11,7 @@ import time
 from typing import NoReturn
 
 from sddlib.claude_registration import claude_registration
-from sddlib import html_auto_state
+from sddlib import html_auto_state, html_finish
 from sddlib.html_policy import (
     RECEIPT_DIRECTORY,
     SHARED_CSS,
@@ -409,7 +409,8 @@ def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         companions = _git_index_companions(root)
     elif mode == "base":
         companions = _worktree_companions(root)
-    baseline = _git_receipts(root, _baseline_revision(root, mode, reference))
+    revision = _baseline_revision(root, mode, reference)
+    baseline = _git_receipts(root, revision)
     policy_result = check_freshness(
         root,
         changes,
@@ -417,6 +418,12 @@ def _check(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
         read_blob=read_blob,
         companions=companions,
         baseline_receipts=baseline,
+        require_embedded=mode != "paths",
+        read_base=(
+            None
+            if revision is None
+            else lambda relative: _git_show(root, f"{revision}:{relative}")
+        ),
     )
     if failures:
         policy_result = {
@@ -497,24 +504,6 @@ def expected_headings(markdown: str) -> list[dict[str, object]]:
     ]
 
 
-def _place_stylesheet(root: Path) -> bool:
-    """Copy the pack stylesheet if the repository has none; never overwrite."""
-
-    stylesheet = root / SHARED_CSS
-    if not stylesheet.resolve(strict=False).is_relative_to(root):
-        raise CLIInputError(f"{SHARED_CSS} resolves outside the repository")
-    content = (pack_root() / "assets" / "sdd.css").read_bytes()
-    stylesheet.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with stylesheet.open("xb") as handle:
-            handle.write(content)
-    except FileExistsError:
-        if not stylesheet.is_file():
-            raise CLIInputError(f"{SHARED_CSS} exists and is not a file") from None
-        return False
-    return True
-
-
 def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     if len(args) != 1:
         raise CLIInputError("prepare requires exactly one Target Markdown path")
@@ -533,11 +522,15 @@ def _prepare(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
 
     digest = f"sha256:{hashlib.sha256(source).hexdigest()}"
     headings = expected_headings(markdown)
-    placed = _place_stylesheet(target.repository_root)
+    placed = html_finish.place_stylesheet(target.repository_root)
     companion = target.companion_relative
     return {
         "decision": "allow",
-        "message": f"Author {companion} with the returned meta element and heading ids.",
+        "message": (
+            f"Author only the content of body in {companion}; do not copy the meta "
+            "element or the heading ids. Then run this to check it and add them, the "
+            f"CSS and the outline: {html_finish.finish_command(target.source_relative)}"
+        ),
         "paths": [target.source_relative, companion],
         "expected_digests": {companion: digest},
         "companion": companion,
@@ -562,11 +555,121 @@ def _author(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
     saved = outcome.status == "saved"
     return {
         "decision": "allow" if saved else "deny",
-        "message": f"Created {target.companion_relative}." if saved else outcome.message,
+        "message": f"Created {target.companion_relative}. {html_finish.AUTOMATIC}" if saved else outcome.message,
         "paths": [target.source_relative, target.companion_relative],
         "expected_digests": {},
         "worker": {"status": outcome.status, "reason": outcome.reason},
     }, 0 if saved else 2 if outcome.reason == "setting" else 1
+
+
+def _restyle(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    if not args or (args != ["--all"] and any(path.startswith("-") for path in args)):
+        raise CLIInputError("usage: html-docs restyle {--all | <target>.md ...}")
+    if args == ["--all"]:
+        paths = [path for path in _worktree_companions(root) if (root / path).is_file()]
+    else:
+        paths = args
+    targets = {}
+    for path in paths:
+        target = resolve_target(root, path)
+        if target is None:
+            raise CLIInputError(f"not a Target document: {path}")
+        targets[target.companion_relative] = target
+
+    changed: list[str] = []
+    unchanged: list[str] = []
+    excluded: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
+    if targets:
+        # One stylesheet for all of them, so a bad one stops before the first.
+        css = html_finish.load_css(root)
+        html_finish.place_stylesheet(root)
+    for companion, target in targets.items():
+        if os.path.lexists(target.receipt_path):
+            reason = f"{target.receipt_relative} records the verification of its exact bytes"
+            excluded.append({"path": companion, "reason": reason})
+            continue
+        try:
+            (changed if html_finish.restyle(target, css) else unchanged).append(companion)
+        except html_finish.PageError as exc:
+            failed.append({"path": companion, "reason": str(exc)})
+
+    message = [
+        f"Updated the CSS and the security policy of {len(changed)} HTML file(s) from "
+        f"{SHARED_CSS}; {len(unchanged)} already had them. Text and source digests were "
+        "not changed."
+    ]
+    if changed:
+        message.append(html_finish.AUTOMATIC)
+    for label, entries in (("Left as they were", excluded), ("Not updated", failed)):
+        if entries:
+            details = "; ".join(f"{item['path']}: {item['reason']}" for item in entries)
+            message.append(f"{label}: {details}.")
+    return {
+        "decision": "deny" if failed else "allow",
+        "message": " ".join(message),
+        "paths": list(targets),
+        "expected_digests": {},
+        "changed": changed,
+        "unchanged": unchanged,
+        "excluded": excluded,
+        "failed": failed,
+    }, 1 if failed else 0
+
+
+def _finish(root: Path, args: list[str]) -> tuple[dict[str, object], int]:
+    if len(args) != 1:
+        raise CLIInputError("finish requires exactly one Target Markdown path")
+    target = resolve_target(root, args[0])
+    if target is None or Path(args[0]).suffix != ".md":
+        raise CLIInputError(f"not a Target Markdown document: {args[0]}")
+    companion = target.companion_relative
+
+    def refused(message: str, code: int, problems: tuple[str, ...] = ()):
+        return {
+            "decision": "deny",
+            "message": message,
+            "paths": [target.source_relative, companion],
+            "expected_digests": {},
+            "problems": list(problems),
+        }, code
+
+    setting = html_auto_state.load_setting(root)
+    if setting.status == html_auto_state.UNREADABLE:
+        return refused(
+            f"{companion} was not changed: the HTML auto authoring setting cannot be read "
+            f"({setting.path or root}: {setting.reason}). A person has to repair it.", 2
+        )
+    if setting.status != html_auto_state.DISABLED:
+        return refused(
+            f"{companion} was not changed: it is created automatically from "
+            f"{target.source_relative} in this repository. Edit the Markdown instead.", 2
+        )
+    try:
+        result = html_finish.finish(target, html_finish.load_css(root))
+    except html_finish.PageError as exc:
+        return refused(f"{companion} was not changed: {exc}.", 1, (str(exc),))
+    if result.problems:
+        return refused(
+            f"{companion} was not changed and has no new source digest, because its body "
+            f"does not pass the check against {target.source_relative}. Correct the body, "
+            "save it, and run this command again:\n"
+            + "\n".join(f"- {problem}" for problem in result.problems),
+            1,
+            result.problems,
+        )
+    state = "Finished" if result.changed else "Nothing to change in"
+    return {
+        "decision": "allow",
+        "message": (
+            f"{state} {companion}. sdd adds these to the HTML automatically: "
+            f"{', '.join(result.added)}. This is expected; do not edit or remove them."
+        ),
+        "paths": [target.source_relative, companion],
+        "expected_digests": {},
+        "changed": result.changed,
+        "problems": [],
+    }, 0
 
 
 _AUTO_USAGE = (
@@ -690,11 +793,13 @@ def main(argv: list[str] | None = None) -> int:
         "host-api",
         "auto",
         "author",
+        "restyle",
+        "finish",
     }:
         return _write_result(
             _result_error(
                 "usage: html-docs "
-                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author}"
+                "{edit-check|check|validate|bootstrap|prepare|doctor|host-api|auto|author|restyle|finish}"
             ),
             2,
         )
@@ -723,6 +828,10 @@ def main(argv: list[str] | None = None) -> int:
             policy_result, code = _auto(root, command_args)
         elif command == "author":
             policy_result, code = _author(root, command_args)
+        elif command == "restyle":
+            policy_result, code = _restyle(root, command_args)
+        elif command == "finish":
+            policy_result, code = _finish(root, command_args)
         else:
             if command_args:
                 raise CLIInputError("doctor does not accept command-line arguments")

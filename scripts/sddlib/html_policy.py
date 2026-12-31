@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 from typing import TypeAlias
 from urllib.parse import unquote, urlsplit
 
@@ -511,10 +512,9 @@ def check_edit(
                     f"after creating {source_relative}."
                 )
             else:
-                denied = True
                 messages.append(
                     f"HTML companion {companion_relative} has no source digest "
-                    f"metadata; edit {source_relative} first or bootstrap it."
+                    "metadata, so it may be saved as an unfinished body."
                 )
         else:
             denied = True
@@ -562,7 +562,6 @@ _SCOPE_VALUES = {"col", "colgroup", "row", "rowgroup"}
 _CSP_REQUIRED = {
     "default-src": {"'none'"},
     "img-src": {"'self'", "data:"},
-    "style-src": {"'self'"},
     "base-uri": {"'none'"},
     "form-action": {"'none'"},
     "frame-ancestors": {"'none'"},
@@ -1136,7 +1135,11 @@ def _csp_directives(content: str) -> dict[str, set[str]]:
         if not values:
             continue
         name = values[0].casefold()
-        directives.setdefault(name, set()).update(value.casefold() for value in values[1:])
+        # A hash is the one source whose letter case matters.
+        directives.setdefault(name, set()).update(
+            value if value.casefold().startswith("'sha") else value.casefold()
+            for value in values[1:]
+        )
     return directives
 
 
@@ -1147,6 +1150,91 @@ def _outline_name(node: HTMLNode, document: HTMLDocument) -> bool:
     labelled_by = (_attr(node, "aria-labelledby") or "").split()
     ids = set(document.fragments)
     return bool(labelled_by and set(labelled_by) <= ids)
+
+
+def restyle_command(source_relative: str) -> str:
+    """The command that puts the current shared CSS into one companion."""
+
+    script = Path(__file__).resolve().parents[1] / "html-docs"
+    return shlex.join(["python3", str(script), "restyle", source_relative])
+
+
+def is_linked(document: HTMLDocument) -> bool:
+    """Whether a page reads the shared CSS through a link."""
+
+    return any(_is_stylesheet_link(node) for node in document.nodes)
+
+
+def _linked_violation(root: Path, target: Target) -> dict[str, str]:
+    from sddlib.html_auto_state import DISABLED, load_setting
+    from sddlib.html_finish import finish_command
+
+    source = target.source_relative
+    command = restyle_command(source)
+    if load_setting(root).status == DISABLED:
+        command = f"{finish_command(source)} or {command}"
+    return _issue(
+        "stylesheet-linked",
+        f"{target.companion_relative} links to its CSS. A change to its Markdown needs "
+        f"HTML that carries the CSS. To embed it: {command}",
+        source,
+    )
+
+
+def _is_stylesheet_link(node: HTMLNode) -> bool:
+    return node.tag == "link" and "stylesheet" in {
+        token.casefold() for token in (_attr(node, "rel") or "").split()
+    }
+
+
+def _check_stylesheet(
+    root: Path,
+    target: Target,
+    document: HTMLDocument,
+    file_contents: Mapping[str, bytes] | None,
+    violations: list[dict[str, str]],
+    warnings: list[dict[str, str]],
+) -> tuple[HTMLNode | None, str]:
+    """Check how a page gets its CSS: one embedded copy, or the older link.
+
+    Returns the accepted ``style`` element, if any, and the only source its
+    policy may name for styles.
+    """
+
+    from sddlib import html_finish
+
+    source_relative = target.source_relative
+    links = [node for node in document.nodes if _is_stylesheet_link(node)]
+    styles = [
+        node
+        for node in document.nodes
+        if node.tag == "style" and node.parent is not None and node.parent.tag == "head"
+    ]
+    if len(links) + len(styles) != 1:
+        violations.append(_issue("stylesheet-count", "Exactly one shared stylesheet is required: the CSS that sdd embeds in the head, or the older shared link.", source_relative))
+        return None, "'self'"
+    if links:
+        relative = _relative_resource(root, target.companion_path, _attr(links[0], "href") or "")
+        if relative != SHARED_CSS:
+            violations.append(_issue("stylesheet-resource", f"The stylesheet must resolve to {SHARED_CSS} inside the repository.", source_relative))
+        else:
+            warnings.append(_issue("stylesheet-linked", f"{target.companion_relative} links to its CSS, which is not read when the file is opened on its own. To embed it: {restyle_command(source_relative)}", source_relative))
+        return None, "'self'"
+
+    style = styles[0]
+    content = _node_text(style)
+    if style.attrs:
+        violations.append(_issue("stylesheet-content", "The embedded CSS element must not have attributes.", source_relative))
+    for problem in html_finish.css_problems(content):
+        violations.append(_issue("stylesheet-content", f"The embedded CSS is not self-contained: {problem}.", source_relative))
+    try:
+        shared = _content_bytes(root / SHARED_CSS, SHARED_CSS, file_contents)
+        current = html_finish.normal_css(shared.decode("utf-8-sig"))
+    except (OSError, UnicodeDecodeError):
+        current = None
+    if current is not None and html_finish.normal_css(content) != current:
+        warnings.append(_issue("stylesheet-outdated", f"The CSS in {target.companion_relative} differs from {SHARED_CSS}. This does not block anything; to update it: {restyle_command(source_relative)}", source_relative))
+    return style, html_finish.style_source(content)
 
 
 def _validation_result(
@@ -1285,7 +1373,12 @@ def validate_html(
 
     metadata = parse_digest_metadata(html_bytes)
     if not metadata.is_valid:
-        violations.append(_issue("digest-metadata", f"Source digest metadata is {metadata.status.value}.", source_relative))
+        message = f"Source digest metadata is {metadata.status.value}."
+        if metadata.status is DigestStatus.MISSING:
+            from sddlib.html_finish import finish_command
+
+            message += f" To check the body and add it: {finish_command(source_relative)}"
+        violations.append(_issue("digest-metadata", message, source_relative))
     elif metadata.digest != expected_digest:
         violations.append(_issue("digest-mismatch", f"Digest does not match the exact bytes of {source_relative}.", source_relative))
 
@@ -1317,21 +1410,29 @@ def validate_html(
     if len(titles) != 1 or not _node_text(titles[0]).strip():
         violations.append(_issue("title", "Exactly one non-empty title is required.", source_relative))
 
+    embedded, style_source = _check_stylesheet(
+        root, target, document, file_contents, violations, warnings
+    )
     csp_nodes = [
         node for node in document.nodes
         if node.tag == "meta" and (_attr(node, "http-equiv") or "").casefold() == "content-security-policy"
     ]
+    if embedded is not None and csp_nodes:
+        order = [id(node) for node in document.nodes]
+        if order.index(id(csp_nodes[0])) > order.index(id(embedded)):
+            violations.append(_issue("csp", "The Content-Security-Policy must come before the embedded CSS.", source_relative))
     if len(csp_nodes) != 1:
         violations.append(_issue("csp", "Exactly one restrictive Content-Security-Policy is required.", source_relative))
     else:
         directives = _csp_directives(_attr(csp_nodes[0], "content") or "")
-        for name, expected in _CSP_REQUIRED.items():
+        required = {**_CSP_REQUIRED, "style-src": {style_source}}
+        for name, expected in required.items():
             if directives.get(name) != expected:
                 violations.append(_issue("csp", f"CSP directive {name} is not restrictive enough.", source_relative))
         extra_directives = sorted(
             name
             for name, values in directives.items()
-            if name not in _CSP_REQUIRED
+            if name not in required
             and values != _CSP_DEFENSIVE_EXTRAS.get(name)
         )
         if extra_directives:
@@ -1347,18 +1448,6 @@ def validate_html(
         forbidden_csp_values = {"*", "http:", "https:", "'unsafe-inline'", "'unsafe-eval'"}
         if any(value in forbidden_csp_values for values in directives.values() for value in values):
             violations.append(_issue("csp", "CSP contains a broad or executable source.", source_relative))
-
-    stylesheet_links = [
-        node for node in document.nodes
-        if node.tag == "link" and "stylesheet" in {token.casefold() for token in (_attr(node, "rel") or "").split()}
-    ]
-    if len(stylesheet_links) != 1:
-        violations.append(_issue("stylesheet-count", "Exactly one shared stylesheet link is required.", source_relative))
-    else:
-        href = _attr(stylesheet_links[0], "href") or ""
-        relative = _relative_resource(root, target.companion_path, href)
-        if relative != "docs/sdd/assets/sdd.css":
-            violations.append(_issue("stylesheet-resource", "The stylesheet must resolve to docs/sdd/assets/sdd.css inside the repository.", source_relative))
 
     for node in document.nodes:
         if node.tag == "meta" and any(
@@ -1383,7 +1472,7 @@ def validate_html(
                 scheme = urlsplit(value).scheme.casefold()
                 if scheme in {"javascript", "vbscript"} or value.casefold().startswith("data:text/html"):
                     violations.append(_issue("executable-resource", f"Executable resource {value!r} is not allowed.", source_relative))
-        if node.tag in _FORBIDDEN_TAGS:
+        if node.tag in _FORBIDDEN_TAGS and node is not embedded:
             violations.append(_issue("unsafe-tag", f"Tag <{node.tag}> is not allowed in authored HTML.", source_relative))
         if node.tag == "font":
             violations.append(_issue("external-font", "Font elements and external fonts are not allowed.", source_relative))
@@ -2134,6 +2223,8 @@ def check_freshness(
     companions: Iterable[str] | None = None,
     baseline_receipts: Mapping[str, bytes] | None = None,
     expected_versions: Mapping[str, str] | None = None,
+    read_base: Callable[[str], bytes | None] | None = None,
+    require_embedded: bool = False,
 ) -> PolicyResult:
     """Check changed target pairs and semantic receipt binding.
 
@@ -2143,8 +2234,13 @@ def check_freshness(
     is provided. ``companions`` names Target companions in that tree so every
     semantic document can be checked for a matching receipt even when it is
     not part of the diff. ``bootstrap_paths`` explicitly permits HTML-only
-    migration for the named Target Markdown documents.
+    migration for the named Target Markdown documents. ``read_base`` supplies
+    the committed bytes from before the change; with it, a companion may change
+    alone when only the part that sdd inserts differs. ``require_embedded``
+    refuses a changed pair whose page still links to its CSS.
     """
+
+    from sddlib.html_finish import only_automatic_changed
 
     root = _repository_root(repo_root)
     bootstrap = _permission_paths(
@@ -2249,6 +2345,7 @@ def check_freshness(
         key = (old.source_relative, new.source_relative)
         move_groups.setdefault(key, set()).add(old_role)
         move_targets[key] = (old, new)
+    moved_sources = {new: old for old, new in move_groups}
 
     for key, roles in move_groups.items():
         old, new = move_targets[key]
@@ -2298,6 +2395,24 @@ def check_freshness(
             continue
 
         html_bytes = read_tree(companion_relative)
+        if (
+            pair.roles == {"companion"}
+            and read_base is not None
+            and read_tree(target.receipt_relative) is None
+            and only_automatic_changed(read_base(companion_relative), html_bytes)
+        ):
+            validation = validate_html(
+                root,
+                target.source_path,
+                target.companion_path,
+                file_contents=contents_for(
+                    source_relative, companion_relative, source_bytes, html_bytes
+                ),
+                authoritative_contents=read_blob is not None,
+            )
+            violations.extend(validation["violations"])  # type: ignore[arg-type]
+            warnings.extend(validation["warnings"])  # type: ignore[arg-type]
+            continue
         if pair.roles == {"companion"}:
             if is_semantic(html_bytes):
                 validation = validate_html(
@@ -2362,6 +2477,15 @@ def check_freshness(
         expected_digests.update(validation["expected_digests"])  # type: ignore[arg-type]
         violations.extend(validation["violations"])  # type: ignore[arg-type]
         warnings.extend(validation["warnings"])  # type: ignore[arg-type]
+        moved_from = moved_sources.get(source_relative)
+        if (
+            require_embedded
+            and html_bytes is not None
+            # A document that only moved has the same Markdown as before.
+            and not (moved_from and read_base and read_base(moved_from) == source_bytes)
+            and is_linked(parse_html(html_bytes))
+        ):
+            violations.append(_linked_violation(root, target))
         if (
             validation.get("contract") == SEMANTIC_CONTRACT
             and source_bytes is not None

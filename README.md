@@ -4,7 +4,7 @@ Skill pack for spec-driven development on Claude Code.
 
 Markdown remains the source of truth. A Target document has an HTML companion beside it. Install this repository as a whole pack; do not copy a single `SKILL.md`.
 
-By default there is no automatic HTML generation or repair: the agent authors each companion in a separate operation. On Claude Code, a repository can opt in to [HTML auto authoring](#html-auto-authoring) instead. The author of a companion owns its semantic structure and visual hierarchy, while the shared stylesheet owns presentation. Companions are static, safe to open locally, and are not a place to embed scripts.
+By default the agent authors the body of each companion in a separate operation, and [`html-docs finish`](#authoring-workflow) checks it and adds the rest. On Claude Code, a repository can opt in to [HTML auto authoring](#html-auto-authoring) instead. The author of a companion owns its semantic structure and visual hierarchy, while the shared stylesheet owns presentation. Companions are static, safe to open locally, and are not a place to embed scripts.
 
 Python 3.11+ is required for `scripts/`. `gh` is required only for finish options 2 and 4.
 
@@ -17,15 +17,15 @@ The Target documents are exactly:
 - `docs/sdd/specs/*.md`, each paired with an adjacent same-stem `.html`
 - `docs/sdd/plans/*.md`, each paired with an adjacent same-stem `.html`
 
-Other Markdown files, including `README.md`, skill text, and `docs/superpowers/`, are outside this synchronization contract. The shared stylesheet is `docs/sdd/assets/sdd.css`; copy the pack-owned `assets/sdd.css` there when setting up a consuming repository, or let [`html-docs prepare`](#authoring-workflow) place it when it is missing.
+Other Markdown files, including `README.md`, skill text, and `docs/superpowers/`, are outside this synchronization contract. The shared stylesheet is `docs/sdd/assets/sdd.css`; copy the pack-owned `assets/sdd.css` there when setting up a consuming repository, or let [`html-docs finish`](#authoring-workflow) place it when it is missing. sdd copies its content into every companion, so a page keeps its look when it is opened on its own, for example in Claude Desktop.
 
-Every Agent-authored HTML companion records the exact current Canonical Markdown digest in its head:
+The agent writes only the body. sdd automatically adds the CSS, the source digest, and the security policy, between the notes `sdd:auto-start` and `sdd:auto-end`; do not edit or remove that part. Every companion records the exact current Canonical Markdown digest in its head:
 
 ```html
 <meta name="sdd-source-digest" content="sha256:<64 lowercase hexadecimal characters>">
 ```
 
-The digest covers the exact Markdown bytes, including line endings, trailing whitespace, and the final newline. Each companion must also have a language-specific `html` element, UTF-8 charset, viewport, title, restrictive CSP, one shared CSS link, a leading skip link, a document-kind `header`, and a focusable `main`. Preserve source facts, visible content, headings, code, lists, tables, links, and reading order. Use only static semantic HTML and same-repository resources. Pages made by [HTML auto authoring](#html-auto-authoring) follow their own contract, which allows reorganizing the content.
+The digest covers the exact Markdown bytes, including line endings, trailing whitespace, and the final newline. Each companion must also have a language-specific `html` element, UTF-8 charset, viewport, title, restrictive CSP that allows only the embedded CSS, one embedded copy of the shared CSS, a leading skip link, a document-kind `header`, and a focusable `main`. Preserve source facts, visible content, headings, code, lists, tables, links, and reading order. Use only static semantic HTML and same-repository resources. Pages made by [HTML auto authoring](#html-auto-authoring) follow their own contract, which allows reorganizing the content.
 
 ## Semantic reconstruction (semantic-v1)
 
@@ -361,12 +361,12 @@ The same content is not retried automatically: run `author`, or change the Markd
 ### Limits
 
 - The Haiku check reduces mistakes but can miss them. It runs only when a page is created. The pre-commit check and CI look at the page itself, not at meaning, and cannot show that a page passed the Haiku check.
-- A commit that changes only a companion is rejected by the pre-commit check, CI, and therefore the hook. A page rebuilt with `author` without a Markdown change cannot be committed alone, and neither can a first page for Markdown that is already committed. Commit it together with a change to that Markdown.
+- A commit that changes only a companion is rejected by the pre-commit check, CI, and therefore the hook, unless only the part that sdd adds changed ([`restyle`](#changing-the-css)). A page rebuilt with `author` without a Markdown change cannot be committed alone, and neither can a first page for Markdown that is already committed. Commit it together with a change to that Markdown.
 - The commit hook cannot see commits made by scripts, shell aliases, or `merge`, `rebase`, `cherry-pick`, and similar commands.
 
 ### Older stylesheets
 
-An existing `docs/sdd/assets/sdd.css` is never overwritten. With an older one, the new blocks are unstyled and figures are stretched until you replace it; `auto enable` warns when it differs from the pack's. Copying the pack's file over it loses your local changes, and `semantic-v1` receipts, which record the stylesheet, have to be renewed.
+An existing `docs/sdd/assets/sdd.css` is never overwritten. With an older one, the new blocks are unstyled and figures are stretched until you replace it and run [`restyle`](#changing-the-css); `auto enable` warns when it differs from the pack's. Copying the pack's file over it loses your local changes, and `semantic-v1` receipts, which record the stylesheet, have to be renewed.
 
 ```bash
 cp "$SDD_PACK_ROOT/assets/sdd.css" docs/sdd/assets/sdd.css
@@ -377,9 +377,15 @@ cp "$SDD_PACK_ROOT/assets/sdd.css" docs/sdd/assets/sdd.css
 This is the workflow while [HTML auto authoring](#html-auto-authoring) is disabled, which is the default, and on hosts other than Claude Code.
 
 1. Edit the Canonical Markdown in one native file-edit operation.
-2. After that edit succeeds, run `prepare` from the consuming repository as a single command, then use its `meta` element (the digest of the exact Markdown bytes) and heading ids in the separately authored adjacent HTML companion. Never edit the Markdown and its companion in one tool call or patch.
+2. In a separate operation, save the adjacent HTML companion with only the content of `<body>`. Never edit the Markdown and its companion in one tool call or patch.
 3. Preserve the source facts and order. Add only permitted presentation, metadata, labels, navigation, and semantic wrappers. Do not summarize, omit, invent, reorder, or trust raw HTML from Markdown.
-4. Validate the pair from the consuming repository:
+4. Run `finish` from the consuming repository as a single command:
+
+```bash
+python3 "$SDD_PACK_ROOT/scripts/html-docs" finish CONTEXT.md
+```
+
+5. Validate the pair:
 
 ```bash
 python3 "$SDD_PACK_ROOT/scripts/html-docs" check --paths CONTEXT.md CONTEXT.html
@@ -387,19 +393,33 @@ python3 "$SDD_PACK_ROOT/scripts/html-docs" check --paths CONTEXT.md CONTEXT.html
 
 Use the corresponding Markdown and HTML paths for ADRs, specs, and plans.
 
+`finish` checks the body against the current Markdown. If it passes, it adds the CSS, the digest, the security policy, the basic settings, the heading ids, and the outline, and replaces the file at once. If it does not, the file keeps its exact bytes and gets no digest, and every problem is listed. Running it again adds nothing twice, and puts back an automatic part that was edited or removed. Where HTML auto authoring is enabled, it changes nothing.
+
+### Changing the CSS
+
+Edit `docs/sdd/assets/sdd.css`, then put it into the existing companions:
+
 ```bash
-python3 "$SDD_PACK_ROOT/scripts/html-docs" prepare docs/sdd/specs/<name>.md
+python3 "$SDD_PACK_ROOT/scripts/html-docs" restyle --all
 ```
 
-`prepare` prints JSON with `companion` (the HTML path), `meta` (the digest element for the HTML head), `headings` (each with `level`, `text`, and the `id` the validator requires; `text` is plain, so HTML-escape it), and `stylesheet` (`path`, and `placed`: whether this run copied it). It copies `docs/sdd/assets/sdd.css` only when the file is missing and writes nothing else. A path that is not a Target Markdown document, or a missing source, exits 2.
+`restyle` changes only the CSS and the security policy, never the text or the digest, and calls no model. Name Markdown paths instead of `--all` to update only those. It works whether or not auto authoring is enabled. A companion with a `semantic-v1` receipt is left as it is and named, because the receipt records its exact bytes. The result can be committed without Markdown changes. A companion with older CSS still passes every check, with a warning.
+
+The same command converts companions made by older versions, which link to the CSS. They pass until their Markdown changes; then `check --staged` and `check --base` ask for the embedded form.
+
+CSS with `@import`, a `url()` other than `data:`, or `</style` is not embedded: it would not work in a lone page. The command names the line.
+
+### The ids and digest on their own
+
+`html-docs prepare <name>.md` shows what `finish` will use; you do not have to copy it. It prints JSON with `companion` (the HTML path), `meta` (the digest element for the HTML head), `headings` (each with `level`, `text`, and the `id` the validator requires; `text` is plain, so HTML-escape it), and `stylesheet` (`path`, and `placed`: whether this run copied it). It copies `docs/sdd/assets/sdd.css` only when the file is missing and writes nothing else. A path that is not a Target Markdown document, or a missing source, exits 2.
 
 ### Pre-save check
 
-On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with missing, malformed, or duplicated digest metadata. A validation denial lists every error, the current digest, the required heading ids, and the `prepare` command. Edits that leave an outdated digest pass, so update the digest last. A companion that is already current and valid still rejects HTML-only edits. Where [HTML auto authoring](#html-auto-authoring) is enabled, every such save of a Target HTML file is refused instead.
+On Claude Code, the `PreToolUse` hook checks a companion before `Write`, `Edit`, or `MultiEdit` saves it. A save whose digest matches the current Markdown but fails validation is denied, as is one with malformed or duplicated digest metadata. A page without a digest is an unfinished body: it can be saved, but not committed before `finish`. A validation denial lists every error, the current digest, the required heading ids, and the `finish` command. Edits that leave an outdated digest pass. A companion that is already current and valid still rejects HTML-only edits. Where [HTML auto authoring](#html-auto-authoring) is enabled, every such save of a Target HTML file is refused instead.
 
 `html-docs edit-check` is the host-facing permission command; it accepts JSON on stdin and returns JSON with `decision`, `message`, `paths`, and expected digest fields. The common policy owns target resolution, digest, document, security, and freshness decisions; adapters only translate host events.
 
-The normal Edit-order guarantee is Markdown first, then a separate HTML operation. HTML-only changes are rejected. Multiple Markdown edits may happen before one HTML update, but the companion must use the final digest. A Markdown edit after an HTML update makes that companion stale again. Shared CSS edits do not change the Markdown or HTML digest.
+The normal Edit-order guarantee is Markdown first, then a separate HTML operation. HTML-only changes are rejected, except for the part that sdd adds. Multiple Markdown edits may happen before one HTML update, but the companion must use the final digest. A Markdown edit after an HTML update makes that companion stale again. Shared CSS edits do not change the digest.
 
 ## Bootstrap
 
@@ -409,7 +429,7 @@ For an existing Target document whose companion is missing or lacks digest metad
 python3 "$SDD_PACK_ROOT/scripts/html-docs" bootstrap CONTEXT.md
 ```
 
-Pass only the requested existing Target Markdown paths. HTML bootstrap reports current expected digests and grants bounded permission; it does not create HTML. Author every companion in a separate operation, then validate it with `html-docs check`. HTML auto authoring needs no bootstrap. Normal mode never treats a missing companion as permission to write HTML.
+Pass only the requested existing Target Markdown paths. HTML bootstrap reports current expected digests and grants bounded permission; it does not create HTML. Author every companion in a separate operation, then run `html-docs finish` and `html-docs check`. HTML auto authoring needs no bootstrap. Normal mode never treats a missing companion as permission to write HTML.
 
 ## Doctor
 
@@ -482,7 +502,7 @@ python3 "$SDD_PACK_ROOT/scripts/html-docs" check --base "$BASE_REF"
 
 ### Semantic receipt gate
 
-`html-docs check` requires a version 1 receipt for every `semantic-v1` companion in the checked tree. The receipt must bind the exact source and HTML bytes, every CSS and resource fingerprint, the shared stylesheet, the canonical policy version and digest, and the recorded settings / rubric / profile identities. All verification checks must pass and all four conditions must be `met`. When a receipt or its artifacts change, the receipt must name a new generation whose parent is the previous generation; this distinguishes a re-evaluation from an edited copy. A legitimate same-source re-evaluation may change only the HTML when it stages the new receipt and generation. Strict companions keep the existing Markdown-before-HTML rule: an HTML-only change is still denied.
+`html-docs check` requires a version 1 receipt for every `semantic-v1` companion in the checked tree. The receipt must bind the exact source and HTML bytes, every CSS and resource fingerprint, the shared stylesheet, the canonical policy version and digest, and the recorded settings / rubric / profile identities. All verification checks must pass and all four conditions must be `met`. When a receipt or its artifacts change, the receipt must name a new generation whose parent is the previous generation; this distinguishes a re-evaluation from an edited copy. A legitimate same-source re-evaluation may change only the HTML when it stages the new receipt and generation. Strict companions keep the existing Markdown-before-HTML rule: an HTML-only change is still denied, unless only the part that sdd adds changed.
 
 `check --staged` reads the Git index for source, companion, receipt, CSS, and resource bytes and never substitutes the worktree. A receipt that exists only in the worktree, a partially staged pair, a missing canonical receipt, an unknown receipt version, or any digest or fingerprint mismatch is denied. `--base` reads the checkout tree and compares the new receipt against the receipt at the merge base. Moving a Target pair requires a receipt at the new canonical path; old receipts may remain orphaned, but an orphaned HTML companion is not an exemption from the strict delete contract.
 
@@ -630,7 +650,7 @@ This pack vendors skills used during implementation, adopted from Superpowers 6.
 
 ## Manual Check
 
-1. In a throwaway git repo, invoke sdd-design, answer one glossary question, author `CONTEXT.md` and its adjacent `CONTEXT.html` separately, and run `html-docs check`.
+1. In a throwaway git repo, invoke sdd-design, answer one glossary question, author `CONTEXT.md` and the body of its adjacent `CONTEXT.html` separately, and run `html-docs finish` and `html-docs check`.
 2. Confirm `/sdd:sdd-design` and `/sdd:sdd-goal` are visible and that `/sdd:test-driven-development` / `/sdd:systematic-debugging` are visible.
 3. `python3 scripts/stack-prs --help` shows `--dry-run` and exits 0.
 4. After stacked PRs exist, `/sdd:sdd-review-fix` is visible. Confirm the skill forbids `-b`, `gh pr merge`, and `stack-prs` re-run.

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from sddlib.html_authored import assemble_page, read_segments, split_source
-from sddlib.html_docs import _place_stylesheet
+from sddlib.html_finish import pack_stylesheet, place_stylesheet
 from sddlib.html_policy import parse_html, resolve_target, validate_html
 
 
@@ -87,20 +87,22 @@ def _attribute(node, name: str) -> str | None:
 
 
 @pytest.mark.parametrize(
-    ("path", "href", "kind", "label"),
+    ("path", "kind", "label"),
     [
-        (SPEC, "../assets/sdd.css", "spec", "設計仕様"),
-        ("docs/sdd/plans/sample.md", "../assets/sdd.css", "plan", "実装計画"),
-        ("docs/adr/0001-sample.md", "../sdd/assets/sdd.css", "adr", "ADR"),
-        ("CONTEXT.md", "docs/sdd/assets/sdd.css", "glossary", "用語集"),
+        (SPEC, "spec", "設計仕様"),
+        ("docs/sdd/plans/sample.md", "plan", "実装計画"),
+        ("docs/adr/0001-sample.md", "adr", "ADR"),
+        ("CONTEXT.md", "glossary", "用語集"),
     ],
 )
 def test_each_document_kind_gets_a_complete_valid_page(
-    tmp_path: Path, path: str, href: str, kind: str, label: str
+    tmp_path: Path, path: str, kind: str, label: str
 ) -> None:
     page = _page(tmp_path, path=path)
 
-    assert f'<link rel="stylesheet" href="{href}">' in page
+    [style] = _nodes(page, "style")
+    assert style.text_nodes[0].strip() == pack_stylesheet().decode().strip()
+    assert _nodes(page, "link") == []
     assert '<html lang="ja">' in page
     assert f'content="sha256:{hashlib.sha256(SOURCE.encode()).hexdigest()}"' in page
     assert "<title>保存の設計</title>" in page
@@ -119,10 +121,10 @@ def test_the_assembler_writes_no_file(tmp_path: Path) -> None:
 def test_the_stylesheet_is_placed_separately_and_never_overwritten(tmp_path: Path) -> None:
     stylesheet = tmp_path / "docs/sdd/assets/sdd.css"
 
-    assert _place_stylesheet(tmp_path.resolve())
+    assert place_stylesheet(tmp_path.resolve())
     assert stylesheet.read_text(encoding="utf-8").count("sdd-authored") > 0
     stylesheet.write_text("body {}\n", encoding="utf-8")
-    assert not _place_stylesheet(tmp_path.resolve())
+    assert not place_stylesheet(tmp_path.resolve())
     assert stylesheet.read_text(encoding="utf-8") == "body {}\n"
 
 

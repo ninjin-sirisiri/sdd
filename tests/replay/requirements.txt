@@ -1,0 +1,1 @@
+pytest-quint-connect==1.12.0

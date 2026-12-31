@@ -49,7 +49,7 @@ import time
 import unicodedata
 import uuid
 
-from sddlib import html_auto_state
+from sddlib import html_auto_state, html_finish
 from sddlib.html_authored import (
     ALLOWED_CLASSES,
     MAX_UNITS_PER_ELEMENT,
@@ -135,6 +135,7 @@ _REASONS = {
     "claude-error": "claude reported an error",
     "claude-unreadable": "claude ended without a readable result",
     "source": "the Markdown cannot be split into items",
+    "stylesheet": "the shared CSS cannot be embedded",
     "internal": "the HTML worker failed",
     "save": "the HTML could not be saved",
     "unwritable": (
@@ -145,7 +146,7 @@ _REASONS = {
     "setting": "the HTML auto authoring setting cannot be read",
 }
 # A failure with one of these is not remembered against the document.
-_NOT_RECORDED = frozenset({"save", "unwritable", "wait-timeout", "setting"})
+_NOT_RECORDED = frozenset({"save", "stylesheet", "unwritable", "wait-timeout", "setting"})
 
 
 def _clean(text: object, limit: int) -> str:
@@ -1299,7 +1300,7 @@ def _previous_content(target: Target, source: bytes) -> str | None:
         violations = _valid(target, source, page)["violations"]
         if {item["code"] for item in violations} - _DRIFT:  # type: ignore[index]
             return None
-        match = _MAIN_RE.search(page.decode("utf-8"))
+        match = _MAIN_RE.search(html_finish.blank_automatic(page.decode("utf-8")))
         if match is None:
             return None
         return _ID_RE.sub(r"\1", _FIGURE_RE.sub(_figure_text, match.group(1))).strip()
@@ -1378,6 +1379,10 @@ def _create(
         )
     if not split.items:
         return _Result(reason="source", problems=("The Markdown has no content.",))
+    try:
+        css = html_finish.load_css(target.repository_root)
+    except html_finish.StylesheetError as exc:
+        return _Result(reason="stylesheet", problems=(str(exc),))
     claude = _find_claude()
     if claude is None:
         return _Result(reason="claude-missing")
@@ -1418,7 +1423,7 @@ def _create(
             reason = "claude-error" if answer.error == "incomplete" else answer.error
             return _Result(reason=reason, problems=tuple(problems))
         output = answer.result
-        assembly = assemble_page(source, target, output)
+        assembly = assemble_page(source, target, output, css)
         if assembly.page is None:
             problems = list(assembly.errors)
             run.details.write_json("problems.json", problems)
@@ -1460,28 +1465,14 @@ def _save(target: Target, page: bytes, check_stale: Callable[[], None]) -> None:
     ``check_stale`` runs last, so the source is compared again just before.
     """
 
-    from sddlib.html_docs import _place_stylesheet
-
-    _place_stylesheet(target.repository_root)
+    html_finish.place_stylesheet(target.repository_root)
     companion = target.companion_path
     prefix = f".{companion.name}.sdd-"
     # A killed run may have left one; the build lock means nobody is using it.
     for leftover in companion.parent.iterdir():
         if leftover.name.startswith(prefix) and leftover.name.endswith(".tmp"):
             leftover.unlink(missing_ok=True)
-    temporary = companion.parent / f"{prefix}{uuid.uuid4().hex}.tmp"
-    try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(page)
-        try:
-            os.chmod(temporary, companion.stat().st_mode & 0o777)
-        except FileNotFoundError:
-            pass
-        check_stale()
-        os.replace(temporary, companion)
-    finally:
-        temporary.unlink(missing_ok=True)
+    html_finish.replace_page(companion, page, check_stale)
 
 
 def _build(

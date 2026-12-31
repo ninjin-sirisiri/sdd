@@ -3,10 +3,577 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
-  <meta name="sdd-source-digest" content="sha256:b596cde35bc7a8233e0f66def328b71b0b4d4c72414063385c2cbfed7e94cb89">
   <title>設計面談の再評価: 予算変更</title>
-  <link rel="stylesheet" href="../assets/sdd.css">
+  <!-- sdd:auto-start
+sdd inserted everything from here to sdd:auto-end: the source digest, the security policy and the CSS.
+Do not edit or remove it. To change the look, edit docs/sdd/assets/sdd.css and run html-docs restyle.
+ここから sdd:auto-end までは、sdd が自動で挿入した部分です。手で編集せず、消さないでください。
+見た目を変えるときは、docs/sdd/assets/sdd.css を編集して html-docs restyle を実行します。
+-->
+<meta name="sdd-source-digest" content="sha256:b596cde35bc7a8233e0f66def328b71b0b4d4c72414063385c2cbfed7e94cb89">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'sha256-JcbpnN1T2fIyj2Bg8GI3GOdkrBDYyBe+osx6EHhMaiM='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; connect-src 'none'">
+<style>
+:root {
+  color-scheme: light dark;
+  --text: CanvasText;
+  --bg: Canvas;
+  --muted: color-mix(in srgb, CanvasText 68%, Canvas);
+  --line: color-mix(in srgb, CanvasText 42%, Canvas);
+  --surface: color-mix(in srgb, CanvasText 8%, Canvas);
+  --accent: LinkText;
+  --focus: Highlight;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+  --measure: 68ch;
+  --layout-measure: 96rem;
+  --outline-size: 16rem;
+  --task-rail-size: 3.5rem;
+  --step-0: 1rem;
+  --step-1: 1.125rem;
+  --step-2: 1.35rem;
+  --step-3: 1.6rem;
+  --step-4: 1.9rem;
+  --leading-body: 1.6;
+  --leading-head: 1.25;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f3f4f6;
+    --bg: #111827;
+    --muted: #cbd5e1;
+    --line: #8290a3;
+    --surface: #1f2937;
+    --accent: #9ecbff;
+    --focus: #fbbf24;
+  }
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html {
+  background: var(--surface);
+  color: var(--text);
+  overflow-x: hidden;
+}
+
+body {
+  min-width: 0;
+  max-width: min(var(--layout-measure), calc(100% - var(--space-4)));
+  margin: var(--space-4) auto var(--space-5);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--step-0);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+:is(h1, h2, h3, h4, h5, h6) {
+  line-height: var(--leading-head);
+  text-wrap: balance;
+  margin-block: var(--space-4) var(--space-2);
+}
+
+h1 {
+  margin-block: 0 var(--space-3);
+  font-size: var(--step-4);
+  font-weight: 700;
+}
+
+h2 { font-size: var(--step-3); font-weight: 650; }
+h3 { font-size: var(--step-2); font-weight: 600; }
+h4 { font-size: var(--step-1); font-weight: 600; }
+h5, h6 { color: var(--muted); font-size: var(--step-0); font-weight: 600; }
+
+:is(h1, h2, h3, h4, h5, h6) + * { margin-block-start: 0; }
+
+p { margin-block: 0 var(--space-3); }
+li { overflow-wrap: anywhere; }
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  transform: translateY(-150%);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible { transform: translateY(0); }
+
+.document-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.document-kind {
+  display: inline-block;
+  margin: 0;
+  padding: 0.15em 0.5em;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.document-layout {
+  display: grid;
+  grid-template-columns: minmax(0, var(--outline-size)) minmax(0, var(--measure));
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--space-4);
+}
+
+.document-outline {
+  min-width: 0;
+  position: sticky;
+  inset-block-start: var(--space-4);
+  max-height: calc(100vh - var(--space-5));
+  overflow: auto;
+  border-inline-start: 1px solid var(--line);
+}
+
+.document-outline details {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+}
+
+.document-outline summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.document-outline nav { margin-block-start: var(--space-2); }
+
+.document-outline ol {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+}
+
+.document-outline li + li { margin-block-start: var(--space-1); }
+
+.document-outline a {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+main {
+  min-width: 0;
+  width: 100%;
+  max-width: var(--measure);
+  padding: var(--space-4) var(--space-4) var(--space-5);
+  overflow-x: hidden;
+}
+
+.document-layout > main {
+  padding: 0 0 var(--space-5);
+}
+
+section + section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+section > h2:first-child { margin-block-start: 0; }
+
+:is(ul, ol) {
+  margin-block: 0 var(--space-3);
+  padding-inline-start: var(--space-4);
+}
+
+li + li { margin-top: var(--space-1); }
+
+blockquote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) 0 var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--line);
+  color: var(--muted);
+}
+
+hr {
+  margin: var(--space-5) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.metadata {
+  margin-block: 0 var(--space-3);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 3px solid var(--line);
+}
+
+.metadata strong:first-child,
+.avoid-terms strong {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.decision-article {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 3px solid var(--accent);
+}
+
+.term-entry {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.term-entry:first-child { border-top: 0; }
+
+.term-entry dt {
+  font-weight: 700;
+}
+
+.term-entry dd { min-width: 0; margin: 0; }
+
+.term-entry dd > :last-child { margin-block-end: 0; }
+
+.avoid-terms {
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.plan-task {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--task-rail-size) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  margin-block-start: var(--space-5);
+  padding: var(--space-4) var(--space-3) var(--space-2) 0;
+  border-inline-start: 3px solid var(--accent);
+}
+
+.plan-task:first-of-type { margin-block-start: 0; }
+
+.plan-task > :not(.task-rail) { grid-column: 2; }
+
+.task-rail {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  color: var(--accent);
+}
+
+.task-number {
+  font-size: var(--step-4);
+  font-weight: 800;
+  line-height: 1;
+}
+
+pre,
+code { font-family: ui-monospace, Menlo, monospace; }
+
+code {
+  padding: 0.1em 0.35em;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  max-width: 100%;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  white-space: pre;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 0.84rem;
+  overflow-wrap: normal;
+}
+
+table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 var(--space-3);
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+caption {
+  padding-block: var(--space-2);
+  color: var(--muted);
+  font-weight: 700;
+  text-align: start;
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface);
+  font-weight: 650;
+}
+
+img { max-width: 100%; height: auto; }
+
+.sdd-figure {
+  max-width: 100%;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.sdd-figure > :last-child { margin-block-end: 0; }
+
+.sdd-figure figcaption {
+  padding-block: 0 var(--space-2);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.sdd-figure svg,
+.sdd-figure-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  color: var(--text);
+}
+
+.sdd-figure-plot {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sdd-figure-plot > svg { min-width: 36rem; }
+
+.sdd-figure svg text,
+.sdd-figure svg tspan { fill: currentColor; }
+
+.sdd-figure svg .sdd-node-shape {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.sdd-figure svg .sdd-edge-line,
+.sdd-figure svg .sdd-axis-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.sdd-figure svg .sdd-arrow {
+  fill: currentColor;
+  stroke: none;
+}
+
+.sdd-figure svg .sdd-axis-line { stroke: var(--line); }
+
+.sdd-figure svg .sdd-series {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.sdd-figure svg .sdd-series-2 { stroke-dasharray: 6 4; }
+.sdd-figure svg .sdd-series-3 { stroke-dasharray: 2 3; }
+
+.sdd-figure-explanation {
+  margin-block: var(--space-2) 0;
+  color: var(--muted);
+}
+
+.sdd-data-table { font-variant-numeric: tabular-nums; }
+
+.sdd-evidence {
+  margin-block: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.sdd-evidence > :last-child { margin-block-end: 0; }
+
+.sdd-evidence strong { color: var(--text); }
+
+:where(a:any-link, summary, button, main):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* authored-v1 companions only: the assembler puts sdd-authored on body. */
+body.sdd-authored > main { margin-inline: auto; }
+
+/* An outline entry's number sits on its first line, inside the box. */
+body.sdd-authored .document-outline ol { padding-inline-start: 2.2em; }
+body.sdd-authored .document-outline ol ol { padding-inline-start: 1.8em; }
+body.sdd-authored .document-outline a { display: inline; }
+
+body.sdd-authored .sdd-summary,
+body.sdd-authored .sdd-open,
+body.sdd-authored .sdd-note {
+  margin-block: 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-inline-start-width: 4px;
+}
+
+body.sdd-authored .sdd-summary {
+  background: var(--surface);
+  border-inline-start-color: var(--accent);
+}
+
+body.sdd-authored .sdd-open {
+  border-style: dashed dashed dashed solid;
+  border-inline-start-color: var(--text);
+}
+
+body.sdd-authored .sdd-note { color: var(--muted); border-width: 0 0 0 4px; }
+
+body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) > :first-child { margin-block-start: 0; }
+body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) > :last-child { margin-block-end: 0; }
+
+body.sdd-authored :is(.sdd-summary, .sdd-open) code { background: var(--bg); }
+
+body.sdd-authored :is(span, strong, em, a, code, kbd, mark):is(.sdd-summary, .sdd-open, .sdd-note) {
+  padding: 0 0.2em;
+  border-width: 0 0 2px;
+}
+
+body.sdd-authored tr:is(.sdd-summary, .sdd-open, .sdd-note) { background: var(--surface); }
+
+/* A marked list item is a bar beside its text, not a block of its own. */
+body.sdd-authored li:is(.sdd-summary, .sdd-open, .sdd-note) {
+  margin-block: var(--space-1) 0;
+  padding: 0 var(--space-2);
+  border-width: 0 0 0 4px;
+}
+
+body.sdd-authored mark {
+  background: color-mix(in srgb, Highlight 28%, transparent);
+  color: inherit;
+}
+
+body.sdd-authored dt { font-weight: 700; }
+body.sdd-authored dd { margin: 0 0 var(--space-2) var(--space-3); }
+body.sdd-authored .term-entry dd { margin: 0; }
+
+/* Narrow columns scroll with their table instead of breaking every letter. */
+body.sdd-authored :is(th, td) { min-width: 7em; }
+
+/* Flow figures keep their natural size and shrink to fit. */
+body.sdd-authored .sdd-figure .sdd-figure-svg {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+body.sdd-authored .sdd-figure .sdd-edge-label {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 59.999rem) {
+  body {
+    max-width: 100%;
+    margin: 0;
+    border: 0;
+  }
+
+  .document-layout {
+    display: block;
+    padding: var(--space-3);
+  }
+
+  .document-outline {
+    position: static;
+    max-height: none;
+    margin-block-end: var(--space-4);
+  }
+
+  .document-layout > main {
+    padding-block-end: var(--space-4);
+  }
+
+  .term-entry { grid-template-columns: 1fr; }
+
+  .sdd-figure { padding: var(--space-2); }
+
+  .sdd-figure figcaption { padding-block-end: var(--space-1); }
+
+  body.sdd-authored :is(.sdd-summary, .sdd-open, .sdd-note) { padding: var(--space-2); }
+
+  /* The open outline scrolls in a short framed window, so the title and the key
+     points are on the first screen.  The height cuts an entry, to show that
+     there is more. */
+  body.sdd-authored .document-outline nav {
+    max-height: 8.25rem;
+    overflow: auto;
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+<!-- sdd:auto-end 自動で挿入した部分はここまで -->
 </head>
 <body data-document-kind="spec">
   <a class="skip-link" href="#content">本文へ移動</a>

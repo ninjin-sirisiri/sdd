@@ -18,7 +18,7 @@ Run `python3 -B adapters/opencode/fixtures/run_plan_check_workflow_trial.py <ext
 See `design` and then `native` for the activation-to-native-write sequence, and
 `--help` for the skill scenarios and follow-up support. The driver saves exact
 commands, tool settlements, and before/after paths and SHA-256 digests. Raw
-evidence is external; see the [Task 4 report](../../.sdd/reports/task-4-report.md).
+evidence is external; see the [Task 4 report](task-reports-2026-11/task-4-report.md).
 
 ## Real native writes (`AC-03`)
 

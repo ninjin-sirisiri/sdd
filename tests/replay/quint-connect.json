@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "name": "embedded_css",
+  "module": "embedded_css",
+  "model": "embedded_css.qnt",
+  "quint_version": "0.35.1",
+  "convention": "mbt",
+  "invariant": "committedPageIsCurrent",
+  "observe": ["s"],
+  "actions": {
+    "init": "Driver()",
+    "editMarkdown": "write_text",
+    "editCss": "write_text",
+    "saveBody": "html_docs_hook.handle_payload",
+    "finish": "html-docs finish",
+    "refuseFinish": "html-docs finish",
+    "workerSave": "html_worker.author",
+    "restyle": "html-docs restyle",
+    "commitPair": "html_worker_hook.commit_denial, html-docs check --staged",
+    "commitStyleOnly": "html_worker_hook.commit_denial, html-docs check --staged",
+    "rest": "nothing"
+  },
+  "witnesses": [],
+  "mutants": [],
+  "bounds": {"seed": 1, "max_samples": 100, "max_steps": 20, "n_traces": 100}
+}
