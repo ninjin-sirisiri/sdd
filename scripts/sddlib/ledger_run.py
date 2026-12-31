@@ -126,7 +126,6 @@ def open_run(cwd: Path, plan: str, legacy: str | None) -> list[str]:
     tracked = _tracked(cwd)
     stored = _stored_run(sdd, wanted, cwd)
     leaving: list[tuple[Path, Path]] = []
-    kept: list[Path] = []
     archive: Path | None = None
     if text is not None:
         if ledger in tracked:
@@ -137,9 +136,7 @@ def open_run(cwd: Path, plan: str, legacy: str | None) -> list[str]:
         name = Path(owner).stem if owner is not None else UNKNOWN
         archive = _free_directory(sdd / "archive", name)
         for source in _record_files(sdd):
-            if source in tracked:
-                kept.append(source)
-            else:
+            if source not in tracked:
                 leaving.append((source, archive / source.relative_to(sdd)))
     returning = (
         [(source, sdd / source.relative_to(stored)) for source in _files(stored)]
@@ -171,7 +168,6 @@ def open_run(cwd: Path, plan: str, legacy: str | None) -> list[str]:
     lines = []
     if archive is not None:
         lines.append(f"archived: {archive.relative_to(cwd)}")
-    lines.extend(f"left in place (tracked by Git): {path.relative_to(cwd)}" for path in kept)
     if stored is not None:
         _remove_empty(stored)
         lines.append(f"restored: {wanted}")
@@ -180,6 +176,23 @@ def open_run(cwd: Path, plan: str, legacy: str | None) -> list[str]:
         ledger.write_text(f"Plan: {wanted}\n", encoding="utf-8")
         lines.append(f"created: {wanted}")
     return lines
+
+
+def tracked_records(cwd: Path) -> list[str]:
+    """Name the tracked records, which stay whatever plan they belong to.
+
+    A new clone has them without any ledger, so they are named on every run.
+    """
+    sdd = cwd / ".sdd"
+    tracked = _tracked(cwd)
+    kept = [path for path in _record_files(sdd) if path in tracked and path != sdd / "progress.md"]
+    if not kept:
+        return []
+    return [
+        *(f"left in place (tracked by Git): {path.relative_to(cwd)}" for path in kept),
+        "If these files are not this plan's, do not overwrite them: write this plan's "
+        "records under another name.",
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -202,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         lines = open_run(cwd, args.plan, args.legacy_plan)
+        lines.extend(tracked_records(cwd))
     except _Refused as exc:
         print(exc, file=sys.stderr)
         return exc.code

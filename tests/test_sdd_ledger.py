@@ -178,6 +178,34 @@ def test_tracked_records_stay_in_place(tmp_path: Path) -> None:
     assert git(repo, "status", "--porcelain", "--", ".sdd") == ""
 
 
+KEPT = "left in place (tracked by Git): "
+OTHER_NAME = "do not overwrite them: write this plan's records under another name"
+
+
+@pytest.mark.parametrize("name", ["reports/task-1-report.md", "briefs/task-1-brief.md"])
+def test_tracked_records_are_named_in_a_fresh_checkout(tmp_path: Path, name: str) -> None:
+    # A new clone has the tracked files of an older plan, but no ledger.
+    repo = _repo(tmp_path)
+    _write(repo, f".sdd/{name}", "older plan\n")
+    git(repo, "add", "-f", f".sdd/{name}")
+    git(repo, "-c", "user.email=sdd@test", "-c", "user.name=sdd", "commit", "-m", "record")
+
+    for first in (f"created: {PLAN_A}", f"resumed: {PLAN_A}"):
+        result = _run(repo, PLAN_A)
+        assert result.returncode == 0, result.stderr
+        assert first in result.stdout
+        assert f"{KEPT}.sdd/{name}\n" in result.stdout
+        assert OTHER_NAME in result.stdout
+    assert _records(repo)[name] == "older plan\n"
+
+
+def test_untracked_records_are_not_named(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    assert _run(repo, PLAN_A).stdout == f"created: {PLAN_A}\n"
+    _write(repo, ".sdd/reports/task-1-report.md", "this plan\n")
+    assert _run(repo, PLAN_A).stdout == f"resumed: {PLAN_A}\n"
+
+
 def test_tracked_ledger_is_refused(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _previous_run(repo)
